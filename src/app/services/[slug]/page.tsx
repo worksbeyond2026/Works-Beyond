@@ -11,6 +11,7 @@ import { Button, Tag } from "@/components/ui/Button";
 import { ServiceCard } from "@/components/ui/ServiceCard";
 import { Aurora, SectionHead, FaqList } from "@/components/ui/Blocks";
 import { CheckIcon, StepIcon } from "@/components/ui/Icons";
+import { projectsFor } from "@/content/work";
 
 /** Fully prerendered from generateStaticParams; the page reads `params`, so navigation waits for it. */
 export const instant = false;
@@ -32,6 +33,7 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
   if (!s) notFound();
   const path = `/services/${s.slug}`;
   const index = services.findIndex((x) => x.slug === s.slug);
+  const work = projectsFor(s.slug);
   const related = s.related.map(getService).filter((x) => x !== undefined);
   const visual = serviceVisual[s.slug];
   const accent = heroSlides.find((h) => h.service === s.slug)?.accent;
@@ -155,6 +157,34 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
           <div className="wrap grid gap-12 lg:grid-cols-12">
             <SectionHead tag="FAQs" id="faq-title" className="lg:col-span-5" title={["Questions,", "answered."]} />
             <FaqList items={s.faqs} className="lg:col-span-7" />
+          </div>
+        </section>
+      ) : null}
+
+      {/* Selected work — only real projects that used this service */}
+      {work.length ? (
+        <section className="section pb-0" aria-labelledby="work-title">
+          <div className="wrap">
+            <div className="flex flex-wrap items-end justify-between gap-6">
+              <SectionHead tag="Selected work" id="work-title" title={["Built by us,", "live today."]} />
+              <Button href="/work" variant="light" arrow>All work</Button>
+            </div>
+            <ul className="mt-9 md:mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {work.slice(0, 3).map((p) => (
+                <li key={p.slug}>
+                  <TLink href={`/work/${p.slug}`} className="group block rounded-[1.5rem] bg-white p-2.5 shadow-[0_1px_2px_rgb(13_13_15/.05),0_24px_48px_-32px_rgb(13_13_15/.45)] transition-transform duration-500 hover:-translate-y-1">
+                    <img src={p.shot.small} alt={p.shot.alt} width={720} height={450} loading="lazy" decoding="async" className="block aspect-[16/10] w-full rounded-[1.1rem] object-cover object-top" />
+                    <span className="flex items-center justify-between gap-3 px-2.5 pb-1.5 pt-4">
+                      <span className="min-w-0">
+                        <span className="block font-semibold tracking-[-0.02em]">{p.client}</span>
+                        <span className="block text-sm text-slate">{p.industry}</span>
+                      </span>
+                      <span aria-hidden className="grid h-10 w-10 flex-none place-items-center rounded-full bg-canvas text-ink transition-colors duration-300 group-hover:bg-ink group-hover:text-white">&#8599;</span>
+                    </span>
+                  </TLink>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
       ) : null}

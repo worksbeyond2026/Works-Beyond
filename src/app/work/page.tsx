@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { projects } from "@/content/work";
 import { Accent } from "@/components/ui/HeadAccents";
 import { WorkIndex } from "@/components/work/WorkIndex";
+import { Testimonials } from "@/components/premium/Testimonials";
 
 export const metadata: Metadata = pageMetadata({
   title: "Work — websites we've designed and built",
@@ -25,6 +26,7 @@ export default function WorkPage() {
       <section className="pt-[var(--stack)]" aria-label="Projects">
         <WorkIndex projects={projects} />
       </section>
+      <Testimonials />
     </>
   );
 }

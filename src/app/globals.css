@@ -47,6 +47,9 @@
     /* Unprefixed for current Chrome on Android, which ignores the -webkit- form and
        otherwise "boosts" some text after layout (it overflowed the hero tag pill). */
     text-size-adjust: 100%;
+    /* Keep anchored headings and keyboard-focused elements clear of the fixed navbar
+       (WCAG 2.2 Focus Not Obscured); Lenis applies its own offset for smooth anchors. */
+    scroll-padding-top: calc(var(--header-h) + 1.5rem);
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

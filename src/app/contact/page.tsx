@@ -23,7 +23,7 @@ export default function ContactPage() {
   const cards = [
     phone ? { k: "Call us", v: phone, href: telHref(phone), icon: <PhoneIcon /> } : null,
     wa ? { k: "WhatsApp", v: "Message us", href: wa, icon: <ChatIcon />, ext: true } : null,
-    email ? { k: "Email", v: email, href: `mailto:${email}`, icon: <MailIcon /> } : null,
+    email ? { k: "Email", v: <>{email.split("@")[0]}<wbr />@{email.split("@")[1]}</>, href: `mailto:${email}`, icon: <MailIcon /> } : null,
     { k: "Studio", v: `${siteConfig.base.city}, ${siteConfig.base.region}, India`, icon: <PinIcon /> },
   ].filter((c) => c !== null);
 
@@ -54,7 +54,7 @@ export default function ContactPage() {
                     <span className="grid h-12 w-12 flex-none place-items-center rounded-[1rem] bg-white shadow-[0_1px_2px_rgb(13_13_15/.06),0_12px_24px_-14px_rgb(13_13_15/.4),inset_0_1px_0_#fff]">{c.icon}</span>
                     <div className="min-w-0">
                       <p className="text-sm text-slate">{c.k}</p>
-                      <p className="truncate font-semibold">
+                      <p className="font-semibold [overflow-wrap:anywhere]">
                         {c.href ? <a href={c.href} className="link-u" {...("ext" in c && c.ext ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{c.v}</a> : c.v}
                       </p>
                     </div>

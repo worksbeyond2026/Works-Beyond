@@ -80,7 +80,7 @@ export function FaqList({ items, className = "" }: { items: { q: string; a: stri
 }
 
 /** Browser-window frame around a website screenshot. */
-export function BrowserFrame({ src, small, alt, url, priority = false, className = "" }: { src: string; small?: string; alt: string; url: string; priority?: boolean; className?: string }) {
+export function BrowserFrame({ src, small, alt, url, priority = false, className = "", sizes = "(min-width: 1024px) 50vw, calc(100vw - 3rem)" }: { src: string; small?: string; alt: string; url: string; priority?: boolean; className?: string; sizes?: string }) {
   const host = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   return (
     <div className={`overflow-hidden rounded-[1.1rem] bg-[#f1f1f3] shadow-[inset_0_0_0_1px_rgb(13_13_15/.06)] ${className}`}>
@@ -97,11 +97,12 @@ export function BrowserFrame({ src, small, alt, url, priority = false, className
       <img
         src={small ?? src}
         srcSet={small ? `${small} 720w, ${src} 1440w` : undefined}
-        sizes="(min-width: 1024px) 50vw, 100vw"
+        sizes={sizes}
         width={1440}
         height={900}
         alt={alt}
         loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "auto"}
         decoding="async"
         className="block aspect-[16/10] w-full object-cover object-top"
       />

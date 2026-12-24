@@ -4,6 +4,7 @@ import { MARK_DOTS, MARK_R, ORANGE_INDEX } from "@/components/brand/marks";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { TLink } from "@/components/motion/PageTransition";
+import { GA_ID } from "@/lib/analytics";
 
 /** Wait for the first-visit intro to finish before asking for consent. */
 const introRemainingMs = () => Math.max(0, ((window as Window & { __wbIntroEnd?: number }).__wbIntroEnd ?? 0) - performance.now());
@@ -33,8 +34,8 @@ export function getConsent(): Consent | null {
     shimmer ripples through the grid while the orange dot glows. */
 function CookieMark() {
   return (
-    <span className="relative grid h-16 w-16 flex-none place-items-center rounded-[1.25rem] bg-[linear-gradient(180deg,#2a2a30,#121215)] shadow-[inset_0_1px_0_rgb(255_255_255/.08),0_16px_30px_-16px_#000]" aria-hidden>
-      <svg viewBox="-2 -2 474 449" className="h-10 w-10 overflow-visible">
+    <span className="relative grid h-11 w-11 flex-none place-items-center rounded-[.9rem] sm:h-16 sm:w-16 sm:rounded-[1.25rem] bg-[linear-gradient(180deg,#2a2a30,#121215)] shadow-[inset_0_1px_0_rgb(255_255_255/.08),0_16px_30px_-16px_#000]" aria-hidden>
+      <svg viewBox="-2 -2 474 449" className="h-7 w-7 overflow-visible sm:h-10 sm:w-10">
         {MARK_DOTS.map(([x, y], i) => {
           const orange = i === ORANGE_INDEX;
           return (
@@ -108,7 +109,7 @@ export function CookieConsent() {
 
   const rows = [
     { key: "essential", name: "Essential", desc: "Keeps the site working and remembers this choice. Always on.", checked: true, disabled: true },
-    { key: "analytics", name: "Analytics", desc: "Anonymous visit statistics. We don’t run any today — this stays off unless you allow it.", checked: analytics, set: setAnalytics },
+    { key: "analytics", name: "Analytics", desc: GA_ID ? "Anonymous visit statistics with Google Analytics 4 — no names, emails or messages. Off unless you allow it." : "Anonymous visit statistics. We don’t run any today — this stays off unless you allow it.", checked: analytics, set: setAnalytics },
     { key: "marketing", name: "Marketing", desc: "Measuring ad campaigns. Not in use today — off unless you allow it.", checked: marketing, set: setMarketing },
   ];
 
@@ -118,18 +119,18 @@ export function CookieConsent() {
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}
-      className={`fixed inset-x-3 bottom-3 z-[80] sm:inset-x-auto sm:bottom-5 sm:left-5 sm:w-[26.5rem] transition-[opacity,transform] duration-500 ease-[cubic-bezier(.16,1,.3,1)] ${shown ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"}`}
+      className={`fixed inset-x-2.5 bottom-2.5 z-[80] sm:inset-x-auto sm:bottom-5 sm:left-5 sm:w-[24.5rem] transition-[opacity,transform] duration-500 ease-[cubic-bezier(.16,1,.3,1)] ${shown ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"}`}
     >
-      <div className="card-dark relative overflow-hidden p-6 text-white shadow-[0_40px_80px_-30px_rgb(0_0_0/.75)] sm:p-7">
+      <div className="card-dark relative overflow-hidden p-4 text-white shadow-[0_40px_80px_-30px_rgb(0_0_0/.75)] sm:p-6">
         <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.45),transparent)] blur-2xl" />
-        <div className="relative flex items-start gap-5">
+        <div className="relative flex items-center gap-3.5 sm:items-start sm:gap-5">
           <CookieMark />
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#ff8a57]">Cookies, honestly</p>
-            <h2 id={titleId} className="mt-2 text-[1.35rem] font-medium leading-[1.15] tracking-[-0.02em]">Just the essentials — unless you say otherwise.</h2>
+            <p className="hidden text-xs font-semibold uppercase tracking-[.18em] text-[#ff8a57] sm:block">Cookies, honestly</p>
+            <h2 id={titleId} className="text-[1.05rem] font-medium leading-[1.2] tracking-[-0.015em] sm:mt-2 sm:text-[1.25rem]">Just the essentials — unless you say otherwise.</h2>
           </div>
         </div>
-        <p className="relative mt-5 text-[.95rem] leading-relaxed text-[#c9c9cf]">
+        <p className="relative mt-3 text-[.88rem] leading-normal text-[#c9c9cf] sm:mt-4 sm:text-[.92rem]">
           We don’t use advertising cookies. Choose what else, if anything, you’re comfortable with. Read our{" "}
           <TLink href="/privacy" className="link-u font-semibold text-white">privacy policy</TLink>.
         </p>
@@ -150,14 +151,14 @@ export function CookieConsent() {
           </div>
         </div>
 
-        <div className="relative mt-6 flex flex-wrap items-center gap-2.5">
+        <div className="relative mt-4 flex flex-wrap items-center gap-2 sm:mt-5 sm:gap-2.5">
           {custom ? (
-            <button type="button" onClick={() => save(analytics, marketing)} className="btn btn-orange !min-h-11 !px-5 text-[.95rem]">Save my choices</button>
+            <button type="button" onClick={() => save(analytics, marketing)} className="btn btn-orange !min-h-11 !px-4 text-[.9rem] sm:!px-5">Save my choices</button>
           ) : (
-            <button type="button" onClick={() => save(true, true)} className="btn btn-orange !min-h-11 !px-5 text-[.95rem]">Accept all</button>
+            <button type="button" onClick={() => save(true, true)} className="btn btn-orange !min-h-11 !px-4 text-[.9rem] sm:!px-5">Accept all</button>
           )}
-          <button type="button" onClick={() => save(false, false)} className="btn btn-light !min-h-11 !px-5 text-[.95rem]">Essentials only</button>
-          <button type="button" onClick={() => setCustom((v) => !v)} aria-expanded={custom} className="ml-auto rounded-full px-2 py-2 text-[.95rem] font-semibold text-[#e4e4e8] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#ff7a3d]">
+          <button type="button" onClick={() => save(false, false)} className="btn btn-light !min-h-11 !px-4 text-[.9rem] sm:!px-5">Essentials only</button>
+          <button type="button" onClick={() => setCustom((v) => !v)} aria-expanded={custom} className="ml-auto min-h-11 rounded-full px-2 py-2 text-[.9rem] font-semibold text-[#e4e4e8] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#ff7a3d]">
             {custom ? "Hide options" : "Customise"}
           </button>
         </div>

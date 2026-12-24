@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Urbanist } from "next/font/google";
 import { IntroLoader, introScript } from "@/components/layout/IntroLoader";
+import { Analytics } from "@/components/layout/Analytics";
 import "./globals.css";
 import { siteConfig } from "@/config/site";
 import { organizationSchema } from "@/lib/seo";
@@ -40,6 +41,8 @@ export const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
   formatDetection: { telephone: false },
+  // Google Search Console: set GOOGLE_SITE_VERIFICATION to the content value of the meta tag it gives you.
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 };
 
 export const viewport: Viewport = {
@@ -68,6 +71,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             </main>
             <Footer />
             <CookieConsent />
+            <Analytics />
           </TransitionProvider>
         </SmoothScroll>
       </body>

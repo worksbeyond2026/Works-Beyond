@@ -229,6 +229,93 @@ Automated checks don't cover everything. A manual screen-reader pass (NVDA or Vo
 - **Business details still owed** (README §5): social links and publishable client outcomes or testimonials. The site shows nothing that wasn't supplied.
 - **Visual change from the contrast fix:** inactive "Why" lines are now dimmed less (72% instead of 28% opacity) so they stay readable. The orange fill on the active line is unchanged.
 
+## Enhancement pass — 24 December 2026
+
+A second pass against the 20-section enhancement brief. Each brief item was checked against the code first. Items already met by the first audit were left alone: security headers and CSP, rate limiting, honeypot, server-side validation, duplicate-submit guard, sitemap and robots, canonicals, real 404s, structured data, service preselection, active nav states and reduced motion. The brief also mentions Three.js and a custom cursor, but neither is in the codebase, so those items don't apply.
+
+### Issues found and fixed
+
+| Priority | Issue | Fix |
+|---|---|---|
+| Critical | **Sideways scroll and zoom-out on phones under 376 px** (Android Chrome). The home FAQ column could not shrink below the contact card's email. | Grids use `minmax(0,1fr)`; the contact card was tightened. `overflow-x: clip` on `html`, `#main` and the footer as a safety net. |
+| Critical | **Customer confirmation lost on a transient SMTP error.** A live test got Brevo `454 Temporary authentication failure`. | SMTP sends retry 4xx and connection errors up to 3 times with backoff. 5xx and permanent errors still fail fast. |
+| High | Contact page truncated the email address. | Wraps at "@" instead of cutting off. |
+| High | Hero tag text overflowed its pill on Android (font boosting), and phones showed a shortened label. | Unprefixed `text-size-adjust: 100%`. The full "Creative & technology studio · Hyderabad" shows on one line at 320–2560 px. |
+| High | Headings and focused elements could sit under the fixed navbar (WCAG 2.2 2.4.11). | `scroll-padding-top` on the root. |
+| High | No consent-aware analytics or conversion tracking. | Optional GA4 (`NEXT_PUBLIC_GA_ID`). It loads only after Analytics consent; withdrawing consent stops all events. Tracks `generate_lead`, `contact_click` and `cta_click`, with no personal data. CSP widens only when the ID is set. Search Console verification via `GOOGLE_SITE_VERIFICATION`. |
+| High | Service pages had no portfolio examples. | "Selected work" section, driven by `Project.services`. It shows on Websites only, because all six projects are website builds. |
+| Medium | Case-study mobile LCP 2.6 s: the 1440 px screenshot loaded on phones. | Correct `sizes` and `fetchPriority="high"`. LCP is now 1.8–2.0 s. |
+| Medium | Cookie banner covered 44% of a phone screen. | Compact phone layout covering 26%, with 44 px touch targets kept. |
+| Medium | Case studies had no structure for challenge, solution, technologies or outcomes. | Optional `story` fields on `Project`. Each block renders only when filled in. |
+| Medium | No testimonials architecture. | `content/testimonials.ts` (typed, `approved` flag, photo, video and captions) and a `Testimonials` section on home and /work. **Hidden while empty.** |
+| Low | Articles had no visible author. | "By the Works Beyond team" byline, matching the existing Article schema. |
+| Low | Alt text read "Home page of the The Co HR website". | Fixed. |
+| Low | Privacy policy didn't describe local storage, analytics or providers. | Describes the consent and intro storage, Brevo, Vercel, and GA4 when it is configured. |
+
+The same pass also redesigned the enquiry emails in the v3 style and added the first-visit brand intro (CSS only, once per browser, skipped for reduced motion).
+
+### Files
+
+- **Added:**
+  - `src/lib/analytics.ts`
+  - `src/components/layout/Analytics.tsx`
+  - `src/components/layout/IntroLoader.tsx`
+  - `src/components/premium/Testimonials.tsx`
+  - `src/content/testimonials.ts`
+  - `public/brand/email/mark-ink.png`
+- **Changed:**
+  - `next.config.ts` (CSP adds GA hosts only when configured)
+  - `src/app/layout.tsx` (intro, Analytics, Search Console)
+  - `globals.css` (overflow, scroll padding, text-size-adjust, hero tag, intro)
+  - `page.tsx` (home), `contact`, `privacy`, `services/[slug]`, `work`, `work/[slug]`, `insights/[slug]`
+  - `EnquiryForm.tsx` (lead event)
+  - `CookieConsent.tsx` (compact on phones; waits for the intro)
+  - `Blocks.tsx` (FAQ grid; `BrowserFrame` `sizes` and priority)
+  - `Hero.tsx`, `SplitReveal.tsx`, `gsap.ts` (`introDelay`)
+  - `content/work.ts`
+  - `lib/email/*` (v3 templates, SMTP retry)
+  - `README.md`, `.env.example`
+
+### Measurements (Lighthouse 13.9.1, production build, local, mobile simulated)
+
+| Page | Perf | A11y | Best practices | SEO | LCP | CLS |
+|---|---|---|---|---|---|---|
+| Home | 86–91 | 100 | 100 | 100 | 1.1–1.2 s | 0.001 |
+| /services/websites | 95 | 100 | 100 | 100 | 1.7 s | 0.001 |
+| /work | 96 | 100 | 100 | 100 | 1.9 s | 0.001 |
+| /work/wealthy-step | 97 (was 94) | 100 | 100 | 100 | 1.8 s (was 2.6 s) | 0.001 |
+| /contact | 97 | 100 | 100 | 100 | 0.9 s | 0.001 |
+
+Desktop scores 100/100/100/100 on home, the Websites service page and a case study. The home page now shows the first-visit intro on every Lighthouse run, because Lighthouse always starts fresh. Its main-thread work traced the same with and without the intro (the long tasks are the existing carousel and globe start-up), so the 86–91 range is run-to-run variance.
+
+### Responsive
+
+All 26 sitemap pages were checked at **320, 375, 390, 430, 768, 1024, 1280, 1440, 1920 and 2560 px** in Chrome mobile emulation, including scroll-triggered sections. None scroll horizontally or zoom out, even with the safety clip switched off. Enquiry emails were checked at 375 px and desktop.
+
+### Verified
+
+- **Consent gate**, using a fake ID with all external requests intercepted, so nothing reached Google:
+  - zero third-party requests before consent;
+  - GA loads after "Accept all";
+  - the phone link logs `contact_click`;
+  - no console or CSP errors.
+- **Email delivery:** a live Brevo test delivered both emails once the SMTP retry was in place.
+
+### Content needed from the owner (nothing is invented)
+
+- **Testimonials**, with written permission to publish (optional photo or video). Add them to `src/content/testimonials.ts` with `approved: true`.
+- **Case-study facts** per client: challenge, objectives, solution, technologies, mobile screenshot, and only **client-approved** outcomes. Add them to each project's `story`.
+- **Founder introduction and team or collaborator profiles** for /about: names, roles, photos, and consent to publish.
+- **Non-website projects** (branding, video, apps, software, AI) to fill "Selected work" on those service pages.
+- **Social profile URLs**, the **GA4 measurement ID** and the **Search Console verification code**.
+
+### Not done or not verifiable here
+
+- Real iOS Safari, Firefox and physical Android devices; all testing was Chrome and emulation.
+- A screen-reader pass.
+- Error monitoring: no service is configured. Vercel's built-in logs and runtime errors cover the basics; a Sentry-style tool would be a new dependency and needs your account.
+- Choosing how often the intro plays (first visit, per session or every load) is the owner's decision.
+
 ## Final status: **GO**
 
 The code is production-ready, with zero known critical or high issues, zero build, type or lint errors, zero broken internal links and 38/38 tests passing. Launch depends on the external email set-up above.

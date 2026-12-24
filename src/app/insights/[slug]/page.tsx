@@ -49,7 +49,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
         eyebrow={a.topic}
         size="l"
         lines={[a.title]}
-        intro={<><time dateTime={a.date}>{date}</time><span className="mx-3 inline-block h-1 w-1 rounded-full bg-current align-middle opacity-60" />{a.readMinutes} min read</>}
+        intro={<><span>By the Works Beyond team</span><span className="mx-3 inline-block h-1 w-1 rounded-full bg-current align-middle opacity-60" /><time dateTime={a.date}>{date}</time><span className="mx-3 inline-block h-1 w-1 rounded-full bg-current align-middle opacity-60" />{a.readMinutes} min read</>}
       />
       <article className="section">
         <div className="wrap grid gap-16 lg:grid-cols-12">

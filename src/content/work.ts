@@ -19,12 +19,28 @@ export type Project = {
   /** Short description for cards. */
   summary: string;
   shot: { src: string; small: string; alt: string };
+  /** Service slugs this project demonstrates — drives "Selected work" on service pages. */
+  services: string[];
+  /**
+   * Optional case-study detail. Each block renders only when filled in, so pages never show
+   * placeholders. Add only what the client has confirmed — no invented metrics or quotes.
+   */
+  story?: {
+    challenge?: string;
+    objectives?: string[];
+    solution?: string;
+    approach?: string;
+    technologies?: string[];
+    /** Verified, client-approved outcomes only. */
+    outcomes?: string[];
+    mobileShot?: { src: string; alt: string };
+  };
 };
 
 const shot = (slug: string, client: string) => ({
   src: `/media/clients/${slug}.webp`,
   small: `/media/clients/${slug}-720.webp`,
-  alt: `Home page of the ${client} website`,
+  alt: `Home page of the ${client.replace(/^The /, "")} website`,
 });
 
 export const projects: Project[] = [
@@ -36,6 +52,7 @@ export const projects: Project[] = [
     location: "Hyderabad",
     about: "An AMFI-registered mutual fund distributor in Hyderabad offering goal-based investments, SIPs, insurance and NRI services.",
     deliverables: ["Website design", "Website development"],
+    services: ["websites"],
     summary: "A trustworthy home for mutual funds, insurance and financial planning.",
     shot: shot("wealthy-step", "Wealthy Step"),
   },
@@ -46,6 +63,7 @@ export const projects: Project[] = [
     industry: "HR technology",
     about: "A human capital platform offering HR ERP software, remote HR services and ERP training for growing companies.",
     deliverables: ["Website design", "Website development"],
+    services: ["websites"],
     summary: "A clear, product-led website for an HR software and services company.",
     shot: shot("thecohr", "The Co HR"),
   },
@@ -57,6 +75,7 @@ export const projects: Project[] = [
     location: "Hyderabad",
     about: "A Hyderabad home bakery making fresh cookies, dry-fruit laddus, millet breads and no-maida treats in small batches.",
     deliverables: ["Website design", "Website development"],
+    services: ["websites"],
     summary: "A warm, appetising storefront for a homemade treats brand.",
     shot: shot("tiny-treats", "Tiny Treats"),
   },
@@ -68,6 +87,7 @@ export const projects: Project[] = [
     location: "Hyderabad",
     about: "An AMFI-registered mutual fund distributor in Hyderabad helping families plan SIPs, mutual funds and insurance.",
     deliverables: ["Website design", "Website development"],
+    services: ["websites"],
     summary: "A friendly, family-first portal for investing and insurance.",
     shot: shot("hm-wealth", "HM Wealth"),
   },
@@ -79,6 +99,7 @@ export const projects: Project[] = [
     location: "Hyderabad",
     about: "A brand activation agency providing promotional manpower, event staffing, retail sampling and BTL campaigns across India.",
     deliverables: ["Website design", "Website development"],
+    services: ["websites"],
     summary: "A bold, people-first website for a brand activation and events agency.",
     shot: shot("shre-dhruti", "Shre Dhruti Agency"),
   },
@@ -89,9 +110,11 @@ export const projects: Project[] = [
     industry: "Video production",
     about: "A professional video editing service turning raw footage into reels and social content for creators and businesses.",
     deliverables: ["Website design", "Website development"],
+    services: ["websites"],
     summary: "A high-energy, cinematic website for a video editing studio.",
     shot: shot("rapid-reel", "RapidReel Creations"),
   },
 ];
 
 export const getProject = (slug: string) => projects.find((p) => p.slug === slug);
+export const projectsFor = (service: string) => projects.filter((p) => p.services.includes(service));

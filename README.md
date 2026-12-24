@@ -47,6 +47,8 @@ Nothing is ever made up in its place. See `.env.example` for the annotated list.
 | `BREVO_API_KEY`, `MAIL_FROM`, `SUPPORT_NOTIFICATION_EMAIL` | Enquiry delivery by email through [Brevo](https://brevo.com) (used first when set). The visitor's address is set as Reply-To. |
 | `RESEND_API_KEY`, `ENQUIRY_TO_EMAIL`, `ENQUIRY_FROM_EMAIL` | Alternative: delivery through [Resend](https://resend.com) |
 | `ENQUIRY_WEBHOOK_URL` | Alternative: enquiry POSTed as JSON to Zapier / Make / n8n / a CRM |
+| `NEXT_PUBLIC_GA_ID` | Optional Google Analytics 4 measurement ID (`G-…`). Loads **only after** the visitor allows Analytics in the cookie banner; adds the Google hosts to the CSP only when set. Events: `generate_lead` (enquiry sent), `contact_click` (phone / email / WhatsApp), `cta_click` (links to /contact). |
+| `GOOGLE_SITE_VERIFICATION` | Optional Search Console HTML-tag verification code (the `content` value only). |
 
 Server-only keys (Resend, webhook) must **not** start with `NEXT_PUBLIC_`.
 

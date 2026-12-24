@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { GA_ID } from "@/lib/analytics";
 import { pageMetadata, breadcrumbSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { LegalPage } from "@/components/layout/LegalPage";
@@ -15,14 +16,20 @@ export default function PrivacyPage() {
   return (
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Privacy policy", path: "/privacy" }])} />
-      <LegalPage title="Privacy policy" path="/privacy" updated="23 December 2026">
+      <LegalPage title="Privacy policy" path="/privacy" updated="24 December 2026">
         <p>This policy explains what information Works Beyond (&ldquo;we&rdquo;, &ldquo;us&rdquo;) collects through this website, why we collect it and how you can control it. We aim to follow India&apos;s Digital Personal Data Protection Act, 2023 and to collect no more than we need.</p>
         <h2>What we collect</h2>
         <ul>
           <li><strong>Enquiry details</strong> you choose to send through the project form: your name, email, and optionally your phone number, business name, budget, timeline and message.</li>
           <li><strong>Basic technical data</strong> such as your IP address, which is used briefly to protect the form from spam and abuse.</li>
         </ul>
-        <p>This website does not set advertising cookies. If we add analytics in future, this policy will be updated before it is enabled.</p>
+        <h2>Cookies and storage</h2>
+        <p>This website does not set advertising cookies. It keeps two small items in your browser&apos;s local storage: your cookie choices, so we don&apos;t ask again, and a note that you have seen the opening animation, so it doesn&apos;t replay on every visit. Neither contains personal data.</p>
+        {GA_ID ? (
+          <p>If you switch on <strong>Analytics</strong> in the cookie settings, we use Google Analytics 4 to count visits, pages viewed and actions such as sending an enquiry or tapping our phone, email or WhatsApp links. It is off until you allow it, IP addresses are anonymised, advertising features are disabled, and you can switch it off at any time from &ldquo;Cookie settings&rdquo; in the footer. We never send your name, email or message to Google Analytics.</p>
+        ) : (
+          <p>We do not run analytics today. If we add it, it will stay off until you allow it in the cookie settings, and this policy will be updated first.</p>
+        )}
         <h2>How we use it</h2>
         <ul>
           <li>To reply to your enquiry and discuss your project.</li>
@@ -31,7 +38,7 @@ export default function PrivacyPage() {
         </ul>
         <p>We do not sell your personal data or share it with anyone for their own marketing.</p>
         <h2>Service providers</h2>
-        <p>Enquiries may be delivered to us through an email or automation provider that processes the data on our behalf and only for that purpose.</p>
+        <p>Enquiries are delivered to us by email through Brevo, a transactional email provider that processes the data on our behalf and only for that purpose. The website is hosted on Vercel.{GA_ID ? " If you allow analytics, Google processes anonymous usage data as described above." : ""}</p>
         <h2>How long we keep it</h2>
         <p>We keep enquiry details for as long as needed to respond and, where a project follows, for the period required by our contractual and legal obligations. You can ask us to delete them at any time.</p>
         <h2>Your rights</h2>

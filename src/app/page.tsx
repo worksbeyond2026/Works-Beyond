@@ -19,6 +19,7 @@ import { siteConfig, telHref, whatsappHref } from "@/config/site";
 import { ChatIcon, PhoneIcon, MailIcon } from "@/components/ui/Icons";
 import { faqSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { Testimonials } from "@/components/premium/Testimonials";
 
 export const metadata: Metadata = {
   title: { absolute: "Works Beyond — Creative & technology studio in Hyderabad" },
@@ -202,6 +203,8 @@ export default function Home() {
           <ProcessFlow />
         </div>
       </section>
+
+      <Testimonials />
 
       {/* FAQ */}
       <section className="panel section" aria-labelledby="faq-title">

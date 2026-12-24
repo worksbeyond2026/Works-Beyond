@@ -3,20 +3,24 @@ import type { NextConfig } from "next";
 const isProd = process.env.NODE_ENV === "production";
 
 /**
- * Content-Security-Policy. The site loads nothing from third parties (fonts are self-hosted by
+ * Content-Security-Policy. Without NEXT_PUBLIC_GA_ID the site loads nothing from third parties (fonts are self-hosted by
  * next/font, images live in /public), so everything is locked to 'self'.
  * 'unsafe-inline' for scripts is required by Next's inline hydration payload on statically
  * prerendered pages (a nonce would force every page to render per request); the policy still
  * blocks every external script, plugin, framing and form target. Development also needs
  * 'unsafe-eval' and the HMR websocket, so the strict policy is production-only.
  */
+/** GA4 hosts, allowed only when NEXT_PUBLIC_GA_ID is configured (it still loads only after consent). */
+const ga = process.env.NEXT_PUBLIC_GA_ID ? " https://www.googletagmanager.com" : "";
+const gaConnect = process.env.NEXT_PUBLIC_GA_ID ? " https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com" : "";
+
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline'${ga}${isProd ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob:${gaConnect}`,
   "font-src 'self' data:",
-  `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
+  `connect-src 'self'${gaConnect}${isProd ? "" : " ws: wss:"}`,
   "media-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
