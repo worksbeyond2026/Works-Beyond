@@ -10,9 +10,16 @@ const isProd = process.env.NODE_ENV === "production";
  * blocks every external script, plugin, framing and form target. Development also needs
  * 'unsafe-eval' and the HMR websocket, so the strict policy is production-only.
  */
-/** GA4 hosts, allowed only when NEXT_PUBLIC_GA_ID is configured (it still loads only after consent). */
-const ga = process.env.NEXT_PUBLIC_GA_ID ? " https://www.googletagmanager.com" : "";
-const gaConnect = process.env.NEXT_PUBLIC_GA_ID ? " https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com" : "";
+/**
+ * Google tag hosts, allowed only when Tag Manager (NEXT_PUBLIC_GTM_ID, default the studio's
+ * container; keep in step with src/lib/analytics.ts) or GA4 (NEXT_PUBLIC_GA_ID) is configured.
+ * The tags themselves still load only after analytics consent.
+ */
+const tagsOn = Boolean((process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-M88Q9BCF").trim() || process.env.NEXT_PUBLIC_GA_ID);
+const ga = tagsOn ? " https://www.googletagmanager.com https://*.googletagmanager.com https://tagassistant.google.com" : "";
+const gaConnect = tagsOn
+  ? " https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.googletagmanager.com https://www.google.com https://*.g.doubleclick.net https://tagassistant.google.com"
+  : "";
 
 const csp = [
   "default-src 'self'",

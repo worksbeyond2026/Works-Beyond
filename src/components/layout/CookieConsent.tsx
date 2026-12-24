@@ -4,7 +4,7 @@ import { MARK_DOTS, MARK_R, ORANGE_INDEX } from "@/components/brand/marks";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { TLink } from "@/components/motion/PageTransition";
-import { GA_ID } from "@/lib/analytics";
+import { ANALYTICS_CONFIGURED } from "@/lib/analytics";
 
 /** Wait for the intro to finish before asking for consent. */
 const introRemainingMs = () => Math.max(0, ((window as Window & { __wbIntroEnd?: number }).__wbIntroEnd ?? 0) - performance.now());
@@ -109,7 +109,7 @@ export function CookieConsent() {
 
   const rows = [
     { key: "essential", name: "Essential", desc: "Keeps the site working and remembers this choice. Always on.", checked: true, disabled: true },
-    { key: "analytics", name: "Analytics", desc: GA_ID ? "Anonymous visit statistics with Google Analytics 4. No names, emails or messages. Off unless you allow it." : "Anonymous visit statistics. We don’t run any today, so this stays off unless you allow it.", checked: analytics, set: setAnalytics },
+    { key: "analytics", name: "Analytics", desc: ANALYTICS_CONFIGURED ? "Anonymous visit statistics with Google Analytics, loaded through Google Tag Manager. No names, emails or messages. Off unless you allow it." : "Anonymous visit statistics. We don’t run any today, so this stays off unless you allow it.", checked: analytics, set: setAnalytics },
     { key: "marketing", name: "Marketing", desc: "Measuring ad campaigns. Not in use today, and off unless you allow it.", checked: marketing, set: setMarketing },
   ];
 

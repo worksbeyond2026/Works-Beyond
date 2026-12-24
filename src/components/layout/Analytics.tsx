@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { GA_ID, startAnalytics, stopAnalytics, track, analyticsEnabled } from "@/lib/analytics";
+import { ANALYTICS_CONFIGURED, startAnalytics, stopAnalytics, track, analyticsEnabled } from "@/lib/analytics";
 import { getConsent, type Consent } from "@/components/layout/CookieConsent";
 import { captureAttribution } from "@/lib/attribution";
 
@@ -12,7 +12,7 @@ import { captureAttribution } from "@/lib/attribution";
  * cta_click (any "Start a project" link; service_enquiry when it comes from a service page).
  * Successful enquiries are tracked by the form itself (form_submit, then generate_lead), so clicks
  * and conversions are never double counted. Renders nothing; GA parts do nothing without
- * NEXT_PUBLIC_GA_ID. First-touch attribution (lib/attribution.ts) is captured regardless.
+ * NEXT_PUBLIC_GTM_ID / NEXT_PUBLIC_GA_ID. First-touch attribution (lib/attribution.ts) is captured regardless.
  */
 export function Analytics() {
   const pathname = usePathname();
@@ -21,7 +21,7 @@ export function Analytics() {
   useEffect(() => captureAttribution(), []);
 
   useEffect(() => {
-    if (!GA_ID) return;
+    if (!ANALYTICS_CONFIGURED) return;
     if (getConsent()?.analytics) startAnalytics();
     const onConsent = (e: Event) => ((e as CustomEvent<Consent>).detail?.analytics ? startAnalytics() : stopAnalytics());
     const onClick = (e: MouseEvent) => {

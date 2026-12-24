@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { GA_ID } from "@/lib/analytics";
+import { ANALYTICS_CONFIGURED } from "@/lib/analytics";
 import { pageMetadata, breadcrumbSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { LegalPage } from "@/components/layout/LegalPage";
@@ -25,8 +25,8 @@ export default function PrivacyPage() {
         </ul>
         <h2>Cookies and storage</h2>
         <p>This website does not set advertising cookies. It keeps one small item in your browser&apos;s local storage: your cookie choices, so we don&apos;t ask again. For the length of your visit only, it also notes in session storage how you arrived (for example a campaign tag or the website that linked to us) and the first page you opened. If you send an enquiry, that note is included with it so we know which channel reached you; otherwise it is deleted when you close the tab. Neither item contains personal data, and neither is shared with analytics or advertising services.</p>
-        {GA_ID ? (
-          <p>If you switch on <strong>Analytics</strong> in the cookie settings, we use Google Analytics 4 to count visits, pages viewed and actions such as sending an enquiry or tapping our phone, email or WhatsApp links. It is off until you allow it, IP addresses are anonymised, advertising features are disabled, and you can switch it off at any time from &ldquo;Cookie settings&rdquo; in the footer. We never send your name, email or message to Google Analytics.</p>
+        {ANALYTICS_CONFIGURED ? (
+          <p>If you switch on <strong>Analytics</strong> in the cookie settings, we use Google Analytics 4, loaded through Google Tag Manager, to count visits, pages viewed and actions such as sending an enquiry or tapping our phone, email or WhatsApp links. It is off until you allow it, IP addresses are anonymised, advertising features are disabled, and you can switch it off at any time from &ldquo;Cookie settings&rdquo; in the footer. We never send your name, email or message to Google Analytics.</p>
         ) : (
           <p>We do not run analytics today. If we add it, it will stay off until you allow it in the cookie settings, and this policy will be updated first.</p>
         )}
@@ -38,7 +38,7 @@ export default function PrivacyPage() {
         </ul>
         <p>We do not sell your personal data or share it with anyone for their own marketing.</p>
         <h2>Service providers</h2>
-        <p>Enquiries are delivered to us by email through Brevo, a transactional email provider that processes the data on our behalf and only for that purpose. The website is hosted on Vercel.{GA_ID ? " If you allow analytics, Google processes anonymous usage data as described above." : ""}</p>
+        <p>Enquiries are delivered to us by email through Brevo, a transactional email provider that processes the data on our behalf and only for that purpose. The website is hosted on Vercel.{ANALYTICS_CONFIGURED ? " If you allow analytics, Google processes anonymous usage data as described above." : ""}</p>
         <h2>How long we keep it</h2>
         <p>We keep enquiry details for as long as needed to respond and, where a project follows, for the period required by our contractual and legal obligations. You can ask us to delete them at any time.</p>
         <h2>Your rights</h2>
