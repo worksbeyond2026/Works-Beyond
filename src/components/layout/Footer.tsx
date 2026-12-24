@@ -14,7 +14,7 @@ export function Footer() {
   const year = 2026;
 
   return (
-    <footer className="px-0 pb-3 pt-[var(--stack)] md:pb-4" aria-labelledby="footer-cta">
+    <footer className="site-footer px-0 pb-3 pt-[var(--stack)] md:pb-4" aria-labelledby="footer-cta">
       <div className="panel-dark relative overflow-hidden">
         {/* glow */}
         <div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-80 w-[70%] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgb(242_82_29/.45),transparent)] blur-3xl" />

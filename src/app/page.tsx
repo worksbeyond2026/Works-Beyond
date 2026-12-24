@@ -51,16 +51,16 @@ const WHY = why.map((w, i) => {
 function AskCard() {
   const { phone, email } = siteConfig.contact;
   const wa = whatsappHref("Hi Works Beyond, I have a question.");
-  const tile = "group/t flex items-center gap-3 rounded-2xl bg-white/[.05] px-4 py-3.5 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/.07)] transition-colors duration-300 hover:bg-white/[.1]";
+  const tile = "group/t flex items-center gap-2.5 rounded-2xl bg-white/[.05] px-3.5 py-3.5 sm:gap-3 sm:px-4 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/.07)] transition-colors duration-300 hover:bg-white/[.1]";
   return (
-    <div className="card-dark relative mt-9 overflow-hidden p-6 sm:p-7">
+    <div className="card-dark relative mt-9 overflow-hidden p-5 sm:p-7">
       <span aria-hidden className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.55),transparent)] blur-2xl" />
       <p className="relative flex items-center gap-2 text-sm font-medium text-white/70"><i aria-hidden className="h-2 w-2 rounded-full bg-orange shadow-[0_0_10px_#f2521d]" /> A real person replies</p>
       <p className="relative mt-3 text-[1.35rem] font-semibold leading-tight tracking-[-0.025em] text-white">Still have a question?</p>
-      <div className="relative mt-5 grid gap-2.5">
-        {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-[linear-gradient(160deg,#ff7a3d,#d93a0f)]"><ChatIcon className="h-4 w-4" /></span><span className="flex-1 font-medium">WhatsApp us<span className="sr-only"> (opens in a new tab)</span></span><Arrow className="h-2.5 w-2.5 opacity-60 transition-transform duration-300 group-hover/t:translate-x-0.5" /></a> : null}
-        {phone ? <a href={telHref(phone)} className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-white/[.08]"><PhoneIcon className="h-4 w-4" /></span><span className="flex-1 font-medium">{phone}</span><Arrow className="h-2.5 w-2.5 opacity-60" /></a> : null}
-        {email ? <a href={`mailto:${email}`} className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-white/[.08]"><MailIcon className="h-4 w-4" /></span><span className="min-w-0 flex-1 truncate font-medium">{email}</span><Arrow className="h-2.5 w-2.5 opacity-60" /></a> : null}
+      <div className="relative mt-5 grid grid-cols-1 gap-2.5">
+        {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-[linear-gradient(160deg,#ff7a3d,#d93a0f)]"><ChatIcon className="h-4 w-4" /></span><span className="flex-1 font-medium">WhatsApp us<span className="sr-only"> (opens in a new tab)</span></span><Arrow className="hidden h-2.5 w-2.5 flex-none opacity-60 min-[360px]:block transition-transform duration-300 group-hover/t:translate-x-0.5" /></a> : null}
+        {phone ? <a href={telHref(phone)} className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-white/[.08]"><PhoneIcon className="h-4 w-4" /></span><span className="flex-1 whitespace-nowrap font-medium">{phone}</span><Arrow className="hidden h-2.5 w-2.5 flex-none opacity-60 min-[360px]:block" /></a> : null}
+        {email ? <a href={`mailto:${email}`} className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-white/[.08]"><MailIcon className="h-4 w-4" /></span><span className="min-w-0 flex-1 text-[.95rem] font-medium sm:text-base">{email.split("@")[0]}<wbr />@{email.split("@")[1]}</span><Arrow className="hidden h-2.5 w-2.5 flex-none opacity-60 min-[360px]:block" /></a> : null}
       </div>
     </div>
   );
@@ -205,7 +205,7 @@ export default function Home() {
 
       {/* FAQ */}
       <section className="panel section" aria-labelledby="faq-title">
-        <div className="wrap grid gap-10 lg:grid-cols-12 lg:gap-14">
+        <div className="wrap grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-14">
           <div className="lg:col-span-5">
             <div className="lg:sticky lg:top-[calc(var(--header-h)+2rem)]">
               <SectionHead tag="FAQs" id="faq-title" title={["Questions,", <span key="b"><Accent>answered.</Accent></span>]} intro="The things people ask us most before starting a project." />

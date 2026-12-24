@@ -64,7 +64,7 @@ export function FaqList({ items, className = "" }: { items: { q: string; a: stri
     <div className={`faq border-t border-line ${className}`}>
       {items.map((f, i) => (
         <details key={f.q} className="faq-item group relative border-b border-line" open={i === 0}>
-          <summary className="grid cursor-pointer list-none grid-cols-[2.25rem_1fr_auto] items-center gap-3 py-6 outline-none sm:grid-cols-[3rem_1fr_auto] sm:gap-4 md:py-7 [&::-webkit-details-marker]:hidden">
+          <summary className="grid cursor-pointer list-none grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 py-6 outline-none sm:grid-cols-[3rem_minmax(0,1fr)_auto] sm:gap-4 md:py-7 [&::-webkit-details-marker]:hidden">
             <span aria-hidden className="faq-no text-sm font-semibold tabular-nums">{String(i + 1).padStart(2, "0")}</span>
             <span className="faq-q text-[clamp(1.15rem,1.8vw,1.6rem)] font-medium leading-snug tracking-[-0.025em]">{f.q}</span>
             <span aria-hidden className="faq-icon grid h-11 w-11 flex-none place-items-center rounded-full md:h-12 md:w-12">

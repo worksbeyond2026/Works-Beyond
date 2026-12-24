@@ -48,6 +48,11 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     background: var(--color-canvas);
+    /* Android Chrome still widens the layout viewport for overflow clipped
+       only on <body>, so the page zooms out and pans sideways. Clip on the
+       root and on the content wrappers too. `clip` (not `hidden`) keeps
+       position: sticky working. */
+    overflow-x: clip;
   }
   html.lenis, html.lenis body { height: auto; }
   .lenis.lenis-smooth { scroll-behavior: auto !important; }
@@ -61,6 +66,11 @@
     color: var(--color-ink);
     background: var(--color-canvas);
     overflow-x: clip;
+    max-width: 100%;
+  }
+  #main, .site-footer { overflow-x: clip; max-width: 100%; }
+  @supports not (overflow: clip) {
+    html, body { overflow-x: hidden; }
   }
 
   ::selection { background: var(--color-orange); color: #fff; }
