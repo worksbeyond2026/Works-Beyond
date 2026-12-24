@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Urbanist } from "next/font/google";
 import { IntroLoader, introScript } from "@/components/layout/IntroLoader";
 import { Analytics } from "@/components/layout/Analytics";
+import { gtmHeadScript, GTM_ID } from "@/lib/analytics";
 import "./globals.css";
 import { siteConfig } from "@/config/site";
 import { organizationSchema } from "@/lib/seo";
@@ -67,6 +68,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         {/* Before first paint: starts the brand intro (adds html.wb-intro). */}
         <script dangerouslySetInnerHTML={{ __html: introScript }} />
+        {/* Google Tag Manager with Consent Mode: everything denied until the visitor allows analytics. */}
+        {GTM_ID ? <script dangerouslySetInnerHTML={{ __html: gtmHeadScript() }} /> : null}
       </head>
       <body>
         <IntroLoader />

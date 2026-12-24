@@ -1,15 +1,20 @@
 /**
- * Consent-aware analytics: Google Tag Manager and/or Google Analytics 4. Nothing loads unless BOTH:
- *   1. a tag is configured: NEXT_PUBLIC_GTM_ID (the studio's container, GTM-T35TR94H, is the
- *      default; set the variable to an empty value to switch it off) or NEXT_PUBLIC_GA_ID, and
- *   2. the visitor turned on "Analytics" in the cookie banner.
- * Withdrawing consent stops all further events (Consent Mode "denied" + local guard).
+ * Consent-aware analytics with Google Consent Mode.
+ *
+ * Google Tag Manager (NEXT_PUBLIC_GTM_ID, default the studio's container GTM-T35TR94H; set the
+ * variable empty to switch it off) is placed in every page <head> by gtmHeadScript(), with every
+ * consent type DENIED by default. Until the visitor allows "Analytics" in the cookie banner, Google
+ * sets no cookies and receives only cookieless pings; the site sends none of its own events.
+ * Allowing analytics updates consent to granted; withdrawing it sets it back to denied.
+ *
+ * GA4 direct (NEXT_PUBLIC_GA_ID) instead loads only after consent.
  * Advertising storage stays denied: this site does not run ads tracking.
  *
  * With GTM, configure GA4 inside the container (a Google tag) and leave NEXT_PUBLIC_GA_ID empty,
  * otherwise visits are counted twice. Site events reach GTM as dataLayer events (see track()).
  */
 export const GTM_ID = (process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-T35TR94H").trim();
+export const GTM_SRC = GTM_ID ? `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(GTM_ID)}` : "";
 export const GA_ID = process.env.NEXT_PUBLIC_GA_ID?.trim() || "";
 /** Whether any analytics is configured (drives the cookie banner and privacy policy wording). */
 export const ANALYTICS_CONFIGURED = Boolean(GTM_ID || GA_ID);
@@ -28,7 +33,18 @@ function load(src: string) {
   document.head.appendChild(s);
 }
 
-/** Load the tags once, after consent. */
+/**
+ * Inline <head> script: Consent Mode defaults (granted for analytics only when the visitor already
+ * allowed it, read from the cookie banner's stored choice), then the GTM loader. The container
+ * (about 550 KB) is fetched once the page has loaded and the main thread is idle, so it never
+ * competes with the first paint or the hero animation.
+ */
+export function gtmHeadScript() {
+  if (!GTM_ID) return "";
+  return `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}window.gtag=gtag;var c=null;try{c=JSON.parse(localStorage.getItem("wb-consent")||"null")}catch(e){}gtag("consent","default",{analytics_storage:c&&c.analytics?"granted":"denied",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied",functionality_storage:"denied",personalization_storage:"denied",security_storage:"granted",wait_for_update:500});gtag("js",new Date());dataLayer.push({"gtm.start":Date.now(),event:"gtm.js"});function l(){var s=document.createElement("script");s.async=true;s.src="${GTM_SRC}";document.head.appendChild(s)}function q(){(window.requestIdleCallback||setTimeout)(l,{timeout:2500})}document.readyState==="complete"?q():addEventListener("load",q,{once:true});`;
+}
+
+/** Turn analytics on after consent: updates Consent Mode, or loads GA4 direct the first time. */
 export function startAnalytics() {
   if (typeof window === "undefined" || !ANALYTICS_CONFIGURED) return;
   const w = window as W;
@@ -45,10 +61,6 @@ export function startAnalytics() {
   };
   w.gtag("consent", "default", { analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
   w.gtag("js", new Date());
-  if (GTM_ID) {
-    w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
-    load(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(GTM_ID)}`);
-  }
   if (GA_ID) {
     w.gtag("config", GA_ID, { anonymize_ip: true });
     load(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`);

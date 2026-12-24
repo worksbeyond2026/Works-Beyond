@@ -109,7 +109,7 @@ export function CookieConsent() {
 
   const rows = [
     { key: "essential", name: "Essential", desc: "Keeps the site working and remembers this choice. Always on.", checked: true, disabled: true },
-    { key: "analytics", name: "Analytics", desc: ANALYTICS_CONFIGURED ? "Anonymous visit statistics with Google Analytics, loaded through Google Tag Manager. No names, emails or messages. Off unless you allow it." : "Anonymous visit statistics. We don’t run any today, so this stays off unless you allow it.", checked: analytics, set: setAnalytics },
+    { key: "analytics", name: "Analytics", desc: ANALYTICS_CONFIGURED ? "Visit statistics with Google Analytics. Until you allow it, no analytics cookies are set and Google only receives basic cookieless signals. No names, emails or messages, ever." : "Anonymous visit statistics. We don’t run any today, so this stays off unless you allow it.", checked: analytics, set: setAnalytics },
     { key: "marketing", name: "Marketing", desc: "Measuring ad campaigns. Not in use today, and off unless you allow it.", checked: marketing, set: setMarketing },
   ];
 
