@@ -10,9 +10,9 @@
 export const siteConfig = {
   name: "Works Beyond",
   legalName: "Works Beyond",
-  tagline: "From idea to impact",
+  tagline: "From Idea to Impact",
   description:
-    "Works Beyond is a creative and technology studio in Hyderabad. Branding, websites, mobile apps, software, video, digital marketing and AI automation, designed and built under one roof for businesses in India and worldwide.",
+    "Works Beyond is a Hyderabad based creative and technology agency offering web development, custom software, branding, video editing, AI automation and digital marketing services worldwide.",
   /** Canonical origin. NEXT_PUBLIC_SITE_URL overrides it (e.g. for a staging host). */
   url: (process.env.NEXT_PUBLIC_SITE_URL || "https://www.worksbeyond.com").replace(/\/$/, ""),
   locale: "en_IN",

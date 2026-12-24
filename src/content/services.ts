@@ -15,6 +15,8 @@ export type Service = {
   /** One sentence, plain language: what the client gets. */
   promise: string;
   seo: { title: string; description: string };
+  /** Other names people search for this service (Service alternateName in schema). */
+  aka: string[];
   intro: string[];
   /** What changes for the business, outcomes, not statistics. */
   outcomes: { title: string; body: string }[];
@@ -33,10 +35,11 @@ export const services: Service[] = [
     short: "Branding",
     promise: "A name people remember and a look they recognise before they read a word.",
     seo: {
-      title: "Branding & logo design agency in Hyderabad",
+      title: "Branding Agency & Logo Designers in Hyderabad",
       description:
-        "Logo design, visual identity and brand guidelines for startups and growing businesses in Hyderabad, Telangana, Andhra Pradesh and beyond.",
+        "Premium logo design, brand identity and guidelines that make your business look established from day one. Hyderabad studio, fixed proposal before work starts.",
     },
+    aka: ["branding agency", "logo designers", "logo design company", "brand identity designers"],
     intro: [
       "A brand is the promise a business makes before it says anything. We turn yours into a system: a mark, a palette, a type voice and the rules that keep them consistent everywhere they appear.",
       "Every identity we design is built to work as hard on a 16 pixel favicon as on a shop sign, a reel or a pitch deck.",
@@ -55,6 +58,7 @@ export const services: Service[] = [
       { title: "Hand over", body: "A complete kit and a guide, so the brand stays intact long after launch." },
     ],
     faqs: [
+      { q: "How do I choose the best branding agency in Hyderabad?", a: "Look at real identities they have shipped, not just mockups, and ask how they arrived at each one. A good agency starts with your business and customers, shows several genuinely different directions, and hands over every file you own. We work that way and agree scope and price in writing first." },
       { q: "How long does a brand identity take?", a: "Most identities take three to six weeks, depending on how many directions and applications are involved. We agree the timeline before we start." },
       { q: "Do I own the final logo?", a: "Yes. Once the project is complete and paid for, the final artwork and files are yours." },
     ],
@@ -67,10 +71,11 @@ export const services: Service[] = [
     short: "UI/UX",
     promise: "Interfaces that feel obvious to use, because every screen was designed around a real person.",
     seo: {
-      title: "UI/UX design agency in Hyderabad",
+      title: "UI/UX Designers in Hyderabad for Apps & Websites",
       description:
-        "User research, wireframes, prototypes and polished interface design for websites, mobile apps and software products.",
+        "User research, wireframes, prototypes and premium interface design for websites, mobile apps and software. Designs that are easy to use and convert better.",
     },
+    aka: ["UI UX designers", "UI UX design agency", "product designers", "app designers"],
     intro: [
       "Good design is invisible: people find what they came for and finish what they started. We map the journeys, prototype the flows and design the screens that make that happen.",
       "Design and development live in the same studio here, so what we design is what gets built.",
@@ -89,6 +94,7 @@ export const services: Service[] = [
       { title: "Validate", body: "Prototype reviews and handover alongside our developers." },
     ],
     faqs: [
+      { q: "What should I look for in a UI/UX designer?", a: "Ask to see the thinking behind a design, not only the final screens: who the users were, what was tested and what changed. Good UI/UX design makes the next step obvious on every screen, which is what turns visitors into customers." },
       { q: "Can you redesign an existing app or website?", a: "Yes. We start with a review of what works and what doesn't, then redesign in stages so the business keeps running." },
     ],
     object: { name: "site", frames: 33, alt: "A laptop and phone showing the same responsive website design" },
@@ -100,10 +106,11 @@ export const services: Service[] = [
     short: "Websites",
     promise: "Fast, beautiful websites that turn visitors into enquiries.",
     seo: {
-      title: "Website development company in Hyderabad",
+      title: "Website Designers & Developers in Hyderabad",
       description:
-        "Custom website design and development in Hyderabad. Fast, mobile first, SEO ready websites for businesses across Telangana, Andhra Pradesh, India and worldwide.",
+        "Premium, fast, mobile first websites designed and developed in house, built to rank on Google and turn visitors into enquiries. See 8 live client sites.",
     },
+    aka: ["website designers", "website developers", "web design company", "web development company", "website design agency"],
     intro: [
       "Your website is the one salesperson who works every hour of every day. We design and build it to be fast, findable and clear about what you do and why someone should choose you.",
       "From a focused landing page to a full multipage site with a CMS, every build is mobile first and tuned for search from day one.",
@@ -122,6 +129,7 @@ export const services: Service[] = [
       { title: "Launch", body: "Domain, hosting, search console and a handover walkthrough." },
     ],
     faqs: [
+      { q: "How do I find the best website designers in Hyderabad?", a: "Open their live client websites on your phone and check how fast and clear they are. Ask who writes the code, whether the site is built for Google from the start, and who owns it after launch. Every site in our portfolio is live and clickable, built in house, and handed over to the client." },
       { q: "Do you build on WordPress or custom code?", a: "Both. We recommend the right platform for your needs: a CMS when you edit often, a custom build when performance and experience matter most." },
       { q: "Will my website work on mobile?", a: "Every site is designed mobile first and tested on real devices before launch." },
     ],
@@ -134,10 +142,11 @@ export const services: Service[] = [
     short: "Mobile apps",
     promise: "Android and iOS apps that people keep on their home screen.",
     seo: {
-      title: "Mobile app development company in Hyderabad",
+      title: "Mobile App Developers in Hyderabad: Android & iOS",
       description:
-        "Cross platform mobile app design and development for Android and iOS, from first prototype to Play Store and App Store launch.",
+        "Android and iOS app design and development from first prototype to Play Store and App Store launch. One Hyderabad team for design, build and support.",
     },
+    aka: ["mobile app developers", "app development company", "android app developers", "iOS app developers"],
     intro: [
       "An app earns its place on someone's phone by being useful every time it opens. We design and build cross platform apps that are quick, reliable and simple to use.",
       "We handle the whole journey: product scope, design, development, store submission and updates after launch.",
@@ -156,6 +165,7 @@ export const services: Service[] = [
       { title: "Ship", body: "Store submission, monitoring and a plan for the next release." },
     ],
     faqs: [
+      { q: "How do I choose a mobile app development company?", a: "Ask whether the same team designs and builds the app, how they test on real devices, and what support looks like after launch. A good partner will also tell you honestly if a website or web app would serve your customers better." },
       { q: "Do I need both an app and a website?", a: "Not always. We'll tell you honestly whether an app, a website or a web app suits your customers best." },
     ],
     object: { name: "app", frames: 1, alt: "Two smartphones showing a cafe ordering app" },
@@ -167,10 +177,11 @@ export const services: Service[] = [
     short: "Software",
     promise: "Software shaped around how your business actually works.",
     seo: {
-      title: "Custom software development company in Hyderabad",
+      title: "Custom Software Development Company in Hyderabad",
       description:
-        "Custom web applications, dashboards, CRMs and internal tools built for businesses in Hyderabad and worldwide.",
+        "Custom web applications, dashboards, CRMs and internal tools shaped around how your business works. Clear scope and a fixed proposal before we build.",
     },
+    aka: ["software developers", "custom software company", "web application developers", "CRM developers"],
     intro: [
       "Off the shelf tools make you change the way you work. Custom software does the opposite. We build web applications, dashboards and internal tools that fit your process and remove the spreadsheets holding it together.",
     ],
@@ -188,6 +199,7 @@ export const services: Service[] = [
       { title: "Support", body: "Monitoring, fixes and improvements as the business grows." },
     ],
     faqs: [
+      { q: "Is custom software better than an off the shelf tool?", a: "When your process is standard, an existing tool is usually cheaper. Custom software pays off when you are working around a tool every day, or when the way you work is your advantage. We will tell you which case you are in before quoting." },
       { q: "Can you connect the software to tools we already use?", a: "Usually, yes: payment gateways, WhatsApp, Google Workspace, accounting tools and most services with an API." },
     ],
     object: { name: "soft", frames: 1, alt: "A laptop showing application source code" },
@@ -199,10 +211,11 @@ export const services: Service[] = [
     short: "AI automation",
     promise: "AI assistants and automations that answer, book and follow up while you focus on the work.",
     seo: {
-      title: "AI automation & chatbot company in Hyderabad",
+      title: "AI Automation & WhatsApp Chatbot Company in Hyderabad",
       description:
-        "AI chatbots, WhatsApp automation, lead follow up and workflow automation for small and growing businesses in Hyderabad and across India.",
+        "AI chatbots, WhatsApp automation and lead follow up that reply to customers instantly, day and night. Built for small and growing businesses in India.",
     },
+    aka: ["AI automation agency", "chatbot developers", "WhatsApp chatbot company", "AI agents for business"],
     intro: [
       "Most businesses lose leads in the gap between a message arriving and someone replying. We close that gap with AI assistants and automations that respond instantly, qualify enquiries and hand the right ones to your team.",
       "Everything we automate is designed with a human in control. The AI does the repetitive part, you make the decisions.",
@@ -221,6 +234,7 @@ export const services: Service[] = [
       { title: "Improve", body: "We review conversations and keep tuning the results." },
     ],
     faqs: [
+      { q: "What can an AI chatbot do for a small business?", a: "It can answer common questions on WhatsApp or your website instantly, collect enquiry details, book appointments and pass warm leads to your team with the full conversation. It works best on the repetitive questions you already answer every day." },
       { q: "Will an AI assistant replace my staff?", a: "No. It handles repetitive questions and bookings so your team can spend time on customers who need a person." },
     ],
     object: { name: "ai", frames: 27, alt: "A friendly white robot with orange eyes waving" },
@@ -232,10 +246,11 @@ export const services: Service[] = [
     short: "Video & motion",
     promise: "Reels, films and motion graphics that stop the scroll and say something worth staying for.",
     seo: {
-      title: "Video editing & motion graphics in Hyderabad",
+      title: "Video Editing, Reels & Motion Graphics in Hyderabad",
       description:
-        "Video editing, Instagram reels, motion graphics, 3D product visuals and brand films in English and Telugu for businesses in Hyderabad and beyond.",
+        "Scroll stopping Instagram reels, brand films, motion graphics and 3D product visuals in English and Telugu, edited by a Hyderabad studio.",
     },
+    aka: ["video editors", "reels editing service", "motion graphics studio", "video production"],
     intro: [
       "Attention is decided in the first second. We script, design, animate and edit videos that earn it, from short reels to brand films with 3D visuals, word timed captions and a proper sound mix.",
       "We produce in English and Telugu, so your message lands with the audience you actually serve.",
@@ -254,6 +269,7 @@ export const services: Service[] = [
       { title: "Deliver", body: "Exported for every platform, ready to post." },
     ],
     faqs: [
+      { q: "How do I choose a video editor for my business reels?", a: "Watch their recent reels with the sound off: the first two seconds and the captions should still hold you. Ask whether they understand your business, not only editing software, and whether they work in the language your customers speak." },
       { q: "Do you create videos in Telugu?", a: "Yes. Telugu, English, or a natural mix of both, with captions in either." },
     ],
     object: { name: "video", frames: 27, alt: "A video editing timeline on a monitor with a film clapperboard" },
@@ -265,10 +281,11 @@ export const services: Service[] = [
     short: "Marketing",
     promise: "Marketing that brings the right people to your door and shows you exactly what worked.",
     seo: {
-      title: "Digital marketing agency in Hyderabad",
+      title: "Digital Marketing Agency in Hyderabad: Social & Ads",
       description:
-        "Social media management, performance ads, local SEO and content strategy for businesses in Hyderabad, Telangana, Andhra Pradesh and across India.",
+        "Social media, performance ads, local SEO and content that bring the right customers to you, with clear monthly reporting on what worked.",
     },
+    aka: ["digital marketing agency", "social media marketing agency", "local SEO", "performance marketing"],
     intro: [
       "Good marketing isn't louder, it's clearer. We plan what to say, who to say it to and where, then create the content, run the campaigns and report what they returned.",
       "Social media, ads and search work as one system here, alongside the brand and videos made in the same studio.",
@@ -287,6 +304,7 @@ export const services: Service[] = [
       { title: "Report", body: "What worked, what didn't, and what we'll change next." },
     ],
     faqs: [
+      { q: "How do I choose a digital marketing agency in Hyderabad?", a: "Be careful with anyone who guarantees rankings or followers. Ask what they will measure, how often they report, and what happens in the first ninety days. Good marketing builds on a strong website and brand, so it helps when one team handles all three." },
       { q: "Do you guarantee results?", a: "No honest agency can guarantee rankings or sales. We guarantee a clear plan, consistent execution and transparent reporting." },
     ],
     object: { name: "mkt", frames: 25, alt: "A megaphone beside a phone showing a social media post with likes" },

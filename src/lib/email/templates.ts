@@ -225,7 +225,7 @@ function footer(note: string) {
   return `<tr><td>${T(`<tr><td class="wb-x" style="padding:38px 36px 30px;background:#0b0b0d;background-image:radial-gradient(90% 70% at 50% 120%,rgba(242,82,29,.38) 0%,rgba(242,82,29,.08) 45%,rgba(11,11,13,0) 70%),linear-gradient(180deg,#1a1a1e,#0b0b0d);border-radius:32px;">
     ${tag("Let's build what's next", true)}
     ${space(22)}
-    <p class="wb-h2" style="margin:0;font-family:${FONT};font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.8px;color:#ffffff;">From idea to impact<span style="color:${ORANGE};">.</span></p>
+    <p class="wb-h2" style="margin:0;font-family:${FONT};font-size:28px;line-height:34px;font-weight:600;letter-spacing:-.8px;color:#ffffff;">From Idea to Impact<span style="color:${ORANGE};">.</span></p>
     <p style="margin:10px 0 24px;font-family:${FONT};font-size:13px;line-height:21px;color:${MIST};">Branding &middot; Websites &middot; Apps &middot; Software &middot; AI automation &middot; Video &middot; Marketing<br>One studio in ${esc(siteConfig.base.city)}, working with businesses across India and worldwide.</p>
     <p style="margin:0 0 8px;font-family:${FONT};font-size:14px;line-height:24px;font-weight:600;color:#ffffff;">${links.join(`<span class="wb-sep" style="color:#3A3A40;">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`)}</p>
     <p style="margin:0 0 26px;font-family:${FONT};font-size:13px;line-height:22px;">${nav}</p>
@@ -496,7 +496,7 @@ export function customerEmail(e: Enquiry, meta: { ref: string; at: string }, a: 
     phone ? `Phone / WhatsApp: ${phone}` : null,
     ``,
     `Warm regards,`,
-    `The Works Beyond team. From idea to impact. ${siteConfig.url}`,
+    `The Works Beyond team. From Idea to Impact. ${siteConfig.url}`,
   ]
     .filter((l) => l !== null)
     .join("\n");

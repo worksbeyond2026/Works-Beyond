@@ -14,7 +14,7 @@ import { services } from "@/content/services";
 import { projects } from "@/content/work";
 
 export const metadata: Metadata = pageMetadata({
-  title: "About: a creative & technology studio in Hyderabad",
+  title: "About Us: Creative & Technology Studio in Hyderabad",
   description: "Works Beyond is a Hyderabad creative and technology studio bringing brand, design, engineering, video, marketing and AI automation together under one roof.",
   path: "/about",
 });

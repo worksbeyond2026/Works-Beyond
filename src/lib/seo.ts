@@ -14,7 +14,7 @@ type PageMeta = {
  * The site-wide share card (app/opengraph-image.tsx). A page that sets its own `openGraph` object
  * replaces the inherited one, so the card is attached explicitly whenever a page has no image.
  */
-const DEFAULT_SHARE_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: `${siteConfig.name}. From idea to impact`, type: "image/png" };
+const DEFAULT_SHARE_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: `${siteConfig.name}. From Idea to Impact`, type: "image/png" };
 
 /** Builds consistent, unique metadata for every route. */
 export function pageMetadata({ title, description, path, image, type = "website", publishedTime }: PageMeta): Metadata {
@@ -50,7 +50,7 @@ const websiteId = `${siteConfig.url}/#website`;
 export const serviceId = (slug: string) => `${absoluteUrl(`/services/${slug}`)}#service`;
 const LOGO = absoluteUrl("/android-chrome-512x512.png");
 
-export function organizationSchema(offers: { slug: string; name: string }[] = []) {
+export function organizationSchema(offers: { slug: string; name: string; aka?: string[] }[] = []) {
   const sameAs = Object.values(siteConfig.social).filter(Boolean);
   const { email, phone } = siteConfig.contact;
   return {
@@ -66,6 +66,7 @@ export function organizationSchema(offers: { slug: string; name: string }[] = []
         slogan: siteConfig.tagline,
         description: siteConfig.description,
         knowsLanguage: ["en", "te"],
+        ...(offers.length ? { knowsAbout: [...new Set(offers.flatMap((o) => [o.name, ...(o.aka ?? [])]))] } : {}),
         address: {
           "@type": "PostalAddress",
           addressLocality: siteConfig.base.city,
@@ -134,7 +135,7 @@ export function breadcrumbSchema(items: { name: string; path: string }[]) {
   };
 }
 
-export function serviceSchema(s: { slug: string; name: string; description: string; capabilities: string[]; work?: { slug: string; client: string }[] }) {
+export function serviceSchema(s: { slug: string; name: string; description: string; capabilities: string[]; aka?: string[]; work?: { slug: string; client: string }[] }) {
   const url = absoluteUrl(`/services/${s.slug}`);
   return {
     "@context": "https://schema.org",
@@ -142,6 +143,7 @@ export function serviceSchema(s: { slug: string; name: string; description: stri
     "@id": serviceId(s.slug),
     name: s.name,
     serviceType: s.name,
+    ...(s.aka?.length ? { alternateName: s.aka } : {}),
     description: s.description,
     url,
     provider: { "@id": orgId },

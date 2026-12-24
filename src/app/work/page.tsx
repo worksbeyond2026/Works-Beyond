@@ -8,7 +8,7 @@ import { WorkIndex } from "@/components/work/WorkIndex";
 import { Testimonials } from "@/components/premium/Testimonials";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Website design portfolio: live client sites",
+  title: "Website Design Portfolio: Live Client Websites",
   description: `Client websites designed and developed by Works Beyond, including ${projects.map((p) => p.client).join(", ")}.`,
   path: "/work",
 });

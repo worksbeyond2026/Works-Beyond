@@ -10,7 +10,7 @@ import { Accent, StepsPill } from "@/components/ui/HeadAccents";
 import { Button } from "@/components/ui/Button";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Our process: from idea to impact",
+  title: "Our Process: From Idea to Impact",
   description: "How Works Beyond runs a project: discover, define, design and build, launch and grow. Clear scope, fixed proposals and milestone reviews.",
   path: "/process",
 });

@@ -60,7 +60,7 @@ export function IntroLoader() {
         </div>
         <div className="wbi-name">
           <span className="wbi-line"><span className="wbi-text">Works Beyond</span><span className="wbi-glint"><span className="wbi-text">Works Beyond</span></span></span>
-          <span className="wbi-tag">From idea to impact</span>
+          <span className="wbi-tag">From Idea to Impact</span>
         </div>
         <span className="wbi-bar"><i /></span>
       </div>

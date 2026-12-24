@@ -19,7 +19,7 @@ const urbanist = Urbanist({ subsets: ["latin"], variable: "--font-urbanist", dis
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: {
-    default: `${siteConfig.name} | Web Development, Branding & Marketing in Hyderabad`,
+    default: `${siteConfig.name} | Creative & Digital Agency in Hyderabad`,
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
@@ -71,7 +71,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <IntroLoader />
         <a href="#main" className="skip-link">Skip to content</a>
-        <JsonLd data={organizationSchema(services.map((s) => ({ slug: s.slug, name: s.name })))} />
+        <JsonLd data={organizationSchema(services.map((s) => ({ slug: s.slug, name: s.name, aka: s.aka })))} />
         <SmoothScroll>
           <TransitionProvider>
             <Header />

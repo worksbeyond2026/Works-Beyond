@@ -10,8 +10,8 @@ import { Aurora } from "@/components/ui/Blocks";
 import { MailIcon, PhoneIcon, ChatIcon, PinIcon } from "@/components/ui/Icons";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Contact us: start your project",
-  description: "Branding, websites, apps, software, video, marketing or AI automation. Tell us about your idea and we'll reply personally.",
+  title: "Contact Us: Get a Proposal for Your Project",
+  description: "Planning a website, brand, app, video or AI automation? Tell us about it on WhatsApp, phone or the form and a real person will reply with honest next steps.",
   path: "/contact",
 });
 

@@ -22,14 +22,15 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { Testimonials } from "@/components/premium/Testimonials";
 
 export const metadata: Metadata = {
-  title: { absolute: "Works Beyond | Web Development, Branding & Marketing in Hyderabad" },
+  title: { absolute: "Works Beyond | Creative & Digital Agency in Hyderabad" },
   description:
-    "Branding, websites, apps, custom software, video, marketing and AI automation from one Hyderabad studio, for businesses in Telangana, Andhra Pradesh and beyond.",
+    "Works Beyond is a Hyderabad based creative and technology agency offering web development, custom software, branding, video editing, AI automation and digital marketing services worldwide.",
   alternates: { canonical: siteConfig.url },
 };
 
 /** Answers drawn from how the studio actually works (see /process). */
 const faqs = [
+  { q: "Who are the best website designers in Hyderabad?", a: "The best choice is the studio whose live work you can open and judge for yourself. Works Beyond designs and develops websites in house in Hyderabad, and every project in our portfolio is a real, live client site. Brand, website, video and marketing can all come from the same team." },
   { q: "What does Works Beyond do?", a: `We are a creative and technology studio in Hyderabad. We offer ${services.length} services under one roof: ${services.map((s) => s.name).join(", ")}.` },
   { q: "How does a project start?", a: "With a conversation about your goals, customers and constraints. You then get a written scope, a timeline and a fixed proposal to agree before any work begins." },
   { q: "Can you handle more than one service for us?", a: "Yes. That is the point of one studio. Brand, website, app, video and marketing are planned from the same brief, by one team, with one point of contact." },

@@ -32,7 +32,6 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
   const s = getService(slug);
   if (!s) notFound();
   const path = `/services/${s.slug}`;
-  const index = services.findIndex((x) => x.slug === s.slug);
   const work = projectsFor(s.slug);
   const related = s.related.map(getService).filter((x) => x !== undefined);
   const visual = serviceVisual[s.slug];
@@ -42,7 +41,7 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Services", path: "/services" }, { name: s.name, path }])} />
       <JsonLd data={webPageSchema({ name: s.seo.title, description: s.seo.description, path, about: serviceId(s.slug) })} />
-      <JsonLd data={serviceSchema({ slug: s.slug, name: s.name, description: s.seo.description, capabilities: s.capabilities, work: projectsFor(s.slug) })} />
+      <JsonLd data={serviceSchema({ slug: s.slug, name: s.name, description: s.seo.description, capabilities: s.capabilities, aka: s.aka, work: projectsFor(s.slug) })} />
       {s.faqs.length ? <JsonLd data={faqSchema(s.faqs)} /> : null}
 
       {/* Opening */}
@@ -59,7 +58,7 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
             </nav>
             <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
               <div className="lg:col-span-6">
-                <Tag>Service {String(index + 1).padStart(2, "0")} / {String(services.length).padStart(2, "0")}</Tag>
+                <Tag>{s.seo.title}</Tag>
                 <SplitReveal as="h1" trigger="load" className="t-1 grad mt-6 [overflow-wrap:anywhere]" lines={accent ? [s.name, accent] : [s.name]} />
                 <p className="lead mt-7 text-slate">{s.promise}</p>
                 <div className="mt-10 flex flex-wrap gap-3">

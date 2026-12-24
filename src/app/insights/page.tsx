@@ -8,7 +8,7 @@ import { Rise } from "@/components/motion/SplitReveal";
 import { Arrow, Button } from "@/components/ui/Button";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Insights: notes on brand, web, marketing & AI",
+  title: "Insights: Brand, Web, Marketing & AI Guides",
   description: "Plain language guides for business owners: website pricing, local search, branding, marketing and automation, from the Works Beyond studio.",
   path: "/insights",
 });
