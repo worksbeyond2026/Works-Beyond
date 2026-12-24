@@ -7,7 +7,7 @@
  */
 import nodemailer, { type Transporter } from "nodemailer";
 import { CID } from "./templates";
-import { LOGO_WHITE_PNG, MARK_NAVY_PNG } from "./inline-images";
+import { LOGO_WHITE_PNG, MARK_INK_PNG } from "./inline-images";
 
 export type Mail = {
   to: string[];
@@ -84,7 +84,7 @@ export async function sendMail(mail: Mail) {
       attachments: [
         { filename: "works-beyond-logo.png", content: Buffer.from(LOGO_WHITE_PNG, "base64"), cid: CID.logo, contentType: "image/png", contentDisposition: "inline" },
         ...(mail.html.includes(`cid:${CID.mark}`)
-          ? [{ filename: "works-beyond-mark.png", content: Buffer.from(MARK_NAVY_PNG, "base64"), cid: CID.mark, contentType: "image/png", contentDisposition: "inline" as const }]
+          ? [{ filename: "works-beyond-mark.png", content: Buffer.from(MARK_INK_PNG, "base64"), cid: CID.mark, contentType: "image/png", contentDisposition: "inline" as const }]
           : []),
       ],
     });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type ElementType } from "react";
-import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap";
+import { gsap, useGSAP, prefersReducedMotion, introDelay } from "@/lib/gsap";
 
 type Props = {
   as?: ElementType;
@@ -35,7 +35,7 @@ export function SplitReveal({ as: Tag = "h2", lines, className, trigger = "scrol
         duration: 1.2,
         ease: "expo.out",
         stagger,
-        delay,
+        delay: delay + introDelay(),
         force3D: true,
         clearProps: "transform",
         ...(trigger === "scroll" ? { scrollTrigger: { trigger: root.current, start: "top 86%", once: true } } : {}),
@@ -66,7 +66,7 @@ export function Rise({ children, className, delay = 0, as: Tag = "div" }: { chil
         autoAlpha: 0,
         duration: 1.1,
         stagger: 0.08,
-        delay,
+        delay: delay + introDelay(),
         clearProps: "transform,opacity,visibility",
         scrollTrigger: { trigger: root.current, start: "top 88%", once: true },
       });

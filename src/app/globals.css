@@ -441,3 +441,67 @@
   .wm-spot { -webkit-mask-position: 50% 40% !important; mask-position: 50% 40% !important; }
   .step-run { transform: translateY(-50%); }
 }
+
+/* ── First-visit brand intro (see components/layout/IntroLoader.tsx) ─────────────
+   Timeline: dots gather 0–1.0s · orange dot rises & lands 0.65–1.35s · pulse 1.3s ·
+   name 1.0–1.8s · progress 0.2–1.95s · curtain irises shut onto the orange dot 2.05–2.85s. */
+.wbi { display: none; }
+html.wb-intro { overflow: hidden; }
+html.wb-intro .wbi {
+  --ix: calc(50% + 38.6px); --iy: calc(50% - 93.9px);
+  display: block; position: fixed; inset: 0; z-index: 200; pointer-events: auto;
+  background: #0b0b0d; color: #fff;
+  clip-path: circle(150vmax at var(--ix) var(--iy));
+  animation: wbi-iris .8s cubic-bezier(.7,0,.2,1) 2.05s forwards;
+}
+html.wb-intro-done .wbi { display: none; }
+.wbi-aura { position: absolute; inset: -20%;
+  background:
+    radial-gradient(38% 32% at 50% 46%, rgb(242 82 29 / .22), transparent 70%),
+    radial-gradient(60% 50% at 80% 0%, rgb(255 255 255 / .05), transparent 70%),
+    radial-gradient(50% 40% at 10% 100%, rgb(242 82 29 / .08), transparent 70%);
+  animation: wbi-aura 2.9s ease-out both; }
+.wbi-stack { position: absolute; left: 50%; top: 50%; width: 20rem; height: 205px; margin: -102.5px 0 0 -10rem;
+  display: flex; flex-direction: column; align-items: center; transform-origin: 198.6px 8.6px;
+  animation: wbi-out .7s cubic-bezier(.7,0,.2,1) 2.05s forwards; }
+.wbi-mark { display: block; width: 96px; height: 91px; flex: none; overflow: visible; }
+.wbi-dot { fill: #fff; transform-box: fill-box; transform-origin: center;
+  animation: wbi-dot .95s cubic-bezier(.16,1,.3,1) both; }
+.wbi-orb { fill: #f26a24; transform-box: fill-box; transform-origin: center;
+  animation: wbi-orb .75s cubic-bezier(.34,1.56,.64,1) .65s both; }
+.wbi-ring { fill: none; stroke: #f26a24; stroke-width: 6; transform-box: fill-box; transform-origin: center; opacity: 0;
+  animation: wbi-ring 1s cubic-bezier(.16,1,.3,1) 1.3s forwards; }
+.wbi-name { margin-top: 26px; height: 64px; display: flex; flex-direction: column; align-items: center; }
+.wbi-line { display: block; overflow: clip; padding-bottom: .08em; }
+.wbi-line > span { display: block; font-family: var(--font-sans); font-size: 2.25rem; line-height: 1.05; font-weight: 600; letter-spacing: -.045em;
+  background: linear-gradient(100deg, #d9d9de 0%, #fff 38%, #ffb08a 47%, #f2521d 50%, #ffb08a 53%, #fff 62%, #c9c9cf 100%);
+  background-size: 260% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: wbi-up .9s cubic-bezier(.16,1,.3,1) 1s both, wbi-shine 1.1s cubic-bezier(.45,0,.2,1) 1.45s both; }
+.wbi-tag { margin-top: 10px; font-size: .7rem; line-height: 1; font-weight: 600; text-transform: uppercase; color: #a3a3aa; white-space: nowrap;
+  animation: wbi-tag 1s cubic-bezier(.16,1,.3,1) 1.2s both; }
+.wbi-bar { position: relative; margin-top: 22px; width: 9rem; height: 2px; border-radius: 2px; background: rgb(255 255 255 / .1); overflow: hidden; }
+.wbi-bar > i { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, #f2521d, #ff9a6a); transform-origin: left; transform: scaleX(0);
+  animation: wbi-bar 1.75s cubic-bezier(.65,0,.35,1) .2s forwards; }
+
+@keyframes wbi-dot {
+  0%   { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.25); }
+  55%  { opacity: 1; }
+  100% { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+@keyframes wbi-orb {
+  0%   { opacity: 0; transform: translate(-190px, 560px) scale(.5); }
+  25%  { opacity: 1; }
+  100% { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+@keyframes wbi-ring {
+  0%   { opacity: .85; transform: scale(1); stroke-width: 10; }
+  100% { opacity: 0; transform: scale(3.4); stroke-width: 1; }
+}
+@keyframes wbi-up   { from { transform: translateY(110%); } to { transform: none; } }
+@keyframes wbi-tag  { from { opacity: 0; letter-spacing: .7em; } to { opacity: 1; letter-spacing: .32em; } }
+@keyframes wbi-bar  { to { transform: scaleX(1); } }
+@keyframes wbi-shine { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+@keyframes wbi-aura { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+@keyframes wbi-out  { to { transform: scale(.92); } }
+@keyframes wbi-iris { to { clip-path: circle(0px at var(--ix) var(--iy)); visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .wbi { display: none !important; } html.wb-intro { overflow: auto; } }

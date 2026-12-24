@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Urbanist } from "next/font/google";
+import { IntroLoader, introScript } from "@/components/layout/IntroLoader";
 import "./globals.css";
 import { siteConfig } from "@/config/site";
 import { organizationSchema } from "@/lib/seo";
@@ -50,8 +51,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang={siteConfig.language} className={urbanist.variable}>
+    <html lang={siteConfig.language} className={urbanist.variable} suppressHydrationWarning>
+      <head>
+        {/* Before first paint: decides whether the first-visit intro plays (adds html.wb-intro). */}
+        <script dangerouslySetInnerHTML={{ __html: introScript }} />
+      </head>
       <body>
+        <IntroLoader />
         <a href="#main" className="skip-link">Skip to content</a>
         <JsonLd data={organizationSchema()} />
         <SmoothScroll>

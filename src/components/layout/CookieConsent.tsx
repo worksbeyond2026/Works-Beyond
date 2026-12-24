@@ -5,6 +5,9 @@ import { MARK_DOTS, MARK_R, ORANGE_INDEX } from "@/components/brand/marks";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { TLink } from "@/components/motion/PageTransition";
 
+/** Wait for the first-visit intro to finish before asking for consent. */
+const introRemainingMs = () => Math.max(0, ((window as Window & { __wbIntroEnd?: number }).__wbIntroEnd ?? 0) - performance.now());
+
 /**
  * Cookie & storage consent. The site itself sets no advertising or analytics
  * cookies today; this records the visitor's choice (in localStorage) so that
@@ -87,7 +90,7 @@ export function CookieConsent() {
   }, []);
 
   useEffect(() => {
-    const t = getConsent() ? 0 : window.setTimeout(() => show(), 1400);
+    const t = getConsent() ? 0 : window.setTimeout(() => show(), 1400 + introRemainingMs());
     const reopen = () => { show(true); setTimeout(() => panel.current?.querySelector<HTMLElement>("[role=switch]:not([disabled])")?.focus(), 450); };
     window.addEventListener("wb:cookie-settings", reopen);
     return () => { clearTimeout(t); window.removeEventListener("wb:cookie-settings", reopen); };
