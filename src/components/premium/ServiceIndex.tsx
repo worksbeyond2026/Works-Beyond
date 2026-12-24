@@ -30,7 +30,7 @@ export function ServiceIndex({ items }: { items: Service[] }) {
 
               {/* render: inline on small screens, floating reveal on desktop */}
               <span aria-hidden className="relative row-span-2 grid h-16 w-16 place-items-center rounded-2xl bg-white/[.05] shadow-[inset_0_0_0_1px_rgb(255_255_255/.06)] sm:h-20 sm:w-20 lg:col-span-2 lg:col-start-11 lg:row-start-1 lg:row-span-1 lg:h-28 lg:w-full lg:bg-transparent lg:shadow-none">
-                {v ? <img src={v.image.small} width={v.image.w} height={v.image.h} alt="" loading="lazy" decoding="async" className="svc-img w-[80%] object-contain drop-shadow-[0_18px_22px_rgb(0_0_0/.5)] lg:w-auto lg:max-h-28" /> : null}
+                {v ? <img src={v.image.thumb} srcSet={`${v.image.thumb} 240w, ${v.image.small} 720w`} sizes="(min-width: 1024px) 14vw, 80px" width={v.image.w} height={v.image.h} alt="" loading="lazy" decoding="async" className="svc-img w-[80%] object-contain drop-shadow-[0_18px_22px_rgb(0_0_0/.5)] lg:w-auto lg:max-h-28" /> : null}
               </span>
 
               <span className="relative col-span-2 grid gap-3 lg:col-span-4 lg:col-start-7 lg:row-start-1">

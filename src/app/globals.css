@@ -321,11 +321,12 @@
     clip-path: inset(-10% 100% -20% 0); transition: clip-path 1s cubic-bezier(.65,0,.35,1);
     filter: drop-shadow(0 10px 30px rgb(242 82 29 / .28)); }
   .ws-line.is-on .ws-fill { clip-path: inset(-10% -4% -20% 0); }
-  .ws-list:has(.is-on) .ws-line:not(.is-on) .ws-base { opacity: .28; }
-  .ws-no { color: #b0b0b6; transition: color .5s; }
+  /* dimmed lines stay ≥ 3:1 (WCAG 1.4.3, large text) at the light end of the gradient */
+  .ws-list:has(.is-on) .ws-line:not(.is-on) .ws-base { opacity: .72; }
+  .ws-no { color: #66666d; transition: color .5s; } /* 4.8:1 on canvas */
   .ws-line.is-on .ws-no { color: var(--color-orange); }
-  .ws-body { color: var(--color-slate); opacity: .6; transition: opacity .6s, transform .8s cubic-bezier(.16,1,.3,1); }
-  .ws-line.is-on .ws-body { opacity: 1; color: var(--color-ink); }
+  .ws-body { color: var(--color-slate); transition: color .6s, transform .8s cubic-bezier(.16,1,.3,1); } /* 5.3:1 */
+  .ws-line.is-on .ws-body { color: var(--color-ink); }
   .ws-rule { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #ff7a3d, #c4380c);
     transform: scaleX(0); transform-origin: left; transition: transform 1s cubic-bezier(.65,0,.35,1); }
   .ws-line.is-on .ws-rule { transform: scaleX(1); }
@@ -338,10 +339,10 @@
   .faq-item::details-content { block-size: 0; overflow: hidden; transition: block-size .6s cubic-bezier(.16,1,.3,1), content-visibility .6s allow-discrete; }
   .faq-item[open]::details-content { block-size: auto; }
   .faq { interpolate-size: allow-keywords; }
-  .faq-no { color: #b0b0b6; transition: color .4s; }
+  .faq-no { color: #66666d; transition: color .4s; } /* 4.5:1+ on the FAQ panel */
   .faq-q { transition: color .4s, transform .6s cubic-bezier(.16,1,.3,1); }
   .faq-item summary:hover .faq-q { transform: translateX(.35rem); }
-  .faq-item[open] .faq-no { color: var(--color-orange); }
+  .faq-item[open] .faq-no { color: var(--color-ember); }
   .faq-item[open] .faq-q { color: var(--color-ember); }
   .faq-icon { color: var(--color-ink); background: #fff; box-shadow: 0 1px 2px rgb(13 13 15 / .06), 0 12px 24px -14px rgb(13 13 15 / .45), inset 0 0 0 1px rgb(13 13 15 / .06);
     transition: transform .6s cubic-bezier(.16,1,.3,1), background .4s, color .4s, box-shadow .4s; }

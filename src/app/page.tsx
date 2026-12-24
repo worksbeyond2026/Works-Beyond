@@ -23,7 +23,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 export const metadata: Metadata = {
   title: { absolute: "Works Beyond — Creative & technology studio in Hyderabad" },
   description:
-    "Branding, websites, mobile apps, custom software, video, digital marketing and AI automation from one Hyderabad studio — for businesses in Telangana, Andhra Pradesh, India and worldwide.",
+    "Branding, websites, apps, custom software, video, marketing and AI automation from one Hyderabad studio, for businesses in Telangana, Andhra Pradesh and beyond.",
   alternates: { canonical: siteConfig.url },
 };
 
@@ -115,7 +115,7 @@ export default function Home() {
                   const v = serviceVisual[s.slug];
                   return (
                     <span key={s.slug} className="grid h-14 w-14 place-items-center rounded-2xl bg-white shadow-[0_1px_2px_rgb(13_13_15/.08),0_10px_20px_-10px_rgb(13_13_15/.4)]" style={{ transform: `rotate(${(i % 2 ? 1 : -1) * 6}deg)` }}>
-                      <img src={v.image.small} alt="" width={v.image.w} height={v.image.h} loading="lazy" className="w-10 object-contain" />
+                      <img src={v.image.thumb} alt="" width={v.image.w} height={v.image.h} loading="lazy" decoding="async" className="w-10 object-contain" />
                     </span>
                   );
                 })}

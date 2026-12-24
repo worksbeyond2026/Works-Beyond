@@ -16,16 +16,47 @@ import { siteConfig } from "@/config/site";
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_PER_WINDOW = 5;
+const MAX_TRACKED = 5000;
+/** A real enquiry is a few KB; anything far larger is refused before it is parsed. */
+const MAX_BODY_BYTES = 32 * 1024;
+/** Outbound calls (webhook) must not hold the request open indefinitely. */
+const WEBHOOK_TIMEOUT_MS = 10_000;
+
+/**
+ * Best-effort, per-instance limiter (serverless instances don't share memory, so this slows abuse
+ * rather than guaranteeing a global cap — put a WAF / platform rate limit in front for that).
+ * When full, the oldest entries are evicted instead of resetting everyone's counters.
+ */
 const hits = new Map<string, number[]>();
 
 function rateLimited(ip: string) {
   const now = Date.now();
   const list = (hits.get(ip) || []).filter((t) => now - t < WINDOW_MS);
   list.push(now);
+  hits.delete(ip); // re-insert so Map order tracks recency
   hits.set(ip, list);
-  if (hits.size > 5000) hits.clear();
+  while (hits.size > MAX_TRACKED) hits.delete(hits.keys().next().value!);
   return list.length > MAX_PER_WINDOW;
 }
+
+/** Client address. On Vercel the first X-Forwarded-For entry is set by the platform edge. */
+function clientIp(req: NextRequest) {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "local";
+}
+
+/** Same-site check: a browser always sends Origin on a cross-site POST. "null" or garbage is refused. */
+function crossSite(req: NextRequest) {
+  const origin = req.headers.get("origin");
+  if (!origin) return false; // non-browser clients; still validated and rate-limited below
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  try {
+    return !host || new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
+}
+
+const fail = (status: number, error: string, extra?: Record<string, unknown>) => NextResponse.json({ ok: false, error, ...extra }, { status });
 
 async function deliver(e: Enquiry, origin: string): Promise<"sent" | "logged" | "unconfigured"> {
   const now = new Date();
@@ -55,6 +86,8 @@ async function deliver(e: Enquiry, origin: string): Promise<"sent" | "logged" | 
   if (ENQUIRY_WEBHOOK_URL) {
     const res = await fetch(ENQUIRY_WEBHOOK_URL, {
       method: "POST",
+      signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+      redirect: "error",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type: "enquiry", ref: meta.ref, receivedAt: now.toISOString(), ...e, services: serviceNames(e), consent: undefined, website: undefined, startedAt: undefined }),
     });
@@ -70,28 +103,32 @@ async function deliver(e: Enquiry, origin: string): Promise<"sent" | "logged" | 
 }
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "local";
-  if (rateLimited(ip)) {
-    return NextResponse.json({ ok: false, error: "Too many enquiries from this connection. Please try again in a few minutes." }, { status: 429 });
+  if (rateLimited(clientIp(req))) {
+    return fail(429, "Too many enquiries from this connection. Please try again in a few minutes.");
   }
-
-  const origin = req.headers.get("origin");
-  const host = req.headers.get("host");
-  if (origin && host && new URL(origin).host !== host) {
-    return NextResponse.json({ ok: false, error: "Enquiries must be sent from this website." }, { status: 403 });
+  if (crossSite(req)) {
+    return fail(403, "Enquiries must be sent from this website.");
+  }
+  if (!(req.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+    return fail(415, "The enquiry could not be read. Please try again.");
+  }
+  if (Number(req.headers.get("content-length") || 0) > MAX_BODY_BYTES) {
+    return fail(413, "That enquiry is too large to send. Please shorten the message.");
   }
 
   let body: unknown;
   try {
-    body = await req.json();
+    const raw = await req.text(); // also guards chunked bodies that carry no Content-Length
+    if (raw.length > MAX_BODY_BYTES) return fail(413, "That enquiry is too large to send. Please shorten the message.");
+    body = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ ok: false, error: "The enquiry could not be read. Please try again." }, { status: 400 });
+    return fail(400, "The enquiry could not be read. Please try again.");
   }
 
   const parsed = enquirySchema.safeParse(body);
   if (!parsed.success) {
     const fieldErrors = Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message]));
-    return NextResponse.json({ ok: false, error: "Some details need another look.", fieldErrors }, { status: 422 });
+    return fail(422, "Some details need another look.", { fieldErrors });
   }
 
   const e = parsed.data;
@@ -103,11 +140,16 @@ export async function POST(req: NextRequest) {
   try {
     const result = await deliver(e, req.nextUrl.origin);
     if (result === "unconfigured") {
-      return NextResponse.json({ ok: false, error: "Online enquiries aren't connected yet. Please reach us directly using the details on this page." }, { status: 503 });
+      return fail(503, "Online enquiries aren't connected yet. Please reach us directly using the details on this page.");
     }
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("[enquiry] delivery failed", err);
-    return NextResponse.json({ ok: false, error: "We couldn't send your enquiry just now. Please try again in a moment." }, { status: 502 });
+    console.error("[enquiry] delivery failed", err instanceof Error ? err.message : err);
+    return fail(502, "We couldn't send your enquiry just now. Please try again in a moment.");
   }
+}
+
+/** Any other method on this endpoint. */
+export function GET() {
+  return fail(405, "Method not allowed.");
 }

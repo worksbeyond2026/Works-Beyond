@@ -45,7 +45,7 @@ export default function InsightsPage() {
                   <span aria-hidden className={`pointer-events-none absolute right-6 top-4 select-none font-semibold leading-none tracking-[-0.07em] md:right-10 ${lead ? "grad-faint-dark text-[clamp(6rem,14vw,12rem)]" : "grad-faint text-[clamp(4.5rem,8vw,6.5rem)]"}`}>{String(i + 1).padStart(2, "0")}</span>
 
                   <span className="relative flex flex-wrap items-center gap-2.5 text-sm">
-                    {lead ? <span className="rounded-full bg-orange px-3 py-1 font-semibold text-white">Latest</span> : null}
+                    {lead ? <span className="rounded-full bg-ember px-3 py-1 font-semibold text-white">Latest</span> : null}
                     <span className={`rounded-full px-3 py-1 font-medium ${lead ? "bg-white/[.08] text-white/85" : "bg-[#f1f1f3]"}`}>{a.topic}</span>
                     <span className={lead ? "text-white/50" : "text-slate"}>{a.readMinutes} min read · <time dateTime={a.date}>{fmt(a.date)}</time></span>
                   </span>

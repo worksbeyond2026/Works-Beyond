@@ -35,11 +35,12 @@ export function WorkIndex({ projects }: { projects: Project[] }) {
                     <img
                       src={p.shot.small}
                       srcSet={`${p.shot.small} 720w, ${p.shot.src} 1440w`}
-                      sizes="(min-width: 1024px) 56vw, 100vw"
+                      sizes="(min-width: 1024px) 56vw, calc(100vw - 3rem)"
                       width={1440}
                       height={900}
                       alt={p.shot.alt}
                       loading={i < 1 ? "eager" : "lazy"}
+                      fetchPriority={i < 1 ? "high" : "auto"}
                       decoding="async"
                       className="block aspect-[16/10] w-full object-cover object-top transition-transform duration-[1.4s] ease-[cubic-bezier(.16,1,.3,1)] group-hover:scale-[1.035]"
                     />

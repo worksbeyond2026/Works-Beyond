@@ -2,7 +2,8 @@
  * Service catalogue. Each entry drives the services index, the home
  * services reel, its own detail page, sitemap entry and Service schema.
  *
- * `object` points at a turntable sequence in /public/media/objects/<name>/
+ * `object` names the render in /public/media/objects/<name>/ (stills); its turntable frame
+ * sequence (`frames`) is archived, unserved, in /design-assets/objects/<name>/frames/
  * (rendered in-house for the Works Beyond launch film).
  */
 
@@ -133,7 +134,7 @@ export const services: Service[] = [
     short: "Mobile apps",
     promise: "Android and iOS apps that people keep on their home screen.",
     seo: {
-      title: "Mobile app development company in Hyderabad — Android & iOS",
+      title: "Mobile app development in Hyderabad — Android & iOS",
       description:
         "Cross-platform mobile app design and development for Android and iOS — from first prototype to Play Store and App Store launch.",
     },
@@ -231,7 +232,7 @@ export const services: Service[] = [
     short: "Video & motion",
     promise: "Reels, films and motion graphics that stop the scroll and say something worth staying for.",
     seo: {
-      title: "Video editing services in Hyderabad — reels & motion graphics",
+      title: "Video editing in Hyderabad — reels & motion graphics",
       description:
         "Video editing, Instagram reels, motion graphics, 3D product visuals and brand films in English and Telugu for businesses in Hyderabad and beyond.",
     },
@@ -264,7 +265,7 @@ export const services: Service[] = [
     short: "Marketing",
     promise: "Marketing that brings the right people to your door — and shows you exactly what worked.",
     seo: {
-      title: "Digital marketing agency in Hyderabad — social media & ads",
+      title: "Digital marketing agency in Hyderabad — social & ads",
       description:
         "Social media management, performance ads, local SEO and content strategy for businesses in Hyderabad, Telangana, Andhra Pradesh and across India.",
     },

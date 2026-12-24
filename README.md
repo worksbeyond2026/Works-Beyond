@@ -26,7 +26,9 @@ npm run dev                    # http://localhost:3000
 | `npm run build` | Production build (type-checks and prerenders every page) |
 | `npm start` | Serve the production build |
 | `npm run lint` | ESLint (Next.js + React Hooks rules) |
-| `npx tsc --noEmit` | Type-check only |
+| `npm run typecheck` | Type-check only |
+| `npm test` | Regression tests against the production build (run `npm run build` first). Email is always disabled in tests. |
+| `npm run verify` | Lint + type-check + build + tests: what CI runs on every push |
 
 ## 2. Environment variables
 
@@ -50,8 +52,9 @@ Server-only keys (Resend, webhook) must **not** start with `NEXT_PUBLIC_`.
 
 ## 3. Deploy
 
-**Vercel (recommended):** import the repository and set the root directory to `website`. Add the variables above
-under *Settings → Environment Variables*, then deploy. No other configuration is needed.
+**Vercel (recommended):** import the GitHub repository (the Next.js app is the repository root, so leave *Root Directory* as is).
+Add the variables above under *Settings → Environment Variables*, then deploy. No other configuration is needed.
+Security headers, the 404 proxy and caching rules ship in the code (`next.config.ts`, `src/proxy.ts`).
 
 **Any Node host:** `npm ci && npm run build && npm start` (honours `PORT`). Put it behind HTTPS.
 
@@ -147,6 +150,8 @@ The site deliberately ships **without** anything that wasn't supplied. Before la
       social media under Digital marketing)
 
 ## 6. QA report (23 Dec 2026)
+
+> Superseded by the production-readiness audit of 24 Dec 2026: see [PRODUCTION_READINESS_REPORT.md](PRODUCTION_READINESS_REPORT.md).
 
 **Checks:** `tsc --noEmit` reports 0 errors. ESLint reports 0 errors and 0 warnings. `next build` succeeds,
 with 34/34 routes prerendered.

@@ -56,10 +56,17 @@ function smtp() {
       secure: port === 465, // 587 upgrades with STARTTLS
       requireTLS: port !== 465,
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      // fail fast instead of nodemailer's multi-minute defaults, so a stuck relay can't hang the request
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
     });
   }
   return transport;
 }
+
+/** Per-call limit for the HTTP mail APIs. */
+const API_TIMEOUT_MS = 15_000;
 
 export async function sendMail(mail: Mail) {
   const provider = mailProvider();
@@ -87,6 +94,7 @@ export async function sendMail(mail: Mail) {
   if (provider === "brevo") {
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
       headers: { "api-key": process.env.BREVO_API_KEY!, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
         sender: { name: from.name || "Works Beyond", email: from.email },
@@ -105,6 +113,7 @@ export async function sendMail(mail: Mail) {
   if (provider === "resend") {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: from.name ? `${from.name} <${from.email}>` : from.email,

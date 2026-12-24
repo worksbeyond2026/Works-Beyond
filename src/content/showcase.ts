@@ -6,13 +6,15 @@ export type HeroSlide = {
   service: string; // service slug
   word: string;    // the big uppercase word
   accent: string;  // the italic serif line
-  image: { src: string; small: string; w: number; h: number; alt: string };
+  image: { src: string; small: string; thumb: string; w: number; h: number; alt: string };
   tint: string;    // soft backdrop colour behind the object
 };
 
 const obj = (name: string, alt: string, big = true) => ({
   src: `/media/objects/${name}/still.webp`,
   small: big ? `/media/objects/${name}/still-720.webp` : `/media/objects/${name}/still.webp`,
+  /** 240px — for icon-sized uses (chips, index rows); generated with sharp from still.webp */
+  thumb: `/media/objects/${name}/still-240.webp`,
   w: big ? 1080 : 540,
   h: big ? 1000 : 500,
   alt,

@@ -5,7 +5,7 @@ import { LegalPage } from "@/components/layout/LegalPage";
 
 export const metadata: Metadata = pageMetadata({
   title: "Terms and conditions",
-  description: "The terms that apply to using the Works Beyond website.",
+  description: "The terms that apply when you use the Works Beyond website, read our content or send us a project enquiry.",
   path: "/terms",
 });
 

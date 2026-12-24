@@ -98,6 +98,7 @@ export function EnquiryForm() {
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
+    if (status === "sending") return; // Enter pressed again while the first send is in flight
     if (step < STEPS.length - 1) return next();
     const e = validate(STEP_FIELDS.flat());
     setErrors(e);
@@ -112,7 +113,12 @@ export function EnquiryForm() {
       const res = await fetch("/api/enquiry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; fieldErrors?: Errors };
       if (res.ok && json.ok) { setStatus("done"); return; }
-      if (json.fieldErrors) setErrors(json.fieldErrors);
+      if (json.fieldErrors) {
+        setErrors(json.fieldErrors);
+        // the server can flag a field on an earlier step: take the visitor to it
+        const firstStep = STEP_FIELDS.findIndex((f) => f.some((k) => json.fieldErrors![k]));
+        if (firstStep !== -1 && firstStep !== step) animateTo(firstStep);
+      }
       setServerError(json.error || "Something went wrong. Please try again.");
       setStatus("error");
     } catch {
@@ -156,8 +162,9 @@ export function EnquiryForm() {
 
       {/* honeypot */}
       <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
-        <label htmlFor={`${uid}-website`}>Leave this empty</label>
-        <input id={`${uid}-website`} tabIndex={-1} autoComplete="off" value={data.website} onChange={(e) => set("website", e.target.value)} />
+        {/* neutral id/label so browser autofill (which keys off words like "website" or "url") never fills it for a real visitor */}
+        <label htmlFor={`${uid}-hp`}>Leave this empty</label>
+        <input id={`${uid}-hp`} type="text" tabIndex={-1} autoComplete="off" data-1p-ignore data-lpignore="true" value={data.website} onChange={(e) => set("website", e.target.value)} />
       </div>
 
       <div ref={panel}>

@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/Button";
 import { Rise } from "@/components/motion/SplitReveal";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Services — branding, websites, apps, software, video, marketing & AI",
+  title: "Services — brand, web, apps, software, video & AI",
   description:
-    "Every service a growing business needs, from one Hyderabad studio: brand identity, UI/UX, websites, mobile apps, custom software, AI automation, video and digital marketing.",
+    "Brand identity, UI/UX, websites, mobile apps, custom software, AI automation, video and digital marketing — from one Hyderabad studio.",
   path: "/services",
 });
 
