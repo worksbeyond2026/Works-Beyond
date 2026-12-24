@@ -24,7 +24,7 @@ const PRINCIPLE_ICONS = [
 ];
 
 const principles = [
-  { title: "Scope before spend", body: "You get a written scope, timeline and proposal before any work starts. No open-ended hourly surprises." },
+  { title: "Scope before spend", body: "You get a written scope, timeline and proposal before any work starts. No open ended hourly surprises." },
   { title: "Progress you can touch", body: "Working designs and builds at every milestone, so feedback happens early when it's cheapest." },
   { title: "One point of contact", body: "One person who knows the whole project, so you never repeat the brief." },
   { title: "You own the result", body: "Files, code, accounts and domains are handed over and documented at launch." },

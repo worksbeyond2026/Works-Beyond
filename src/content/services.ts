@@ -4,7 +4,7 @@
  *
  * `object` names the render in /public/media/objects/<name>/ (stills); its turntable frame
  * sequence (`frames`) is archived, unserved, in /design-assets/objects/<name>/frames/
- * (rendered in-house for the Works Beyond launch film).
+ * (rendered in house for the Works Beyond launch film).
  */
 
 export type Service = {
@@ -39,11 +39,11 @@ export const services: Service[] = [
     },
     intro: [
       "A brand is the promise a business makes before it says anything. We turn yours into a system: a mark, a palette, a type voice and the rules that keep them consistent everywhere they appear.",
-      "Every identity we design is built to work as hard on a 16-pixel favicon as on a shop sign, a reel or a pitch deck.",
+      "Every identity we design is built to work as hard on a 16 pixel favicon as on a shop sign, a reel or a pitch deck.",
     ],
     outcomes: [
       { title: "Recognised, not just seen", body: "A distinctive mark and colour system that people connect to you after one encounter." },
-      { title: "Consistent everywhere", body: "Guidelines and ready-to-use files so every designer, printer and platform gets it right." },
+      { title: "Consistent everywhere", body: "Guidelines and ready to use files so every designer, printer and platform gets it right." },
       { title: "Priced with confidence", body: "A considered identity lets a business charge for the quality it already delivers." },
     ],
     capabilities: ["Brand strategy & positioning", "Logo & symbol design", "Colour & typography systems", "Brand guidelines", "Stationery & packaging", "Social media kits"],
@@ -76,12 +76,12 @@ export const services: Service[] = [
       "Design and development live in the same studio here, so what we design is what gets built.",
     ],
     outcomes: [
-      { title: "Fewer drop-offs", body: "Clear journeys remove the friction that quietly loses customers." },
+      { title: "Fewer drop offs", body: "Clear journeys remove the friction that quietly loses customers." },
       { title: "Faster decisions", body: "Clickable prototypes let you test ideas before paying to build them." },
       { title: "A system, not screens", body: "Reusable components keep the product consistent as it grows." },
     ],
     capabilities: ["User journeys & information architecture", "Wireframes", "Interactive prototypes", "Visual interface design", "Design systems", "Usability reviews"],
-    deliverables: ["Journey maps", "Clickable prototype", "Production-ready design files", "Component library"],
+    deliverables: ["Journey maps", "Clickable prototype", "Production ready design files", "Component library"],
     approach: [
       { title: "Understand", body: "Who uses it, what they need, and where they get stuck today." },
       { title: "Structure", body: "Flows and wireframes that settle the logic before the look." },
@@ -102,18 +102,18 @@ export const services: Service[] = [
     seo: {
       title: "Website development company in Hyderabad",
       description:
-        "Custom website design and development in Hyderabad. Fast, mobile-first, SEO-ready websites for businesses across Telangana, Andhra Pradesh, India and worldwide.",
+        "Custom website design and development in Hyderabad. Fast, mobile first, SEO ready websites for businesses across Telangana, Andhra Pradesh, India and worldwide.",
     },
     intro: [
       "Your website is the one salesperson who works every hour of every day. We design and build it to be fast, findable and clear about what you do and why someone should choose you.",
-      "From a focused landing page to a full multi-page site with a CMS, every build is mobile-first and tuned for search from day one.",
+      "From a focused landing page to a full multipage site with a CMS, every build is mobile first and tuned for search from day one.",
     ],
     outcomes: [
       { title: "Found on search", body: "Technical SEO, clean structure and fast loading built in, not bolted on." },
       { title: "More enquiries", body: "Clear calls to action, WhatsApp and forms placed where people are ready to act." },
       { title: "Yours to update", body: "Content you can edit without calling a developer for every change." },
     ],
-    capabilities: ["Business & corporate websites", "Landing pages", "E-commerce", "CMS integration", "Technical SEO", "Performance optimisation"],
+    capabilities: ["Business & corporate websites", "Landing pages", "Ecommerce", "CMS integration", "Technical SEO", "Performance optimisation"],
     deliverables: ["Responsive website", "SEO setup & sitemap", "Analytics", "Hosting & launch support"],
     approach: [
       { title: "Plan", body: "Goals, pages, content and the actions we want visitors to take." },
@@ -123,7 +123,7 @@ export const services: Service[] = [
     ],
     faqs: [
       { q: "Do you build on WordPress or custom code?", a: "Both. We recommend the right platform for your needs: a CMS when you edit often, a custom build when performance and experience matter most." },
-      { q: "Will my website work on mobile?", a: "Every site is designed mobile-first and tested on real devices before launch." },
+      { q: "Will my website work on mobile?", a: "Every site is designed mobile first and tested on real devices before launch." },
     ],
     object: { name: "web", frames: 24, alt: "A laptop displaying a cafe website with an orange hero image" },
     related: ["ui-ux-design", "digital-marketing", "branding"],
@@ -136,18 +136,18 @@ export const services: Service[] = [
     seo: {
       title: "Mobile app development in Hyderabad: Android & iOS",
       description:
-        "Cross-platform mobile app design and development for Android and iOS, from first prototype to Play Store and App Store launch.",
+        "Cross platform mobile app design and development for Android and iOS, from first prototype to Play Store and App Store launch.",
     },
     intro: [
-      "An app earns its place on someone's phone by being useful every time it opens. We design and build cross-platform apps that are quick, reliable and simple to use.",
+      "An app earns its place on someone's phone by being useful every time it opens. We design and build cross platform apps that are quick, reliable and simple to use.",
       "We handle the whole journey: product scope, design, development, store submission and updates after launch.",
     ],
     outcomes: [
-      { title: "One codebase, two stores", body: "Cross-platform builds reach Android and iOS without doubling the cost." },
+      { title: "One codebase, two stores", body: "Cross platform builds reach Android and iOS without doubling the cost." },
       { title: "Built to be used", body: "Onboarding, notifications and flows designed around daily habits." },
       { title: "Ready to grow", body: "A clean architecture that welcomes new features instead of fighting them." },
     ],
-    capabilities: ["Product scoping", "Cross-platform development", "Native integrations", "Backend & APIs", "Store submission", "Maintenance"],
+    capabilities: ["Product scoping", "Cross platform development", "Native integrations", "Backend & APIs", "Store submission", "Maintenance"],
     deliverables: ["Android & iOS apps", "Admin dashboard (if needed)", "Store listings", "Documentation"],
     approach: [
       { title: "Scope", body: "Define the smallest version that delivers real value." },
@@ -172,12 +172,12 @@ export const services: Service[] = [
         "Custom web applications, dashboards, CRMs and internal tools built for businesses in Hyderabad and worldwide.",
     },
     intro: [
-      "Off-the-shelf tools make you change the way you work. Custom software does the opposite. We build web applications, dashboards and internal tools that fit your process and remove the spreadsheets holding it together.",
+      "Off the shelf tools make you change the way you work. Custom software does the opposite. We build web applications, dashboards and internal tools that fit your process and remove the spreadsheets holding it together.",
     ],
     outcomes: [
       { title: "Hours back every week", body: "Repetitive tasks handled by the system, not your team." },
       { title: "One source of truth", body: "Customers, orders and reports in one place instead of five." },
-      { title: "Secure by default", body: "Role-based access, backups and clean, maintainable code." },
+      { title: "Secure by default", body: "Role based access, backups and clean, maintainable code." },
     ],
     capabilities: ["Web applications", "Dashboards & reporting", "CRM & ERP tools", "Booking & billing systems", "API integrations", "Cloud deployment"],
     deliverables: ["Production application", "Admin & user roles", "Technical documentation", "Support plan"],
@@ -201,7 +201,7 @@ export const services: Service[] = [
     seo: {
       title: "AI automation company in Hyderabad: chatbots & workflows",
       description:
-        "AI chatbots, WhatsApp automation, lead follow-up and workflow automation for small and growing businesses in Hyderabad and across India.",
+        "AI chatbots, WhatsApp automation, lead follow up and workflow automation for small and growing businesses in Hyderabad and across India.",
     },
     intro: [
       "Most businesses lose leads in the gap between a message arriving and someone replying. We close that gap with AI assistants and automations that respond instantly, qualify enquiries and hand the right ones to your team.",
@@ -209,10 +209,10 @@ export const services: Service[] = [
     ],
     outcomes: [
       { title: "Instant replies", body: "Customers get answers and bookings at any hour." },
-      { title: "No lead forgotten", body: "Automatic follow-ups and reminders, logged where your team can see them." },
+      { title: "No lead forgotten", body: "Automatic follow ups and reminders, logged where your team can see them." },
       { title: "Less busywork", body: "Data entry, reports and routine messages handled automatically." },
     ],
-    capabilities: ["AI chat assistants", "WhatsApp automation", "Lead capture & follow-up", "Workflow automation", "Document & data processing", "AI integration into existing tools"],
+    capabilities: ["AI chat assistants", "WhatsApp automation", "Lead capture & follow up", "Workflow automation", "Document & data processing", "AI integration into existing tools"],
     deliverables: ["Configured assistant or workflow", "Admin controls", "Usage reporting", "Team training"],
     approach: [
       { title: "Find the leak", body: "We identify where time and leads are being lost today." },
@@ -237,19 +237,19 @@ export const services: Service[] = [
         "Video editing, Instagram reels, motion graphics, 3D product visuals and brand films in English and Telugu for businesses in Hyderabad and beyond.",
     },
     intro: [
-      "Attention is decided in the first second. We script, design, animate and edit videos that earn it, from short reels to brand films with 3D visuals, word-timed captions and a proper sound mix.",
+      "Attention is decided in the first second. We script, design, animate and edit videos that earn it, from short reels to brand films with 3D visuals, word timed captions and a proper sound mix.",
       "We produce in English and Telugu, so your message lands with the audience you actually serve.",
     ],
     outcomes: [
       { title: "Stops the scroll", body: "Hooks, pacing and visuals designed for how people actually watch." },
       { title: "Explains in seconds", body: "Motion graphics that make a complex offer simple." },
-      { title: "On-brand, every time", body: "Consistent typography, colour and sound across every video." },
+      { title: "On brand, every time", body: "Consistent typography, colour and sound across every video." },
     ],
-    capabilities: ["Reels & short-form video", "Brand & launch films", "Motion graphics", "3D product visuals", "Captions & subtitles", "Sound design & music mix"],
+    capabilities: ["Reels & short form video", "Brand & launch films", "Motion graphics", "3D product visuals", "Captions & subtitles", "Sound design & music mix"],
     deliverables: ["Edited videos in every needed format", "Thumbnails & covers", "Caption files", "Project source on request"],
     approach: [
       { title: "Script", body: "A hook, a message and a call to action, before anything is filmed." },
-      { title: "Design", body: "Scene plans, visual style and on-screen typography." },
+      { title: "Design", body: "Scene plans, visual style and on screen typography." },
       { title: "Produce", body: "Editing, animation, 3D, captions and sound." },
       { title: "Deliver", body: "Exported for every platform, ready to post." },
     ],
@@ -276,7 +276,7 @@ export const services: Service[] = [
     outcomes: [
       { title: "The right audience", body: "Targeting built around your real customers and locations." },
       { title: "Content with a plan", body: "A calendar of posts, reels and campaigns that build on each other." },
-      { title: "Clear reporting", body: "Plain-language reports on what you spent and what it brought back." },
+      { title: "Clear reporting", body: "Plain language reports on what you spent and what it brought back." },
     ],
     capabilities: ["Social media management", "Meta & Google ads", "Local SEO & Google Business Profile", "Content strategy", "Influencer & creator content", "Analytics & reporting"],
     deliverables: ["Marketing plan", "Monthly content calendar", "Ad campaigns", "Monthly reports"],

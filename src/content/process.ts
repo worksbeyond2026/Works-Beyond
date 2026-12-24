@@ -10,7 +10,7 @@ export const processSteps = [
     title: "Define",
     line: "The idea, sharpened until it holds.",
     body: "Positioning, structure and direction. For a brand that means concepts; for a website or app, journeys and wireframes; for video, a script and scene plan.",
-    output: ["Strategy & concepts", "Wireframes or scripts", "Direction sign-off"],
+    output: ["Strategy & concepts", "Wireframes or scripts", "Direction signoff"],
   },
   {
     title: "Design & build",

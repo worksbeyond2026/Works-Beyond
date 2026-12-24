@@ -1,5 +1,5 @@
 /**
- * Visual showcase content: per-service 3D renders (made in-house) and tints.
+ * Visual showcase content: per-service 3D renders (made in house) and tints.
  */
 
 export type HeroSlide = {

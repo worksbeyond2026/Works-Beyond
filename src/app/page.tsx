@@ -39,8 +39,8 @@ const faqs = [
 
 const why = [
   { title: "One point of contact", body: "One person who knows the whole project, from the first call to launch, so you never repeat the brief.", obj: "mobile-apps" },
-  { title: "Built to perform", body: "Fast, accessible, search-ready websites and apps, tested on real phones and tablets before they go live.", obj: "websites" },
-  { title: "Yours to own", body: "Every file, account and line of code is handed over and documented. No lock-in, ever.", obj: "software" },
+  { title: "Built to perform", body: "Fast, accessible, search ready websites and apps, tested on real phones and tablets before they go live.", obj: "websites" },
+  { title: "Yours to own", body: "Every file, account and line of code is handed over and documented. No lock in, ever.", obj: "software" },
   { title: "English & Telugu", body: "Content, captions and campaigns in both languages, written by people who speak them.", obj: "digital-marketing" },
 ];
 const WHY = why.map((w, i) => {
@@ -148,7 +148,7 @@ export default function Home() {
       {/* Services: cards stack while you scroll */}
       <section className="panel section" aria-labelledby="services-title">
         <ServicesStack items={services.map(({ slug, name, promise, capabilities }) => ({ slug, name, promise, capabilities }))}>
-          <SectionHead tag="Services" id="services-title" title={["End-to-end", "services."]} intro="We turn ideas into brands, websites, apps and campaigns people trust, combining strategy, design, engineering and storytelling." />
+          <SectionHead tag="Services" id="services-title" title={["End to end", "services."]} intro="We turn ideas into brands, websites, apps and campaigns people trust, combining strategy, design, engineering and storytelling." />
           <div className="mt-9 flex flex-wrap gap-3">
             <Button href="/services" arrow>All services</Button>
             <Button href="/contact" variant="light">Talk to us</Button>
@@ -166,7 +166,7 @@ export default function Home() {
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <SectionHead tag="Selected work" id="work-title" className="lg:col-span-7" title={["Work that goes", <span key="b"><Accent>beyond</Accent> the brief.</span>]} />
             <div className="lg:col-span-5">
-              <p className="lead text-white/60">Live websites for businesses in finance, HR, food, brand activation and video. Each one was designed and developed by our studio.</p>
+              <p className="lead text-white/60">Live websites for businesses in video, food, events, finance, HR and education. Each one was designed and developed by our studio.</p>
               <div className="mt-7"><Button href="/work" variant="light" arrow>View all projects</Button></div>
             </div>
           </div>

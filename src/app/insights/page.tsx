@@ -9,7 +9,7 @@ import { Arrow, Button } from "@/components/ui/Button";
 
 export const metadata: Metadata = pageMetadata({
   title: "Insights: practical notes on brand, web, marketing and AI",
-  description: "Plain-language guides for business owners: website pricing, local search, branding, marketing and automation, from the Works Beyond studio.",
+  description: "Plain language guides for business owners: website pricing, local search, branding, marketing and automation, from the Works Beyond studio.",
   path: "/insights",
 });
 

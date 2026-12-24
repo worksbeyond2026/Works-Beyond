@@ -4,8 +4,8 @@ import { services } from "@/content/services";
 // No runtime code generation: the strict CSP (no 'unsafe-eval') would otherwise report zod's `new Function` probe.
 z.config({ jitless: true });
 
-export const BUDGETS = ["Under ₹50,000", "₹50,000 – ₹2 lakh", "₹2 – 5 lakh", "₹5 lakh+", "Not sure yet"] as const;
-export const TIMELINES = ["As soon as possible", "Within 1–3 months", "3 months or more", "Just exploring"] as const;
+export const BUDGETS = ["Under ₹50,000", "₹50,000 to ₹2 lakh", "₹2 to 5 lakh", "₹5 lakh+", "Not sure yet"] as const;
+export const TIMELINES = ["As soon as possible", "Within 1 to 3 months", "3 months or more", "Just exploring"] as const;
 export const CONTACT_PREFS = ["Email", "Phone call", "WhatsApp"] as const;
 export const SERVICE_OPTIONS = [...services.map((s) => s.slug), "not-sure"] as const;
 

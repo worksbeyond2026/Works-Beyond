@@ -96,7 +96,7 @@ function NextChapter({ no, count, flip }: { no: string; count: number; flip: boo
                 <i className="h-2.5 w-2.5 rounded-full bg-orange shadow-[0_0_8px_#f2521d]" />
               </span>
               <span className="mx-auto flex items-center rounded-full bg-white/[.06] px-3 py-0.5 text-xs text-white/60">
-                your-brand.com<span aria-hidden className="wn-caret ml-0.5 inline-block h-3.5 w-px bg-orange" />
+                yourbrand.com<span aria-hidden className="wn-caret ml-0.5 inline-block h-3.5 w-px bg-orange" />
               </span>
               <span className="w-8" aria-hidden />
             </div>

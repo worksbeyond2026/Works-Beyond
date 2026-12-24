@@ -21,7 +21,7 @@ export default function WorkPage() {
         crumbs={[{ name: "Work", path: "/work" }]}
         eyebrow={`${projects.length} live websites`}
         lines={["Real businesses.", <span key="b">Real <Accent>websites.</Accent></span>]}
-        intro="Finance, HR, food, brand activation and video. Every site below is live, and every one was designed and developed by our studio."
+        intro="Video, food, events, finance, HR and education. Every site below is live, and every one was designed and developed by our studio."
       />
       <section className="pt-[var(--stack)]" aria-label="Projects">
         <WorkIndex projects={projects} />

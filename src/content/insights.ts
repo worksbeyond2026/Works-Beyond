@@ -33,10 +33,10 @@ export const articles: Article[] = [
     body: [
       { type: "p", text: "Ask three people to build your website and you'll often get three very different prices. That isn't always someone overcharging. More often, each quote describes a different product hiding behind the same word: \"website\"." },
       { type: "h2", text: "The template quote" },
-      { type: "p", text: "The lowest quote is usually a ready-made theme with your logo, photos and text dropped in. It can go live quickly and suit a business that just needs to exist online. The trade-off is that you look like many other businesses using the same theme, and the speed, structure and search setup are whatever the theme provides." },
+      { type: "p", text: "The lowest quote is usually a ready made theme with your logo, photos and text dropped in. It can go live quickly and suit a business that just needs to exist online. The tradeoff is that you look like many other businesses using the same theme, and the speed, structure and search setup are whatever the theme provides." },
       { type: "h2", text: "The customised quote" },
       { type: "p", text: "The middle quote typically starts from a framework but designs the pages around your business: your services, your customers' questions and the action you want them to take. Expect more planning, better copy placement and some search groundwork." },
-      { type: "h2", text: "The custom-built quote" },
+      { type: "h2", text: "The custom built quote" },
       { type: "p", text: "The highest quote is usually designed from scratch and built in code for your goals: a distinctive look, careful performance work, structured data for search, integrations with your tools and room to grow. It costs more because more is being made." },
       { type: "h2", text: "Questions that make quotes comparable" },
       { type: "list", items: [
@@ -52,7 +52,7 @@ export const articles: Article[] = [
   },
   {
     slug: "is-your-business-on-google",
-    title: "Is your business really on Google? A ten-minute check",
+    title: "Is your business really on Google? A ten minute check",
     description: "Most local customers search before they call. Here is a quick, free way to see what they find when they look for you.",
     date: "2026-12-22",
     readMinutes: 4,
@@ -96,7 +96,7 @@ export const articles: Article[] = [
         "One point of contact who is accountable for the whole result.",
       ] },
       { type: "h2", text: "When separate specialists still make sense" },
-      { type: "p", text: "If you already have a strong brand system and an in-house team, hiring a specialist for one gap can be the right call. The key is that someone owns consistency, whether that's you, your team or a studio." },
+      { type: "p", text: "If you already have a strong brand system and an in house team, hiring a specialist for one gap can be the right call. The key is that someone owns consistency, whether that's you, your team or a studio." },
     ],
   },
 ];
