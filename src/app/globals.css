@@ -450,7 +450,7 @@
   .step-run { transform: translateY(-50%); }
 }
 
-/* ── First-visit brand intro (see components/layout/IntroLoader.tsx) ─────────────
+/* ── Brand intro (every full page load) (see components/layout/IntroLoader.tsx) ─────────────
    Timeline: dots gather 0–1.0s · orange dot rises & lands 0.65–1.35s · pulse 1.3s ·
    name 1.0–1.8s · progress 0.2–1.95s · curtain irises shut onto the orange dot 2.05–2.85s. */
 .wbi { display: none; }

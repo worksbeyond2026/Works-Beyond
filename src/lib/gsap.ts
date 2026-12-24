@@ -19,7 +19,7 @@ export const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * Seconds until the first-visit intro curtain starts opening (0 when no intro is playing),
+ * Seconds until the intro curtain starts opening (0 when no intro is playing),
  * so load-time reveals play in view instead of behind the curtain.
  */
 export const introDelay = () => {

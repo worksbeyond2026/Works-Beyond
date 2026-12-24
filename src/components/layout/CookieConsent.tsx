@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { TLink } from "@/components/motion/PageTransition";
 import { GA_ID } from "@/lib/analytics";
 
-/** Wait for the first-visit intro to finish before asking for consent. */
+/** Wait for the intro to finish before asking for consent. */
 const introRemainingMs = () => Math.max(0, ((window as Window & { __wbIntroEnd?: number }).__wbIntroEnd ?? 0) - performance.now());
 
 /**

@@ -24,7 +24,7 @@ export default function PrivacyPage() {
           <li><strong>Basic technical data</strong> such as your IP address, which is used briefly to protect the form from spam and abuse.</li>
         </ul>
         <h2>Cookies and storage</h2>
-        <p>This website does not set advertising cookies. It keeps two small items in your browser&apos;s local storage: your cookie choices, so we don&apos;t ask again, and a note that you have seen the opening animation, so it doesn&apos;t replay on every visit. Neither contains personal data.</p>
+        <p>This website does not set advertising cookies. It keeps one small item in your browser&apos;s local storage: your cookie choices, so we don&apos;t ask again. It contains no personal data.</p>
         {GA_ID ? (
           <p>If you switch on <strong>Analytics</strong> in the cookie settings, we use Google Analytics 4 to count visits, pages viewed and actions such as sending an enquiry or tapping our phone, email or WhatsApp links. It is off until you allow it, IP addresses are anonymised, advertising features are disabled, and you can switch it off at any time from &ldquo;Cookie settings&rdquo; in the footer. We never send your name, email or message to Google Analytics.</p>
         ) : (

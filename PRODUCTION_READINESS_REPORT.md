@@ -250,9 +250,9 @@ A second pass against the 20-section enhancement brief. Each brief item was chec
 | Medium | No testimonials architecture. | `content/testimonials.ts` (typed, `approved` flag, photo, video and captions) and a `Testimonials` section on home and /work. **Hidden while empty.** |
 | Low | Articles had no visible author. | "By the Works Beyond team" byline, matching the existing Article schema. |
 | Low | Alt text read "Home page of the The Co HR website". | Fixed. |
-| Low | Privacy policy didn't describe local storage, analytics or providers. | Describes the consent and intro storage, Brevo, Vercel, and GA4 when it is configured. |
+| Low | Privacy policy didn't describe local storage, analytics or providers. | Describes the consent storage, Brevo, Vercel, and GA4 when it is configured. |
 
-The same pass also redesigned the enquiry emails in the v3 style and added the first-visit brand intro (CSS only, once per browser, skipped for reduced motion).
+The same pass also redesigned the enquiry emails in the v3 style and added the brand intro (CSS only; plays on every full page load at the owner's request, never on in-site navigation, skipped for reduced motion).
 
 ### Files
 
@@ -314,7 +314,6 @@ All 26 sitemap pages were checked at **320, 375, 390, 430, 768, 1024, 1280, 1440
 - Real iOS Safari, Firefox and physical Android devices; all testing was Chrome and emulation.
 - A screen-reader pass.
 - Error monitoring: no service is configured. Vercel's built-in logs and runtime errors cover the basics; a Sentry-style tool would be a new dependency and needs your account.
-- Choosing how often the intro plays (first visit, per session or every load) is the owner's decision.
 
 ## Final status: **GO**
 

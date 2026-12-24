@@ -56,7 +56,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang={siteConfig.language} className={urbanist.variable} suppressHydrationWarning>
       <head>
-        {/* Before first paint: decides whether the first-visit intro plays (adds html.wb-intro). */}
+        {/* Before first paint: starts the brand intro (adds html.wb-intro). */}
         <script dangerouslySetInnerHTML={{ __html: introScript }} />
       </head>
       <body>

@@ -1,11 +1,11 @@
 /**
- * First-visit brand intro: the fourteen dots of the Works Beyond mark fly in and lock into
+ * Brand intro (every full page load): the fourteen dots of the Works Beyond mark fly in and lock into
  * the grid, the orange dot rises past them ("beyond"), lands with a pulse, the name slides up,
  * then the dark curtain irises shut onto the orange dot and the site is revealed.
  *
  * - Pure CSS animation on server-rendered SVG: no client bundle, nothing to hydrate.
- * - Shown only when the inline script in <head> adds `html.wb-intro` (first visit in this
- *   browser, JS on, no reduced-motion preference). Search engines and no-JS visitors never see it.
+ * - Shown when the inline script in <head> adds `html.wb-intro`: every full page load with JS on
+ *   and no reduced-motion preference. Search engines and no-JS visitors never see it.
  * - Decorative: aria-hidden, and it never takes focus. The page underneath stays in the DOM.
  */
 import { MARK_DOTS, MARK_R, ORANGE_INDEX } from "@/components/brand/marks";
@@ -22,8 +22,11 @@ const FROM: [number, number][] = [
 
 export const INTRO_MS = 2900;
 
-/** Runs before first paint. Adds the class, remembers the visit, and clears the class after the intro. */
-export const introScript = `(function(){try{var d=document.documentElement,k="wb-intro-v1";if(localStorage.getItem(k)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;localStorage.setItem(k,"1");d.classList.add("wb-intro");window.__wbIntroEnd=performance.now()+${INTRO_MS};setTimeout(function(){d.classList.add("wb-intro-done");setTimeout(function(){d.classList.remove("wb-intro","wb-intro-done")},300)},${INTRO_MS})}catch(e){}})();`;
+/**
+ * Runs before first paint on every full page load (refresh or direct visit). In-site links are
+ * client-side navigations, so they never replay it. Clears the class after the intro.
+ */
+export const introScript = `(function(){try{var d=document.documentElement;if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;d.classList.add("wb-intro");window.__wbIntroEnd=performance.now()+${INTRO_MS};setTimeout(function(){d.classList.add("wb-intro-done");setTimeout(function(){d.classList.remove("wb-intro","wb-intro-done")},300)},${INTRO_MS})}catch(e){}})();`;
 
 export function IntroLoader() {
   return (
