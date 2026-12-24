@@ -17,7 +17,7 @@ export const enquirySchema = z.object({
   services: z.array(z.enum(SERVICE_OPTIONS as unknown as [string, ...string[]])).min(1, "Choose at least one option."),
   budget: z.enum(BUDGETS).optional(),
   timeline: z.enum(TIMELINES).optional(),
-  message: z.string().trim().min(20, "Tell us a little more — at least 20 characters.").max(4000, "Please keep it under 4,000 characters."),
+  message: z.string().trim().min(20, "Tell us a little more (at least 20 characters).").max(4000, "Please keep it under 4,000 characters."),
   name: z.string().trim().min(2, "Please enter your name.").max(120).regex(NO_CONTROL, "Please use plain text only."),
   email: z.string().trim().email("Please enter a valid email address.").max(200),
   phone: z
@@ -31,7 +31,7 @@ export const enquirySchema = z.object({
   contactPref: z.enum(CONTACT_PREFS).default("Email"),
   consent: z.literal(true, { message: "Please agree so we can reply to you." }),
   // anti-spam
-  // Honeypot — humans never see it. Any value is accepted here on purpose: the API answers a
+  // Honeypot, humans never see it. Any value is accepted here on purpose: the API answers a
   // filled honeypot with a decoy success instead of a validation error that would reveal the trap.
   website: z.string().max(500).optional().or(z.literal("")),
   startedAt: z.number().int().positive(),

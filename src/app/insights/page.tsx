@@ -8,7 +8,7 @@ import { Rise } from "@/components/motion/SplitReveal";
 import { Arrow, Button } from "@/components/ui/Button";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Insights — practical notes on brand, web, marketing and AI",
+  title: "Insights: practical notes on brand, web, marketing and AI",
   description: "Plain-language guides for business owners: website pricing, local search, branding, marketing and automation, from the Works Beyond studio.",
   path: "/insights",
 });
@@ -24,7 +24,7 @@ export default function InsightsPage() {
         crumbs={[{ name: "Insights", path: "/insights" }]}
         eyebrow="Insights"
         lines={["Notes from", "the studio."]}
-        intro="Short, practical guides for people running a business — written so you can act on them today."
+        intro="Short, practical guides for people running a business, written so you can act on them today."
       />
       <section className="section" aria-label="All notes">
         <Rise as="ul" className="wrap grid gap-4 lg:grid-cols-12">
@@ -65,7 +65,7 @@ export default function InsightsPage() {
           <li className="lg:col-span-12">
             <div className="card relative grid gap-6 overflow-hidden p-7 md:grid-cols-12 md:items-center md:p-10">
               <span aria-hidden className="pointer-events-none absolute -left-[5%] -top-1/2 h-[200%] w-[30%] rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.16),transparent)] blur-3xl" />
-              <p className="relative text-[clamp(1.3rem,2vw,1.7rem)] font-medium leading-snug tracking-[-0.02em] md:col-span-8">Have a question you&apos;d like answered? <span className="text-slate">Send it in — the best ones become the next note.</span></p>
+              <p className="relative text-[clamp(1.3rem,2vw,1.7rem)] font-medium leading-snug tracking-[-0.02em] md:col-span-8">Have a question you&apos;d like answered? <span className="text-slate">Send it in. The best ones become the next note.</span></p>
               <div className="relative md:col-span-4 md:justify-self-end"><Button href="/contact" variant="orange" arrow>Ask the studio</Button></div>
             </div>
           </li>

@@ -23,7 +23,7 @@ function Chevron({ dir }: { dir: "l" | "r" }) {
 /**
  * A lit 3D gallery that keeps turning: the front site rests, then the whole
  * ring glides on to the next one. Every frame is computed from one continuous
- * position, so screens slide, turn and dim together — no jumps. Drag to spin
+ * position, so screens slide, turn and dim together, no jumps. Drag to spin
  * it by hand; hover pauses it.
  */
 export function WorkCarousel({ projects }: { projects: Project[] }) {
@@ -205,7 +205,7 @@ export function WorkCarousel({ projects }: { projects: Project[] }) {
         <div key={p.slug} className="wc-cap min-w-0" aria-live="polite">
           <p className="text-[.72rem] font-semibold uppercase tracking-[.18em] text-orange-2">
             <span className="tabular-nums text-white/40">{String(active + 1).padStart(2, "0")} / {String(n).padStart(2, "0")}</span>
-            <span className="mx-2 text-white/20">—</span>
+            <span className="mx-2 text-white/20">·</span>
             {p.industry}{p.location ? ` · ${p.location}` : ""}
           </p>
           <h3 className="mt-2 text-[clamp(1.8rem,4.2vw,3rem)] font-medium leading-[1.05] tracking-[-0.035em]">{p.client}</h3>

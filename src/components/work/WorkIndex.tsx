@@ -128,7 +128,7 @@ function NextChapter({ no, count, flip }: { no: string; count: number; flip: boo
           <span aria-hidden className="pointer-events-none absolute -top-[.35em] right-0 select-none bg-[linear-gradient(180deg,rgb(242_82_29/.35),rgb(242_82_29/0)_85%)] bg-clip-text text-[clamp(5rem,11vw,9.5rem)] font-semibold leading-none tracking-[-0.06em] text-transparent">{no}</span>
           <p className="relative text-[.72rem] font-semibold uppercase tracking-[.18em] text-orange-2">Still counting · {count} live and growing</p>
           <h2 className="relative mt-3 text-[clamp(2rem,3.6vw,3.25rem)] font-medium leading-[1.02] tracking-[-0.04em]">Next could be <span className="grad-orange">yours.</span></h2>
-          <p className="relative mt-4 text-[1.05rem] leading-relaxed text-white/60">Chapter {no} is still unwritten. Tell us about your business and where you want it to go — we reply personally, usually within one working day.</p>
+          <p className="relative mt-4 text-[1.05rem] leading-relaxed text-white/60">Chapter {no} is still unwritten. Tell us about your business and where you want it to go. We reply personally, usually within one working day.</p>
           <div className="relative mt-7 flex flex-wrap gap-2.5">
             <TLink href="/contact" className="btn btn-orange">Start your project <span aria-hidden>↗</span></TLink>
             {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-light">WhatsApp us<span className="sr-only"> (opens in a new tab)</span></a> : null}

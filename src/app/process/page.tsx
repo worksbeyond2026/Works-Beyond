@@ -10,7 +10,7 @@ import { Accent, StepsPill } from "@/components/ui/HeadAccents";
 import { Button } from "@/components/ui/Button";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Our process — from idea to impact",
+  title: "Our process: from idea to impact",
   description: "How Works Beyond runs a project: discover, define, design and build, launch and grow. Clear scope, fixed proposals and milestone reviews.",
   path: "/process",
 });
@@ -38,7 +38,7 @@ export default function ProcessPage() {
         crumbs={[{ name: "Process", path: "/process" }]}
         eyebrow="How it works"
         lines={[<span key="a" className="whitespace-nowrap">From idea <StepsPill /></span>, <span key="b">to <Accent>impact.</Accent></span>]}
-        intro="Every project — a logo, a website, an app or a campaign — moves through the same four stages. You always know where it stands."
+        intro="Every project, whether a logo, a website, an app or a campaign, moves through the same four stages. You always know where it stands."
       />
 
       {/* the spine: four chapters on one line */}

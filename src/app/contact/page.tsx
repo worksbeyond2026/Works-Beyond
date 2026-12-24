@@ -10,8 +10,8 @@ import { Aurora } from "@/components/ui/Blocks";
 import { MailIcon, PhoneIcon, ChatIcon, PinIcon } from "@/components/ui/Icons";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Start a project — contact Works Beyond",
-  description: "Branding, websites, apps, software, video, marketing or AI automation — tell us about your idea and we'll reply personally.",
+  title: "Start a project with Works Beyond",
+  description: "Branding, websites, apps, software, video, marketing or AI automation. Tell us about your idea and we'll reply personally.",
   path: "/contact",
 });
 
@@ -44,9 +44,9 @@ export default function ContactPage() {
               <Tag>Contact</Tag>
               <SplitReveal as="h1" trigger="load" className="t-1 grad mt-6" lines={["Let’s build", "something great."]} />
               <p className="lead mt-7 text-slate">
-                Three short steps. Tell us what you have in mind and we&apos;ll reply personally with honest next steps — even if that means pointing you somewhere else.
+                Three short steps. Tell us what you have in mind and we&apos;ll reply personally with honest next steps, even if that means pointing you somewhere else.
               </p>
-              <p lang="te" className="mt-4 text-slate" style={{ fontFamily: "'Noto Sans Telugu','Nirmala UI',var(--font-sans)" }}>మాట్లాడుకుందాం — let&apos;s talk.</p>
+              <p lang="te" className="mt-4 text-slate" style={{ fontFamily: "'Noto Sans Telugu','Nirmala UI',var(--font-sans)" }}>మాట్లాడుకుందాం, let&apos;s talk.</p>
 
               <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                 {cards.map((c) => (

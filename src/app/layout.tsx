@@ -18,7 +18,7 @@ const urbanist = Urbanist({ subsets: ["latin"], variable: "--font-urbanist", dis
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: {
-    default: `${siteConfig.name} — Creative & technology studio in Hyderabad`,
+    default: `${siteConfig.name} | Creative & technology studio in Hyderabad`,
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     siteName: siteConfig.name,
     locale: siteConfig.locale,
     url: siteConfig.url,
-    title: `${siteConfig.name} — ${siteConfig.tagline}`,
+    title: `${siteConfig.name} | ${siteConfig.tagline}`,
     description: siteConfig.description,
   },
   twitter: { card: "summary_large_image" },

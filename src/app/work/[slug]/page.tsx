@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const p = getProject(slug);
   if (!p) return {};
   return pageMetadata({
-    title: `${p.client} — website design & development`,
+    title: `${p.client}: website design & development`,
     description: `${p.client}: ${p.about} Website designed and developed by Works Beyond.`,
     path: `/work/${p.slug}`,
     image: p.shot.src,

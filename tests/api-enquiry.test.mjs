@@ -18,7 +18,7 @@ const valid = (over = {}) => ({
   services: ["websites"],
   budget: "Not sure yet",
   timeline: "Just exploring",
-  message: "Automated regression test enquiry — please ignore this message.",
+  message: "Automated regression test enquiry, please ignore this message.",
   name: "Test Runner",
   email: "test@example.com",
   phone: "",
@@ -41,7 +41,7 @@ function post(body, { headers = {}, raw } = {}) {
 describe("delivery", () => {
   test("a valid enquiry is delivered once to the configured webhook", async () => {
     const before = hook.received.length;
-    const res = await post(valid({ message: "Delivery check — automated regression test, ignore." }));
+    const res = await post(valid({ message: "Delivery check, automated regression test, ignore." }));
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ok: true });
     assert.equal(hook.received.length, before + 1);

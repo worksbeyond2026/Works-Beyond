@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 
 export const metadata: Metadata = { title: "Page not found", robots: { index: false } };
 
-/** 404: the orange dot went beyond — so far this page doesn't exist. */
+/** 404: the orange dot went beyond, so far this page doesn't exist. */
 export default function NotFound() {
   return (
     <section className="panel relative mt-3 flex min-h-[calc(100svh-1.5rem)] items-center overflow-hidden pb-16 pt-[calc(var(--header-h)+2rem)] md:mt-4">

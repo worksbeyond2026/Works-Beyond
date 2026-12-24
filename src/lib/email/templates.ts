@@ -1,5 +1,5 @@
 /**
- * Branded transactional emails for project enquiries — v3 "Soft Studio" look, matching the site:
+ * Branded transactional emails for project enquiries, v3 "Soft Studio" look, matching the site:
  * light-grey canvas, white rounded cards with a warm orange glow, a dark glass header pill,
  * black pill buttons, FAQ-style numbered rows and dark "process" panels.
  *
@@ -48,7 +48,7 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 const host = siteConfig.url.replace(/^https?:\/\//, "");
 
 export function serviceNames(e: Enquiry) {
-  return e.services.map((s) => services.find((x) => x.slug === s)?.name || "Not sure yet — advise me");
+  return e.services.map((s) => services.find((x) => x.slug === s)?.name || "Not sure yet, advise me");
 }
 
 /** Short human-readable reference, e.g. WB-261223-K7Q2. */
@@ -151,7 +151,7 @@ function quote(message: string) {
 
 const wrapRow = (inner: string) => `<tr><td class="wb-gap" style="padding:0 0 12px;">${inner}</td></tr>`;
 
-/** A white rounded card on the canvas — the site's default surface. */
+/** A white rounded card on the canvas, the site's default surface. */
 const card = (inner: string, pad = "34px 36px") =>
   wrapRow(T(`<tr><td class="wb-x" style="padding:${pad};background:#ffffff;border-radius:28px;border:1px solid ${LINE};box-shadow:0 1px 2px rgba(13,13,15,.04),0 24px 48px -32px rgba(13,13,15,.35);">${inner}</td></tr>`));
 
@@ -164,7 +164,7 @@ function navbar(a: EmailAssets, right: string) {
   return wrapRow(
     T(`<tr><td style="padding:12px 14px 12px 22px;background:#16161a;background-image:linear-gradient(180deg,#26262c,#0d0d0f);border-radius:999px;border:1px solid #2a2a30;box-shadow:0 18px 40px -22px rgba(0,0,0,.6);">
       ${T(`<tr>
-        <td valign="middle"><a href="${esc(siteConfig.url)}" target="_blank" style="text-decoration:none;"><img src="${a.logo}" width="150" alt="Works Beyond — From Idea to Impact" style="display:block;width:150px;max-width:100%;height:auto;border:0;outline:none;font-family:${FONT};font-size:16px;font-weight:700;color:#ffffff;"></a></td>
+        <td valign="middle"><a href="${esc(siteConfig.url)}" target="_blank" style="text-decoration:none;"><img src="${a.logo}" width="150" alt="Works Beyond. From Idea to Impact" style="display:block;width:150px;max-width:100%;height:auto;border:0;outline:none;font-family:${FONT};font-size:16px;font-weight:700;color:#ffffff;"></a></td>
         <td class="wb-hide-sm" valign="middle" align="right">${right}</td>
       </tr>`)}
     </td></tr>`),
@@ -188,7 +188,7 @@ function hero(opts: { tag: string; title: string; intro: string; extra?: string 
   );
 }
 
-/** Progress tracker: Received ● — Review — Conversation — Proposal (light). */
+/** Progress tracker: Received ●, Review, Conversation, Proposal (light). */
 function tracker(active = 0) {
   const steps = ["Received", "Review", "Conversation", "Proposal"];
   const dot = (i: number) =>
@@ -313,14 +313,14 @@ export function teamEmail(e: Enquiry, meta: { ref: string; at: string }, a: Emai
   const actions = [
     button(replyHref, `Reply to ${first}`, "ink"),
     phoneD ? button(`tel:+${phoneD}`, "Call now", "white") : "",
-    phoneD ? button(`https://wa.me/${phoneD}?text=${encodeURIComponent(`Hi ${first}, this is Works Beyond — thank you for your enquiry (${meta.ref}).`)}`, "WhatsApp", "white") : "",
+    phoneD ? button(`https://wa.me/${phoneD}?text=${encodeURIComponent(`Hi ${first}, this is Works Beyond. Thank you for your enquiry (${meta.ref}).`)}`, "WhatsApp", "white") : "",
   ].join("");
 
   const subject = `New enquiry · ${e.name}${e.company ? ` (${e.company})` : ""} · ${names.join(", ")} [${meta.ref}]`;
 
   const html = shell({
     title: subject,
-    preheader: `${e.name} · ${names.join(", ")}${e.budget ? ` · ${e.budget}` : ""} — prefers ${e.contactPref}.`,
+    preheader: `${e.name} · ${names.join(", ")}${e.budget ? ` · ${e.budget}` : ""} · prefers ${e.contactPref}.`,
     body: [
       navbar(a, refPill(meta.ref)),
       hero({
@@ -366,7 +366,7 @@ export function teamEmail(e: Enquiry, meta: { ref: string; at: string }, a: Emai
   });
 
   const text = [
-    `NEW LEAD — ${meta.ref}`,
+    `NEW LEAD · ${meta.ref}`,
     `Received ${meta.at}`,
     ``,
     `Name: ${e.name}`,
@@ -401,9 +401,9 @@ export function customerEmail(e: Enquiry, meta: { ref: string; at: string }, a: 
   const excerpt = e.message.length > 700 ? `${e.message.slice(0, 700).trimEnd()}…` : e.message;
 
   const steps: [string, string, string][] = [
-    ["01", "We read your brief", "Your enquiry goes to the people who would actually do the work — not a sales queue."],
+    ["01", "We read your brief", "Your enquiry goes to the people who would actually do the work, not a sales queue."],
     ["02", "We get in touch", `We'll contact you ${how} to talk through your goals, audience, scope and timing.`],
-    ["03", "You get a clear plan", "Honest recommendations and a proposal you can compare. If we're not the right fit, we'll tell you — and point you somewhere better."],
+    ["03", "You get a clear plan", "Honest recommendations and a proposal you can compare. If we're not the right fit, we'll tell you and point you somewhere better."],
   ];
 
   const svcChip = (s: (typeof services)[number]) =>
@@ -411,11 +411,11 @@ export function customerEmail(e: Enquiry, meta: { ref: string; at: string }, a: 
 
   const { email, phone } = siteConfig.contact;
   const wa = whatsappHref(`Hi Works Beyond, about my enquiry ${meta.ref}`);
-  const subject = `We've received your enquiry — Works Beyond (${meta.ref})`;
+  const subject = `We've received your enquiry | Works Beyond (${meta.ref})`;
 
   const html = shell({
     title: subject,
-    preheader: `Thank you, ${first}. Your enquiry ${meta.ref} is with our team — here's what happens next.`,
+    preheader: `Thank you, ${first}. Your enquiry ${meta.ref} is with our team. Here's what happens next.`,
     body: [
       navbar(a, refPill(meta.ref)),
       hero({
@@ -444,14 +444,14 @@ export function customerEmail(e: Enquiry, meta: { ref: string; at: string }, a: 
       darkCard(`${eyebrow("What happens next", "#8d8d94")}${h2(`Three simple steps<span style="color:${ORANGE};">.</span>`, "#ffffff")}${darkSteps(steps)}`),
       card(
         `${eyebrow("One studio, every discipline")}
-        ${h2(`Strategy, design, engineering, video and marketing — <span style="color:${EMBER};">under one roof</span><span style="color:${ORANGE};">.</span>`)}
+        ${h2(`Strategy, design, engineering, video and marketing, <span style="color:${EMBER};">under one roof</span><span style="color:${ORANGE};">.</span>`)}
         <div>${services.map(svcChip).join("")}</div>
         ${space(14)}
         ${button(absoluteUrl("/work"), "See our work", "ink")}${button(absoluteUrl("/process"), "How we work", "white")}`,
       ),
       card(
         `${eyebrow("Need to add something?")}
-        <p style="margin:0 0 16px;font-family:${FONT};font-size:15px;line-height:24px;color:${SLATE};">Just reply to this email with files, links or extra details — it comes straight to our team. Prefer to talk?</p>
+        <p style="margin:0 0 16px;font-family:${FONT};font-size:15px;line-height:24px;color:${SLATE};">Just reply to this email with files, links or extra details. It comes straight to our team. Prefer to talk?</p>
         ${numbered(
           [
             ["Email", email ? `<a href="mailto:${esc(email)}?subject=${encodeURIComponent(`Enquiry ${meta.ref}`)}" style="color:${INK};text-decoration:underline;">${esc(email)}</a>` : null],
@@ -484,16 +484,16 @@ export function customerEmail(e: Enquiry, meta: { ref: string; at: string }, a: 
     excerpt,
     ``,
     `WHAT HAPPENS NEXT`,
-    `01 We read your brief — it goes to the people who would do the work.`,
+    `01 We read your brief. It goes to the people who would do the work.`,
     `02 We get in touch (${e.contactPref}) to talk through goals, scope and timing.`,
-    `03 You get a clear plan — honest recommendations and a proposal.`,
+    `03 You get a clear plan: honest recommendations and a proposal.`,
     ``,
     `Need to add something? Just reply to this email.`,
     email ? `Email: ${email}` : null,
     phone ? `Phone / WhatsApp: ${phone}` : null,
     ``,
     `Warm regards,`,
-    `The Works Beyond team — From idea to impact. ${siteConfig.url}`,
+    `The Works Beyond team. From idea to impact. ${siteConfig.url}`,
   ]
     .filter((l) => l !== null)
     .join("\n");

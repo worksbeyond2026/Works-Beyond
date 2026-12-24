@@ -8,7 +8,7 @@ export function Logo({ tone = "dark", className }: { tone?: "dark" | "light"; cl
   return (
     <img
       src={tone === "dark" ? "/brand/logo-primary-dark.svg" : "/brand/logo-primary-light.svg"}
-      alt="Works Beyond — From Idea to Impact"
+      alt="Works Beyond. From Idea to Impact"
       width={1905}
       height={520}
       className={className}

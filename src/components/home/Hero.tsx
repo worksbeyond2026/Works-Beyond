@@ -44,7 +44,7 @@ export function Hero() {
           />
           <Rise delay={0.5} className="flex flex-col items-center">
             <p className="lead mx-auto mt-8 max-w-[52ch] text-slate">
-              Branding, websites, apps, software, video, marketing and AI automation — designed and built under one roof, by one team that answers to you.
+              Branding, websites, apps, software, video, marketing and AI automation, designed and built under one roof, by one team that answers to you.
             </p>
             <div className="mt-10 flex flex-wrap justify-center gap-3">
               <Button href="/services" arrow>Explore services</Button>

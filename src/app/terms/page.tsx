@@ -16,7 +16,7 @@ export default function TermsPage() {
       <LegalPage title="Terms and conditions" path="/terms" updated="23 December 2026">
         <p>These terms apply to your use of this website. By using it, you agree to them. Project work is governed separately by the written proposal or agreement we sign with each client.</p>
         <h2>Using this website</h2>
-        <p>You may browse and share links to this website for personal and business purposes. Please don&apos;t misuse it — for example by attempting to disrupt it, gain unauthorised access, or send automated or misleading enquiries.</p>
+        <p>You may browse and share links to this website for personal and business purposes. Please don&apos;t misuse it, for example by attempting to disrupt it, gain unauthorised access, or send automated or misleading enquiries.</p>
         <h2>Our content</h2>
         <p>The Works Beyond name, logo, 3D renders, films, text and design on this website belong to Works Beyond unless stated otherwise. You may not reproduce them for commercial use without our written permission.</p>
         <h2>Information on this site</h2>

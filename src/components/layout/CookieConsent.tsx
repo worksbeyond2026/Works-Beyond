@@ -109,8 +109,8 @@ export function CookieConsent() {
 
   const rows = [
     { key: "essential", name: "Essential", desc: "Keeps the site working and remembers this choice. Always on.", checked: true, disabled: true },
-    { key: "analytics", name: "Analytics", desc: GA_ID ? "Anonymous visit statistics with Google Analytics 4 — no names, emails or messages. Off unless you allow it." : "Anonymous visit statistics. We don’t run any today — this stays off unless you allow it.", checked: analytics, set: setAnalytics },
-    { key: "marketing", name: "Marketing", desc: "Measuring ad campaigns. Not in use today — off unless you allow it.", checked: marketing, set: setMarketing },
+    { key: "analytics", name: "Analytics", desc: GA_ID ? "Anonymous visit statistics with Google Analytics 4. No names, emails or messages. Off unless you allow it." : "Anonymous visit statistics. We don’t run any today, so this stays off unless you allow it.", checked: analytics, set: setAnalytics },
+    { key: "marketing", name: "Marketing", desc: "Measuring ad campaigns. Not in use today, and off unless you allow it.", checked: marketing, set: setMarketing },
   ];
 
   return (
@@ -127,7 +127,7 @@ export function CookieConsent() {
           <CookieMark />
           <div className="min-w-0">
             <p className="hidden text-xs font-semibold uppercase tracking-[.18em] text-[#ff8a57] sm:block">Cookies, honestly</p>
-            <h2 id={titleId} className="text-[1.05rem] font-medium leading-[1.2] tracking-[-0.015em] sm:mt-2 sm:text-[1.25rem]">Just the essentials — unless you say otherwise.</h2>
+            <h2 id={titleId} className="text-[1.05rem] font-medium leading-[1.2] tracking-[-0.015em] sm:mt-2 sm:text-[1.25rem]">Just the essentials, unless you say otherwise.</h2>
           </div>
         </div>
         <p className="relative mt-3 text-[.88rem] leading-normal text-[#c9c9cf] sm:mt-4 sm:text-[.92rem]">

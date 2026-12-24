@@ -115,7 +115,7 @@ export function EnquiryForm() {
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; fieldErrors?: Errors };
       if (res.ok && json.ok) {
         const sent = payload();
-        // Conversion event (consent-gated inside track). No personal data — services and channel only.
+        // Conversion event (consent-gated inside track). No personal data, services and channel only.
         track("generate_lead", { services: sent.services.join(","), contact_pref: sent.contactPref, budget_given: Boolean(sent.budget) });
         setStatus("done");
         return;

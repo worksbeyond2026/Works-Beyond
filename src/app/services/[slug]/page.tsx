@@ -161,7 +161,7 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
         </section>
       ) : null}
 
-      {/* Selected work — only real projects that used this service */}
+      {/* Selected work: only real projects that used this service */}
       {work.length ? (
         <section className="section pb-0" aria-labelledby="work-title">
           <div className="wrap">

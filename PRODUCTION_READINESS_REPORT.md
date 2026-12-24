@@ -1,4 +1,4 @@
-# Production readiness report — Works Beyond website
+# Production readiness report: Works Beyond website
 
 **Date:** 24 Dec 2026 · **Branch audited:** `audit/production-readiness` (checkpoint commit `a46b50f` = state before the audit)
 **Stack:** Next.js 16.5.3 (App Router, Cache Components, Turbopack), React 19.3, Tailwind v4, GSAP + Lenis, Zod 4, Nodemailer 11.
@@ -53,7 +53,7 @@ The mobile Lighthouse Performance score rose from 67–94 to 92–97. Accessibil
 | 14 | P2 (perf) | 40–56 px icons downloaded 720 px renders (about 30 KB each); /work loaded 1440 px screenshots on phones | No thumbnail size; `sizes="100vw"` overestimated | Generated 240 px `still-240.webp` (5–11 KB) and wired `thumb`/`srcset`; tighter `sizes`; `fetchPriority="high"` on /work's first screenshot | Lighthouse image-delivery savings dropped from 250–405 KiB |
 | 15 | P2 (deploy) | 9 MB of files in `public/` that no code references (turntable frame sequences, HDRI, two renders) | Leftover design sources | **Moved** (git rename, not deleted) to `design-assets/`, which is not served. `public/` went from 11 MB to 2 MB | Reference scan in this report |
 | 16 | P3 | Enter pressed twice during sending; server field errors on an earlier step weren't shown | Form UX | Guard on `status === "sending"`; the form jumps to the step with the error | Code review |
-| 17 | P3 | README said Vercel root dir `website` (wrong for this repo); no test/CI docs | Docs | README updated; `.github/workflows/ci.yml` added | — |
+| 17 | P3 | README said Vercel root dir `website` (wrong for this repo); no test/CI docs | Docs | README updated; `.github/workflows/ci.yml` added | n/a |
 
 ## Files modified, added, moved
 
@@ -120,8 +120,8 @@ All runs are against `next start` on localhost. Mobile uses Lighthouse's simulat
 | `/services/websites` mobile | 84 · 96 · 100 · 100 · 600 ms | **97 · 100 · 100 · 100 · 160 ms** |
 | `/work` mobile | 86 · 100 · 100 · 100 · 310 ms, LCP 3.2 s | **94 · 100 · 100 · 100 · 240 ms, LCP 1.9 s** |
 | `/contact` mobile | 94 · 100 · 100 · 100 · 250 ms | **97 · 100 · 100 · 100 · 190 ms** (BP was 96 before fix #13) |
-| `/process`, `/about`, `/insights`, article, case study (mobile, after) | — | 91–97 · 100 · 100 · 100 |
-| Desktop (`/`, `/services`, `/work`, `/contact`, after) | — | **99–100 · 100 · 100 · 100**, LCP 0.3–0.6 s, TBT 0–30 ms |
+| `/process`, `/about`, `/insights`, article, case study (mobile, after) | n/a | 91–97 · 100 · 100 · 100 |
+| Desktop (`/`, `/services`, `/work`, `/contact`, after) | n/a | **99–100 · 100 · 100 · 100**, LCP 0.3–0.6 s, TBT 0–30 ms |
 
 CLS is **0** on every page. The large "before" TBT figures came partly from Lighthouse's simulation. A direct throttled trace of `/services` showed the real cost as about 0.5 s of React hydration rather than a 4 s task. So compare like with like (the before and after Lighthouse rows) rather than treating 4.2 s as field data.
 
@@ -229,7 +229,7 @@ Automated checks don't cover everything. A manual screen-reader pass (NVDA or Vo
 - **Business details still owed** (README §5): social links and publishable client outcomes or testimonials. The site shows nothing that wasn't supplied.
 - **Visual change from the contrast fix:** inactive "Why" lines are now dimmed less (72% instead of 28% opacity) so they stay readable. The orange fill on the active line is unchanged.
 
-## Enhancement pass — 24 December 2026
+## Enhancement pass, 24 December 2026
 
 A second pass against the 20-section enhancement brief. Each brief item was checked against the code first. Items already met by the first audit were left alone: security headers and CSP, rate limiting, honeypot, server-side validation, duplicate-submit guard, sitemap and robots, canonicals, real 404s, structured data, service preselection, active nav states and reduced motion. The brief also mentions Three.js and a custom cursor, but neither is in the codebase, so those items don't apply.
 

@@ -1,6 +1,6 @@
 /**
  * The Works Beyond symbol, as data (from Works_Beyond_Brand_Kit/01-SVG/logo-icon-*.svg).
- * 14 navy dots form the grid; index 14 is the orange dot — the one that went beyond.
+ * 14 navy dots form the grid; index 14 is the orange dot, the one that went beyond.
  * Coordinates are in the icon's own 0–470 space.
  */
 export const MARK_DOTS: readonly [x: number, y: number][] = [

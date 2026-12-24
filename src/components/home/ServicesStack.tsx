@@ -53,7 +53,7 @@ export function ServicesStack({ items, children }: { items: Item[]; children: Re
       <div className="lg:col-span-5">
         <div className="lg:sticky lg:top-28">
           {children}
-          {/* live index — desktop only */}
+          {/* live index, desktop only */}
           <div className="mt-10 hidden lg:block">
             <div className="flex items-center justify-between text-sm font-medium">
               <span className="text-slate">Now showing</span>

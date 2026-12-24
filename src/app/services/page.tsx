@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/Button";
 import { Rise } from "@/components/motion/SplitReveal";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Services — brand, web, apps, software, video & AI",
+  title: "Services: brand, web, apps, software, video & AI",
   description:
-    "Brand identity, UI/UX, websites, mobile apps, custom software, AI automation, video and digital marketing — from one Hyderabad studio.",
+    "Brand identity, UI/UX, websites, mobile apps, custom software, AI automation, video and digital marketing, from one Hyderabad studio.",
   path: "/services",
 });
 
@@ -47,7 +47,7 @@ export default function ServicesPage() {
             <span aria-hidden className="pointer-events-none absolute -right-[10%] -top-1/2 h-[140%] w-[45%] rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.2),transparent)] blur-3xl" />
             <div className="relative md:col-span-7">
               <h2 id="mix-title" className="t-2 grad">Not sure which you need?</h2>
-              <p className="lead mt-4 text-slate">Tell us the goal — more enquiries, a new launch, less manual work — and we&apos;ll recommend the mix of crafts that gets you there, with a written scope before anything starts.</p>
+              <p className="lead mt-4 text-slate">Tell us the goal (more enquiries, a new launch, less manual work) and we&apos;ll recommend the mix of crafts that gets you there, with a written scope before anything starts.</p>
             </div>
             <div className="relative flex flex-wrap gap-3 md:col-span-5 md:justify-end">
               <Button href="/contact" variant="orange" arrow>Start a project</Button>

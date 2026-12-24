@@ -25,7 +25,7 @@ export const articles: Article[] = [
     slug: "why-three-website-quotes-differ",
     title: "Why three website quotes for the same job can be so different",
     description:
-      "One quote is ₹15,000, another ₹60,000, a third ₹2 lakh. Here is what usually sits behind each number — and the questions that tell you which one you need.",
+      "One quote is ₹15,000, another ₹60,000, a third ₹2 lakh. Here is what usually sits behind each number, and the questions that tell you which one you need.",
     date: "2026-12-23",
     readMinutes: 5,
     topic: "Websites",
@@ -43,7 +43,7 @@ export const articles: Article[] = [
         "How many pages, and who writes the content?",
         "Is the design made for us, or adapted from a template?",
         "Will it be tested on real phones, and how fast will it load?",
-        "What search setup is included — titles, sitemap, Google Business Profile?",
+        "What search setup is included: titles, sitemap, Google Business Profile?",
         "Who owns the domain, hosting and code after launch?",
         "What does support cost after the first month?",
       ] },
@@ -59,7 +59,7 @@ export const articles: Article[] = [
     topic: "Digital marketing",
     service: "digital-marketing",
     body: [
-      { type: "p", text: "Before most people visit a shop, book a clinic or call a contractor, they search. If your business doesn't show up — or shows old hours and a wrong number — that customer simply calls the next name on the list." },
+      { type: "p", text: "Before most people visit a shop, book a clinic or call a contractor, they search. If your business doesn't show up, or shows old hours and a wrong number, that customer simply calls the next name on the list." },
       { type: "h2", text: "1. Search like a customer" },
       { type: "p", text: "Open a private browser window and search for what you sell plus your area, for example \"bakery in Kondapur\". Don't search your own name: customers who don't know you yet won't either. Note whether you appear, and who appears above you." },
       { type: "h2", text: "2. Check your Google Business Profile" },
@@ -67,7 +67,7 @@ export const articles: Article[] = [
         "Is the profile claimed and verified?",
         "Are the address, map pin, phone number and hours correct?",
         "Do you have recent, real photos of your place and work?",
-        "Are reviews being answered — the good ones and the difficult ones?",
+        "Are reviews being answered, the good ones and the difficult ones?",
       ] },
       { type: "h2", text: "3. Open your website on a phone" },
       { type: "p", text: "Most local searches happen on mobile. Does your site load quickly? Can someone call or message you in one tap? Is it obvious within a few seconds what you do and where you are?" },
@@ -79,7 +79,7 @@ export const articles: Article[] = [
   {
     slug: "one-studio-or-five-vendors",
     title: "One studio or five vendors? What changes when your brand lives in one place",
-    description: "A logo from one person, a website from another, videos from a third. Why that gets expensive — and when it's still the right call.",
+    description: "A logo from one person, a website from another, videos from a third. Why that gets expensive, and when it's still the right call.",
     date: "2026-12-20",
     readMinutes: 4,
     topic: "Strategy",
@@ -96,7 +96,7 @@ export const articles: Article[] = [
         "One point of contact who is accountable for the whole result.",
       ] },
       { type: "h2", text: "When separate specialists still make sense" },
-      { type: "p", text: "If you already have a strong brand system and an in-house team, hiring a specialist for one gap can be the right call. The key is that someone owns consistency — whether that's you, your team or a studio." },
+      { type: "p", text: "If you already have a strong brand system and an in-house team, hiring a specialist for one gap can be the right call. The key is that someone owns consistency, whether that's you, your team or a studio." },
     ],
   },
 ];

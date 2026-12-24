@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ──────────────────────────────────────────────────────────────
-   Works Beyond — design system v3 ("Soft Studio")
+   Works Beyond, design system v3 ("Soft Studio")
    White, black and orange. A cool light-grey canvas, raised white
    cards, deep black gradient cards and a red-orange signal used for
    glows, tags and the primary moments. One family: Urbanist.
@@ -185,7 +185,7 @@
   .prose-wb blockquote { font-size: clamp(1.4rem, 2.4vw, 2rem); font-weight: 500; letter-spacing: -0.02em; line-height: 1.25; margin: 2em 0; padding-left: 1em; border-left: 3px solid var(--color-orange); }
   .prose-wb a { text-decoration: underline; text-underline-offset: 3px; }
 
-  /* Masked line reveal — lines are wrapped by <SplitReveal>. */
+  /* Masked line reveal, lines are wrapped by <SplitReveal>. */
   .line-mask { display: block; overflow: clip; overflow-clip-margin: .1em; padding-bottom: .24em; margin-bottom: -.24em; }
   .line-mask > span { display: block; will-change: transform; }
 
@@ -492,7 +492,7 @@ html.wb-intro .wbi {
   background: linear-gradient(180deg, #fff 0%, #dcdce0 55%, #9a9aa1 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .wbi-line > .wbi-text { will-change: transform; animation: wbi-up .7s cubic-bezier(.16,1,.3,1) .55s both; }
 /* Glint: a narrow window slides right while the orange copy inside slides left by the same
-   amount, so the copy stays aligned with the letters — an orange sweep, transforms only. */
+   amount, so the copy stays aligned with the letters, an orange sweep, transforms only. */
 .wbi-glint { position: absolute; top: 0; left: 0; width: 2.2rem; height: 100%; overflow: hidden; pointer-events: none;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent); mask-image: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent);
   transform: translateX(-2.2rem); will-change: transform; animation: wbi-glint .8s cubic-bezier(.45,0,.2,1) 1s forwards; }

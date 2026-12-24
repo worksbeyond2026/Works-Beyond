@@ -1,7 +1,7 @@
 import { Tag } from "@/components/ui/Button";
 import { SplitReveal } from "@/components/motion/SplitReveal";
 
-/** Soft blurred swoosh of orange, black and white light — pure CSS, no image. */
+/** Soft blurred swoosh of orange, black and white light, pure CSS, no image. */
 export function Aurora({ variant = "hero" }: { variant?: "hero" | "side" }) {
   if (variant === "side") {
     return (

@@ -16,7 +16,7 @@ export type Service = {
   promise: string;
   seo: { title: string; description: string };
   intro: string[];
-  /** What changes for the business — outcomes, not statistics. */
+  /** What changes for the business, outcomes, not statistics. */
   outcomes: { title: string; body: string }[];
   capabilities: string[];
   deliverables: string[];
@@ -33,7 +33,7 @@ export const services: Service[] = [
     short: "Branding",
     promise: "A name people remember and a look they recognise before they read a word.",
     seo: {
-      title: "Branding agency in Hyderabad — logo & visual identity",
+      title: "Branding agency in Hyderabad: logo & visual identity",
       description:
         "Logo design, visual identity and brand guidelines for startups and growing businesses in Hyderabad, Telangana, Andhra Pradesh and beyond.",
     },
@@ -65,9 +65,9 @@ export const services: Service[] = [
     slug: "ui-ux-design",
     name: "UI / UX design",
     short: "UI/UX",
-    promise: "Interfaces that feel obvious to use — because every screen was designed around a real person.",
+    promise: "Interfaces that feel obvious to use, because every screen was designed around a real person.",
     seo: {
-      title: "UI/UX design agency in Hyderabad — product & web design",
+      title: "UI/UX design agency in Hyderabad: product & web design",
       description:
         "User research, wireframes, prototypes and polished interface design for websites, mobile apps and software products.",
     },
@@ -102,14 +102,14 @@ export const services: Service[] = [
     seo: {
       title: "Website development company in Hyderabad",
       description:
-        "Custom website design and development in Hyderabad — fast, mobile-first, SEO-ready websites for businesses across Telangana, Andhra Pradesh, India and worldwide.",
+        "Custom website design and development in Hyderabad. Fast, mobile-first, SEO-ready websites for businesses across Telangana, Andhra Pradesh, India and worldwide.",
     },
     intro: [
       "Your website is the one salesperson who works every hour of every day. We design and build it to be fast, findable and clear about what you do and why someone should choose you.",
       "From a focused landing page to a full multi-page site with a CMS, every build is mobile-first and tuned for search from day one.",
     ],
     outcomes: [
-      { title: "Found on search", body: "Technical SEO, clean structure and fast loading built in — not bolted on." },
+      { title: "Found on search", body: "Technical SEO, clean structure and fast loading built in, not bolted on." },
       { title: "More enquiries", body: "Clear calls to action, WhatsApp and forms placed where people are ready to act." },
       { title: "Yours to update", body: "Content you can edit without calling a developer for every change." },
     ],
@@ -117,12 +117,12 @@ export const services: Service[] = [
     deliverables: ["Responsive website", "SEO setup & sitemap", "Analytics", "Hosting & launch support"],
     approach: [
       { title: "Plan", body: "Goals, pages, content and the actions we want visitors to take." },
-      { title: "Design", body: "Layouts designed for your brand and your customers — not a template." },
+      { title: "Design", body: "Layouts designed for your brand and your customers, not a template." },
       { title: "Build", body: "Modern, fast code tested on real phones, tablets and desktops." },
       { title: "Launch", body: "Domain, hosting, search console and a handover walkthrough." },
     ],
     faqs: [
-      { q: "Do you build on WordPress or custom code?", a: "Both. We recommend the right platform for your needs — a CMS when you edit often, a custom build when performance and experience matter most." },
+      { q: "Do you build on WordPress or custom code?", a: "Both. We recommend the right platform for your needs: a CMS when you edit often, a custom build when performance and experience matter most." },
       { q: "Will my website work on mobile?", a: "Every site is designed mobile-first and tested on real devices before launch." },
     ],
     object: { name: "web", frames: 24, alt: "A laptop displaying a cafe website with an orange hero image" },
@@ -134,9 +134,9 @@ export const services: Service[] = [
     short: "Mobile apps",
     promise: "Android and iOS apps that people keep on their home screen.",
     seo: {
-      title: "Mobile app development in Hyderabad — Android & iOS",
+      title: "Mobile app development in Hyderabad: Android & iOS",
       description:
-        "Cross-platform mobile app design and development for Android and iOS — from first prototype to Play Store and App Store launch.",
+        "Cross-platform mobile app design and development for Android and iOS, from first prototype to Play Store and App Store launch.",
     },
     intro: [
       "An app earns its place on someone's phone by being useful every time it opens. We design and build cross-platform apps that are quick, reliable and simple to use.",
@@ -167,7 +167,7 @@ export const services: Service[] = [
     short: "Software",
     promise: "Software shaped around how your business actually works.",
     seo: {
-      title: "Software development company in Hyderabad — custom software",
+      title: "Software development company in Hyderabad: custom software",
       description:
         "Custom web applications, dashboards, CRMs and internal tools built for businesses in Hyderabad and worldwide.",
     },
@@ -188,7 +188,7 @@ export const services: Service[] = [
       { title: "Support", body: "Monitoring, fixes and improvements as the business grows." },
     ],
     faqs: [
-      { q: "Can you connect the software to tools we already use?", a: "Usually, yes — payment gateways, WhatsApp, Google Workspace, accounting tools and most services with an API." },
+      { q: "Can you connect the software to tools we already use?", a: "Usually, yes: payment gateways, WhatsApp, Google Workspace, accounting tools and most services with an API." },
     ],
     object: { name: "soft", frames: 1, alt: "A laptop showing application source code" },
     related: ["ai-automation", "mobile-apps", "ui-ux-design"],
@@ -197,15 +197,15 @@ export const services: Service[] = [
     slug: "ai-automation",
     name: "AI automation",
     short: "AI automation",
-    promise: "AI assistants and automations that answer, book and follow up — while you focus on the work.",
+    promise: "AI assistants and automations that answer, book and follow up while you focus on the work.",
     seo: {
-      title: "AI automation company in Hyderabad — chatbots & workflows",
+      title: "AI automation company in Hyderabad: chatbots & workflows",
       description:
         "AI chatbots, WhatsApp automation, lead follow-up and workflow automation for small and growing businesses in Hyderabad and across India.",
     },
     intro: [
       "Most businesses lose leads in the gap between a message arriving and someone replying. We close that gap with AI assistants and automations that respond instantly, qualify enquiries and hand the right ones to your team.",
-      "Everything we automate is designed with a human in control — the AI does the repetitive part, you make the decisions.",
+      "Everything we automate is designed with a human in control. The AI does the repetitive part, you make the decisions.",
     ],
     outcomes: [
       { title: "Instant replies", body: "Customers get answers and bookings at any hour." },
@@ -232,12 +232,12 @@ export const services: Service[] = [
     short: "Video & motion",
     promise: "Reels, films and motion graphics that stop the scroll and say something worth staying for.",
     seo: {
-      title: "Video editing in Hyderabad — reels & motion graphics",
+      title: "Video editing in Hyderabad: reels & motion graphics",
       description:
         "Video editing, Instagram reels, motion graphics, 3D product visuals and brand films in English and Telugu for businesses in Hyderabad and beyond.",
     },
     intro: [
-      "Attention is decided in the first second. We script, design, animate and edit videos that earn it — from short reels to brand films with 3D visuals, word-timed captions and a proper sound mix.",
+      "Attention is decided in the first second. We script, design, animate and edit videos that earn it, from short reels to brand films with 3D visuals, word-timed captions and a proper sound mix.",
       "We produce in English and Telugu, so your message lands with the audience you actually serve.",
     ],
     outcomes: [
@@ -248,13 +248,13 @@ export const services: Service[] = [
     capabilities: ["Reels & short-form video", "Brand & launch films", "Motion graphics", "3D product visuals", "Captions & subtitles", "Sound design & music mix"],
     deliverables: ["Edited videos in every needed format", "Thumbnails & covers", "Caption files", "Project source on request"],
     approach: [
-      { title: "Script", body: "A hook, a message and a call to action — before anything is filmed." },
+      { title: "Script", body: "A hook, a message and a call to action, before anything is filmed." },
       { title: "Design", body: "Scene plans, visual style and on-screen typography." },
       { title: "Produce", body: "Editing, animation, 3D, captions and sound." },
       { title: "Deliver", body: "Exported for every platform, ready to post." },
     ],
     faqs: [
-      { q: "Do you create videos in Telugu?", a: "Yes — Telugu, English, or a natural mix of both, with captions in either." },
+      { q: "Do you create videos in Telugu?", a: "Yes. Telugu, English, or a natural mix of both, with captions in either." },
     ],
     object: { name: "video", frames: 27, alt: "A video editing timeline on a monitor with a film clapperboard" },
     related: ["digital-marketing", "branding", "ai-automation"],
@@ -263,14 +263,14 @@ export const services: Service[] = [
     slug: "digital-marketing",
     name: "Digital marketing",
     short: "Marketing",
-    promise: "Marketing that brings the right people to your door — and shows you exactly what worked.",
+    promise: "Marketing that brings the right people to your door and shows you exactly what worked.",
     seo: {
-      title: "Digital marketing agency in Hyderabad — social & ads",
+      title: "Digital marketing agency in Hyderabad: social & ads",
       description:
         "Social media management, performance ads, local SEO and content strategy for businesses in Hyderabad, Telangana, Andhra Pradesh and across India.",
     },
     intro: [
-      "Good marketing isn't louder, it's clearer. We plan what to say, who to say it to and where — then create the content, run the campaigns and report what they returned.",
+      "Good marketing isn't louder, it's clearer. We plan what to say, who to say it to and where, then create the content, run the campaigns and report what they returned.",
       "Social media, ads and search work as one system here, alongside the brand and videos made in the same studio.",
     ],
     outcomes: [

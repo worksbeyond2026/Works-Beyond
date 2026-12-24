@@ -1,6 +1,6 @@
 /**
  * Provider-agnostic transactional mail sender (server only). First configured wins:
- *   1. SMTP (SMTP_HOST/PORT/USER/PASS — e.g. Brevo SMTP relay). Logos are embedded inline (cid:),
+ *   1. SMTP (SMTP_HOST/PORT/USER/PASS, e.g. Brevo SMTP relay). Logos are embedded inline (cid:),
  *      so they display even before the site is deployed.
  *   2. Brevo HTTP API (BREVO_API_KEY). Logos load from the hosted site.
  *   3. Resend HTTP API (RESEND_API_KEY). Logos load from the hosted site.

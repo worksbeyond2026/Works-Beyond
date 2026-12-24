@@ -22,7 +22,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { Testimonials } from "@/components/premium/Testimonials";
 
 export const metadata: Metadata = {
-  title: { absolute: "Works Beyond — Creative & technology studio in Hyderabad" },
+  title: { absolute: "Works Beyond | Creative & technology studio in Hyderabad" },
   description:
     "Branding, websites, apps, custom software, video, marketing and AI automation from one Hyderabad studio, for businesses in Telangana, Andhra Pradesh and beyond.",
   alternates: { canonical: siteConfig.url },
@@ -32,13 +32,13 @@ export const metadata: Metadata = {
 const faqs = [
   { q: "What does Works Beyond do?", a: `We are a creative and technology studio in Hyderabad. We offer ${services.length} services under one roof: ${services.map((s) => s.name).join(", ")}.` },
   { q: "How does a project start?", a: "With a conversation about your goals, customers and constraints. You then get a written scope, a timeline and a fixed proposal to agree before any work begins." },
-  { q: "Can you handle more than one service for us?", a: "Yes — that is the point of one studio. Brand, website, app, video and marketing are planned from the same brief, by one team, with one point of contact." },
+  { q: "Can you handle more than one service for us?", a: "Yes. That is the point of one studio. Brand, website, app, video and marketing are planned from the same brief, by one team, with one point of contact." },
   { q: "Do I own the final work?", a: "Yes. Files, code, accounts and domains are handed over and documented at launch, once the project is complete and paid for." },
-  { q: "Do you only work with businesses in Hyderabad?", a: "No. We are based in Hyderabad and work with businesses across Telangana, Andhra Pradesh, India and worldwide — in English and Telugu." },
+  { q: "Do you only work with businesses in Hyderabad?", a: "No. We are based in Hyderabad and work with businesses across Telangana, Andhra Pradesh, India and worldwide, in English and Telugu." },
 ];
 
 const why = [
-  { title: "One point of contact", body: "One person who knows the whole project, from the first call to launch — so you never repeat the brief.", obj: "mobile-apps" },
+  { title: "One point of contact", body: "One person who knows the whole project, from the first call to launch, so you never repeat the brief.", obj: "mobile-apps" },
   { title: "Built to perform", body: "Fast, accessible, search-ready websites and apps, tested on real phones and tablets before they go live.", obj: "websites" },
   { title: "Yours to own", body: "Every file, account and line of code is handed over and documented. No lock-in, ever.", obj: "software" },
   { title: "English & Telugu", body: "Content, captions and campaigns in both languages, written by people who speak them.", obj: "digital-marketing" },
@@ -73,7 +73,7 @@ export default function Home() {
       <JsonLd data={faqSchema(faqs)} />
       <Hero />
 
-      {/* About — bento */}
+      {/* About: bento */}
       <section id="about" className="section scroll-mt-24" aria-labelledby="about-title">
         <div className="wrap">
           <SectionHead
@@ -123,7 +123,7 @@ export default function Home() {
               </div>
               <div>
                 <p className="text-[1.05rem]">
-                  <strong className="font-semibold">{services.length} services, one team.</strong> Brand, web, apps, software, video, marketing and AI — planned from the same brief.
+                  <strong className="font-semibold">{services.length} services, one team.</strong> Brand, web, apps, software, video, marketing and AI, planned from the same brief.
                 </p>
               </div>
             </div>
@@ -145,10 +145,10 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Services — cards pin and stack while you scroll */}
+      {/* Services: cards stack while you scroll */}
       <section className="panel section" aria-labelledby="services-title">
         <ServicesStack items={services.map(({ slug, name, promise, capabilities }) => ({ slug, name, promise, capabilities }))}>
-          <SectionHead tag="Services" id="services-title" title={["End-to-end", "services."]} intro="We turn ideas into brands, websites, apps and campaigns people trust — combining strategy, design, engineering and storytelling." />
+          <SectionHead tag="Services" id="services-title" title={["End-to-end", "services."]} intro="We turn ideas into brands, websites, apps and campaigns people trust, combining strategy, design, engineering and storytelling." />
           <div className="mt-9 flex flex-wrap gap-3">
             <Button href="/services" arrow>All services</Button>
             <Button href="/contact" variant="light">Talk to us</Button>
@@ -166,7 +166,7 @@ export default function Home() {
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <SectionHead tag="Selected work" id="work-title" className="lg:col-span-7" title={["Work that goes", <span key="b"><Accent>beyond</Accent> the brief.</span>]} />
             <div className="lg:col-span-5">
-              <p className="lead text-white/60">Live websites for businesses in finance, HR, food, brand activation and video — each one designed and developed by our studio.</p>
+              <p className="lead text-white/60">Live websites for businesses in finance, HR, food, brand activation and video. Each one was designed and developed by our studio.</p>
               <div className="mt-7"><Button href="/work" variant="light" arrow>View all projects</Button></div>
             </div>
           </div>
@@ -175,18 +175,18 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Why us — reasons list + a dark stage that shows each one */}
+      {/* Why us: reasons list and a dark stage that shows each one */}
       <section className="section" aria-labelledby="why-title">
         <div className="wrap">
           <div className="grid gap-6 lg:grid-cols-12 lg:items-end">
             <SectionHead tag="Why Works Beyond" id="why-title" className="lg:col-span-7" title={["Everything in", <span key="b" className="whitespace-nowrap">one <StackPill /> <Accent>place.</Accent></span>]} />
-            <p className="lead text-slate lg:col-span-5">Brand, web, apps, software, video, marketing and AI — one team, one brief, one person who answers your call.</p>
+            <p className="lead text-slate lg:col-span-5">Brand, web, apps, software, video, marketing and AI. One team, one brief, one person who answers your call.</p>
           </div>
           <WhyStatements lines={WHY} />
         </div>
       </section>
 
-      {/* Process — dark, four stages on one glowing line */}
+      {/* Process: dark, four stages on one glowing line */}
       <section className="panel-dark section relative overflow-clip" aria-labelledby="process-title">
         <div aria-hidden className="pointer-events-none absolute inset-0">
           <span className="absolute -right-[10%] -top-[25%] h-[70%] w-[50%] rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.25),transparent)] blur-3xl" />
@@ -196,7 +196,7 @@ export default function Home() {
           <div className="grid gap-6 lg:grid-cols-12 lg:items-end">
             <SectionHead tag="Process" id="process-title" className="lg:col-span-7" title={[<span key="a" className="whitespace-nowrap">From idea <StepsPill /></span>, <span key="b">to <Accent>impact.</Accent></span>]} />
             <div className="lg:col-span-5">
-              <p className="lead text-white/60">Every project moves through the same four stages. You always know where it stands — and what comes next.</p>
+              <p className="lead text-white/60">Every project moves through the same four stages. You always know where it stands and what comes next.</p>
               <div className="mt-6"><Button href="/process" variant="light" arrow>How we work</Button></div>
             </div>
           </div>

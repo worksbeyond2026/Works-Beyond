@@ -1,6 +1,6 @@
-# Works Beyond — website
+# Works Beyond website
 
-The studio's own site: a cinematic, scroll-driven Next.js build around one idea from the logo —
+The studio's own site: a cinematic, scroll-driven Next.js build around one idea from the logo:
 **fourteen dots in a grid, and one orange dot that went beyond it.** That dot leads the eye through every page.
 
 - **Stack:** Next.js 16.5 (App Router, Turbopack, Cache Components), React 19, TypeScript, Tailwind CSS v4,

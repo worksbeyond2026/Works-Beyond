@@ -42,7 +42,7 @@ export function StepsPill() {
   );
 }
 
-/** Light pill holding a row of overlapping service tiles — "all of it, one place". */
+/** Light pill holding a row of overlapping service tiles, "all of it, one place". */
 export function StackPill() {
   const slugs = ["branding", "websites", "mobile-apps", "video-editing", "ai-automation"];
   return (

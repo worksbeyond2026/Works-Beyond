@@ -14,7 +14,7 @@ import { services } from "@/content/services";
 import { projects } from "@/content/work";
 
 export const metadata: Metadata = pageMetadata({
-  title: "About — a creative & technology studio in Hyderabad",
+  title: "About: a creative & technology studio in Hyderabad",
   description: "Works Beyond is a Hyderabad creative and technology studio bringing brand, design, engineering, video, marketing and AI automation together under one roof.",
   path: "/about",
 });
@@ -41,10 +41,10 @@ export default function AboutPage() {
         crumbs={[{ name: "Studio", path: "/about" }]}
         eyebrow="The studio"
         lines={["Fourteen dots,", "and one that went further."]}
-        intro="Our symbol is a grid with one dot outside it. The grid is how things are usually done. The orange dot is the idea that refuses to stay inside it — and the team that carries it all the way to launch."
+        intro="Our symbol is a grid with one dot outside it. The grid is how things are usually done. The orange dot is the idea that refuses to stay inside it, and the team that carries it all the way to launch."
       />
 
-      {/* Manifesto — the living mark */}
+      {/* Manifesto: the living mark */}
       <section className="panel-dark section relative overflow-clip" aria-labelledby="who-title">
         <div aria-hidden className="pointer-events-none absolute inset-0">
           <span className="absolute left-[5%] top-[10%] h-[70%] w-[45%] rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.22),transparent)] blur-3xl" />
@@ -58,14 +58,14 @@ export default function AboutPage() {
             <SectionHead tag="Who we are" id="who-title" title={["One team.", <span key="b">One <Accent>brief.</Accent></span>]} />
             <Rise className="mt-8 grid gap-5 text-[1.06rem] leading-relaxed text-mist">
               <p className="text-[clamp(1.2rem,1.8vw,1.45rem)] font-medium leading-snug text-white">Works Beyond is a creative and technology studio based in Hyderabad.</p>
-              <p>We bring together the disciplines a growing business usually has to find separately — brand identity, UI/UX, websites, mobile apps, custom software, AI automation, video and digital marketing — and run them as one team with one brief.</p>
+              <p>We bring together the disciplines a growing business usually has to find separately: brand identity, UI/UX, websites, mobile apps, custom software, AI automation, video and digital marketing. We run them as one team with one brief.</p>
               <p>That means the idea you begin with is the idea that launches: the same voice in your logo and your content, the same standard in your website and your software, and one accountable partner from the first conversation to the results that follow.</p>
             </Rise>
           </div>
         </div>
       </section>
 
-      {/* Studio facts — only things that are true today */}
+      {/* Studio facts: only things that are true today */}
       <section className="section" aria-label="The studio in numbers">
         <Rise as="ul" className="wrap grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {facts.map((f, i) => (
@@ -82,7 +82,7 @@ export default function AboutPage() {
         </Rise>
       </section>
 
-      {/* Beliefs — editorial rows */}
+      {/* Beliefs: editorial rows */}
       <section className="panel section" aria-labelledby="beliefs-title">
         <div className="wrap grid gap-10 lg:grid-cols-12 lg:gap-14">
           <div className="lg:col-span-4">
@@ -103,7 +103,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* Crafts — compact tiles */}
+      {/* Crafts: compact tiles */}
       <section className="section" aria-labelledby="crafts-title">
         <div className="wrap">
           <div className="grid gap-6 lg:grid-cols-12 lg:items-end">

@@ -15,7 +15,7 @@ test("valid enquiry with nothing configured returns 503 and points to direct con
     headers: { "content-type": "application/json", "x-forwarded-for": freshIp() },
     body: JSON.stringify({
       services: ["branding"],
-      message: "Automated regression test — nothing is configured, so this must not be accepted.",
+      message: "Automated regression test. Nothing is configured, so this must not be accepted.",
       name: "Test Runner",
       email: "test@example.com",
       consent: true,

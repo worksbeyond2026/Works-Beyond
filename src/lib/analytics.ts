@@ -1,6 +1,6 @@
 /**
  * Consent-aware analytics (Google Analytics 4). Nothing loads unless BOTH:
- *   1. NEXT_PUBLIC_GA_ID is set (e.g. G-XXXXXXXXXX — never hard-code an ID here), and
+ *   1. NEXT_PUBLIC_GA_ID is set (e.g. G-XXXXXXXXXX, never hard-code an ID here), and
  *   2. the visitor turned on "Analytics" in the cookie banner.
  * Withdrawing consent stops all further events (Consent Mode "denied" + local guard).
  */

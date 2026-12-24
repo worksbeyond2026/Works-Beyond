@@ -7,7 +7,7 @@ import { siteConfig } from "@/config/site";
 /**
  * Project enquiry endpoint.
  * Delivery (first configured wins):
- *   1. Email — SMTP_* (Brevo relay), BREVO_API_KEY or RESEND_API_KEY + SUPPORT_NOTIFICATION_EMAIL (+ MAIL_FROM).
+ *   1. Email, SMTP_* (Brevo relay), BREVO_API_KEY or RESEND_API_KEY + SUPPORT_NOTIFICATION_EMAIL (+ MAIL_FROM).
  *      Sends a full-detail alert to the team AND a branded confirmation to the customer.
  *   2. ENQUIRY_WEBHOOK_URL → JSON POST (Make, Zapier, Slack workflow, CRM…)
  * With neither configured, development logs the enquiry; production
@@ -24,7 +24,7 @@ const WEBHOOK_TIMEOUT_MS = 10_000;
 
 /**
  * Best-effort, per-instance limiter (serverless instances don't share memory, so this slows abuse
- * rather than guaranteeing a global cap — put a WAF / platform rate limit in front for that).
+ * rather than guaranteeing a global cap, put a WAF / platform rate limit in front for that).
  * When full, the oldest entries are evicted instead of resetting everyone's counters.
  */
 const hits = new Map<string, number[]>();
@@ -67,7 +67,7 @@ async function deliver(e: Enquiry, origin: string): Promise<"sent" | "logged" | 
   const assets = supportsInlineImages() ? inlineAssets : hostedAssets(local ? undefined : origin);
 
   if (mailProvider() && team.length) {
-    // 1) The team alert must succeed — otherwise the visitor is told to retry.
+    // 1) The team alert must succeed, otherwise the visitor is told to retry.
     const t = teamEmail(e, meta, assets);
     await sendMail({ to: team, subject: t.subject, html: t.html, text: t.text, replyTo: { email: e.email, name: e.name }, tag: "enquiry-team" });
 
@@ -96,7 +96,7 @@ async function deliver(e: Enquiry, origin: string): Promise<"sent" | "logged" | 
   }
 
   if (process.env.NODE_ENV !== "production") {
-    console.info(`[enquiry ${meta.ref}] (dev — no delivery configured)\n` + teamEmail(e, meta).text);
+    console.info(`[enquiry ${meta.ref}] (dev: no delivery configured)\n` + teamEmail(e, meta).text);
     return "logged";
   }
   return "unconfigured";

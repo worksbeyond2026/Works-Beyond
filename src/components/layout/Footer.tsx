@@ -22,7 +22,7 @@ export function Footer() {
         <div className="wrap relative pb-9 pt-[clamp(2.5rem,5vw,4.25rem)] md:pb-11 text-center">
           <Tag>Your next chapter</Tag>
           <SplitReveal as="h2" id="footer-cta" className="t-1 grad mx-auto mt-7 max-w-[16ch]" lines={["Got an idea?", "Let’s take it beyond."]} />
-          <p className="mx-auto mt-7 max-w-[46ch] text-[1.1rem] text-mist">Tell us where you want to go. We reply personally, with honest next steps — usually within one working day.</p>
+          <p className="mx-auto mt-7 max-w-[46ch] text-[1.1rem] text-mist">Tell us where you want to go. We reply personally, with honest next steps, usually within one working day.</p>
           <div className="mt-10 flex flex-wrap justify-center gap-3">
             <Button href="/contact" variant="orange" arrow>Start a project</Button>
             {wa ? <Button href={wa} external variant="light">WhatsApp us</Button> : null}

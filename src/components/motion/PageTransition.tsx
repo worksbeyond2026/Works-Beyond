@@ -8,7 +8,7 @@ import { useLenis } from "./SmoothScroll";
 
 /**
  * Route change: jump to the top and let the new page fade up softly.
- * No curtain, no waiting — navigation is instant.
+ * No curtain, no waiting, navigation is instant.
  */
 export function TransitionProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

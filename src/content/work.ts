@@ -19,11 +19,11 @@ export type Project = {
   /** Short description for cards. */
   summary: string;
   shot: { src: string; small: string; alt: string };
-  /** Service slugs this project demonstrates — drives "Selected work" on service pages. */
+  /** Service slugs this project demonstrates, drives "Selected work" on service pages. */
   services: string[];
   /**
    * Optional case-study detail. Each block renders only when filled in, so pages never show
-   * placeholders. Add only what the client has confirmed — no invented metrics or quotes.
+   * placeholders. Add only what the client has confirmed, no invented metrics or quotes.
    */
   story?: {
     challenge?: string;

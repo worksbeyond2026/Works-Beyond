@@ -82,7 +82,7 @@ export async function startWebhook() {
 }
 
 export async function startApp(extraEnv = {}) {
-  if (!existsSync(path.join(root, ".next", "BUILD_ID"))) throw new Error("No production build found — run `npm run build` first.");
+  if (!existsSync(path.join(root, ".next", "BUILD_ID"))) throw new Error("No production build found. Run `npm run build` first.");
   assertNoMail();
   const port = await freePort();
   const child = spawn(process.execPath, [NEXT_BIN, "start", "-p", String(port), "-H", "127.0.0.1"], {

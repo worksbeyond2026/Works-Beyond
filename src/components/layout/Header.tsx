@@ -117,7 +117,7 @@ export function Header() {
         <div className={`nav-dark relative mx-auto flex h-14 max-w-[70rem] items-center justify-between gap-4 rounded-full pl-4 pr-1.5 md:h-16 md:pl-6 md:pr-2 ${scrolled || open ? "is-scrolled" : ""}`}>
           <span aria-hidden className="nav-glow pointer-events-none absolute inset-x-[14%] -bottom-px h-px" />
 
-          <TLink href="/" className="relative shrink-0" aria-label="Works Beyond — home">
+          <TLink href="/" className="relative shrink-0" aria-label="Works Beyond home">
             <Logo tone="dark" className="h-10 w-auto md:h-[3.15rem]" />
           </TLink>
 

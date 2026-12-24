@@ -1,4 +1,4 @@
-/** The studio process — a genuine sequence, so it is numbered. */
+/** The studio process, a genuine sequence, so it is numbered. */
 export const processSteps = [
   {
     title: "Discover",
