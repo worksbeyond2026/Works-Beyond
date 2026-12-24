@@ -15,7 +15,7 @@ const isProd = process.env.NODE_ENV === "production";
  * container; keep in step with src/lib/analytics.ts) or GA4 (NEXT_PUBLIC_GA_ID) is configured.
  * The tags themselves still load only after analytics consent.
  */
-const tagsOn = Boolean((process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-T9MJG8R2").trim() || process.env.NEXT_PUBLIC_GA_ID);
+const tagsOn = Boolean((process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-T35TR94H").trim() || process.env.NEXT_PUBLIC_GA_ID);
 const ga = tagsOn ? " https://www.googletagmanager.com https://*.googletagmanager.com https://tagassistant.google.com" : "";
 const gaConnect = tagsOn
   ? " https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.googletagmanager.com https://www.google.com https://*.g.doubleclick.net https://tagassistant.google.com"
