@@ -13,7 +13,7 @@ const tiles = [
 /** The orange pill that sits inside the headline, carrying three floating 3D tiles. */
 function Pill() {
   return (
-    <span aria-hidden className="relative ml-[.18em] hidden sm:inline-block h-[.8em] w-[2.05em] translate-y-[.06em] rounded-full align-baseline [background:linear-gradient(180deg,#ff6a33_0%,#e8410f_55%,#c8340b_100%)] shadow-[inset_0_2px_0_rgb(255_255_255/.35),0_24px_50px_-14px_rgb(242_82_29/.75)]">
+    <span aria-hidden className="relative ml-[.18em] inline-block h-[.8em] w-[2.05em] translate-y-[.06em] rounded-full align-baseline [background:linear-gradient(180deg,#ff6a33_0%,#e8410f_55%,#c8340b_100%)] shadow-[inset_0_2px_0_rgb(255_255_255/.35),0_24px_50px_-14px_rgb(242_82_29/.75)]">
       {tiles.map((t) => {
         const v = serviceVisual[t.slug];
         return (
@@ -39,8 +39,8 @@ export function Hero() {
             as="h1"
             id="hero-title"
             trigger="load"
-            className="t-hero grad max-w-[21ch] max-sm:text-[clamp(1.85rem,8.4vw,2.4rem)] [&_.line-mask]:-mt-[.2em] [&_.line-mask]:pt-[.2em]"
-            lines={["Creative Solutions.", "Powerful Technology.", <span key="l3">Real Business <Pill /> Growth.</span>]}
+            className="t-hero grad max-w-[16ch] [&_.line-mask]:-mt-[.2em] [&_.line-mask]:pt-[.2em]"
+            lines={["Your brand, built", <span key="l2" className="whitespace-nowrap">to go <Pill /> beyond.</span>]}
           />
           <Rise delay={0.5} className="flex flex-col items-center">
             <p className="lead mx-auto mt-8 max-w-[52ch] text-slate">
