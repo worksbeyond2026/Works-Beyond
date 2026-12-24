@@ -65,6 +65,28 @@ function smtp() {
   return transport;
 }
 
+/**
+ * SMTP servers sometimes answer 4xx ("454 Temporary authentication failure", greylisting,
+ * rate limits) or drop the connection. Those are worth a retry; 5xx and bad credentials are not.
+ */
+function isTransient(err: unknown) {
+  const e = err as { responseCode?: number; code?: string; permanent?: boolean };
+  if (e?.permanent === true) return false;
+  if (typeof e?.responseCode === "number") return e.responseCode >= 400 && e.responseCode < 500;
+  return ["ECONNECTION", "ETIMEDOUT", "ESOCKET", "ECONNRESET"].includes(e?.code ?? "");
+}
+
+async function withSmtpRetry<T>(send: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await send();
+    } catch (err) {
+      if (i >= attempts || !isTransient(err)) throw err;
+      await new Promise((r) => setTimeout(r, 1200 * i));
+    }
+  }
+}
+
 /** Per-call limit for the HTTP mail APIs. */
 const API_TIMEOUT_MS = 15_000;
 
@@ -73,7 +95,7 @@ export async function sendMail(mail: Mail) {
   const from = sender();
 
   if (provider === "smtp") {
-    await smtp().sendMail({
+    await withSmtpRetry(() => smtp().sendMail({
       from: { name: from.name || "Works Beyond", address: from.email },
       to: mail.to,
       ...(mail.replyTo ? { replyTo: { name: mail.replyTo.name || "", address: mail.replyTo.email } } : {}),
@@ -87,7 +109,7 @@ export async function sendMail(mail: Mail) {
           ? [{ filename: "works-beyond-mark.png", content: Buffer.from(MARK_INK_PNG, "base64"), cid: CID.mark, contentType: "image/png", contentDisposition: "inline" as const }]
           : []),
       ],
-    });
+    }));
     return;
   }
 
