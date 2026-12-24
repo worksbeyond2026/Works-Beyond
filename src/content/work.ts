@@ -1,0 +1,97 @@
+/**
+ * Portfolio: live client websites designed and developed by Works Beyond.
+ * Listed with the owner's go-ahead (supplied 2026-12-23).
+ *
+ * Keep entries factual: what the business does (from its own site) and what
+ * we built. Never add results, numbers or quotes the client hasn't approved.
+ */
+
+export type Project = {
+  slug: string;
+  client: string;
+  url: string;
+  industry: string;
+  location?: string;
+  /** One line about the client's business. */
+  about: string;
+  /** What we delivered. Keep to what was actually built. */
+  deliverables: string[];
+  /** Short description for cards. */
+  summary: string;
+  shot: { src: string; small: string; alt: string };
+};
+
+const shot = (slug: string, client: string) => ({
+  src: `/media/clients/${slug}.webp`,
+  small: `/media/clients/${slug}-720.webp`,
+  alt: `Home page of the ${client} website`,
+});
+
+export const projects: Project[] = [
+  {
+    slug: "wealthy-step",
+    client: "Wealthy Step",
+    url: "https://wealthystep.com/",
+    industry: "Financial services",
+    location: "Hyderabad",
+    about: "An AMFI-registered mutual fund distributor in Hyderabad offering goal-based investments, SIPs, insurance and NRI services.",
+    deliverables: ["Website design", "Website development"],
+    summary: "A trustworthy home for mutual funds, insurance and financial planning.",
+    shot: shot("wealthy-step", "Wealthy Step"),
+  },
+  {
+    slug: "thecohr",
+    client: "The Co HR",
+    url: "https://thecohr.com/",
+    industry: "HR technology",
+    about: "A human capital platform offering HR ERP software, remote HR services and ERP training for growing companies.",
+    deliverables: ["Website design", "Website development"],
+    summary: "A clear, product-led website for an HR software and services company.",
+    shot: shot("thecohr", "The Co HR"),
+  },
+  {
+    slug: "tiny-treats",
+    client: "Tiny Treats",
+    url: "https://tinytreats.in/",
+    industry: "Food & bakery",
+    location: "Hyderabad",
+    about: "A Hyderabad home bakery making fresh cookies, dry-fruit laddus, millet breads and no-maida treats in small batches.",
+    deliverables: ["Website design", "Website development"],
+    summary: "A warm, appetising storefront for a homemade treats brand.",
+    shot: shot("tiny-treats", "Tiny Treats"),
+  },
+  {
+    slug: "hm-wealth",
+    client: "HM Wealth",
+    url: "https://hmwealth.in/",
+    industry: "Financial services",
+    location: "Hyderabad",
+    about: "An AMFI-registered mutual fund distributor in Hyderabad helping families plan SIPs, mutual funds and insurance.",
+    deliverables: ["Website design", "Website development"],
+    summary: "A friendly, family-first portal for investing and insurance.",
+    shot: shot("hm-wealth", "HM Wealth"),
+  },
+  {
+    slug: "shre-dhruti",
+    client: "Shre Dhruti Agency",
+    url: "https://shredhruti.com/",
+    industry: "Brand activation & events",
+    location: "Hyderabad",
+    about: "A brand activation agency providing promotional manpower, event staffing, retail sampling and BTL campaigns across India.",
+    deliverables: ["Website design", "Website development"],
+    summary: "A bold, people-first website for a brand activation and events agency.",
+    shot: shot("shre-dhruti", "Shre Dhruti Agency"),
+  },
+  {
+    slug: "rapid-reel",
+    client: "RapidReel Creations",
+    url: "https://www.rapidreelcreations.com/",
+    industry: "Video production",
+    about: "A professional video editing service turning raw footage into reels and social content for creators and businesses.",
+    deliverables: ["Website design", "Website development"],
+    summary: "A high-energy, cinematic website for a video editing studio.",
+    shot: shot("rapid-reel", "RapidReel Creations"),
+  },
+];
+
+export const getProject = (slug: string) => projects.find((p) => p.slug === slug);

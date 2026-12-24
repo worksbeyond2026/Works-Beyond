@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { pageMetadata, breadcrumbSchema } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { LegalPage } from "@/components/layout/LegalPage";
+import { siteConfig } from "@/config/site";
+
+export const metadata: Metadata = pageMetadata({
+  title: "Privacy policy",
+  description: "How Works Beyond collects, uses and protects the information you share through this website.",
+  path: "/privacy",
+});
+
+export default function PrivacyPage() {
+  const email = siteConfig.contact.email;
+  return (
+    <>
+      <JsonLd data={breadcrumbSchema([{ name: "Privacy policy", path: "/privacy" }])} />
+      <LegalPage title="Privacy policy" path="/privacy" updated="23 December 2026">
+        <p>This policy explains what information Works Beyond (&ldquo;we&rdquo;, &ldquo;us&rdquo;) collects through this website, why we collect it and how you can control it. We aim to follow India&apos;s Digital Personal Data Protection Act, 2023 and to collect no more than we need.</p>
+        <h2>What we collect</h2>
+        <ul>
+          <li><strong>Enquiry details</strong> you choose to send through the project form: your name, email, and optionally your phone number, business name, budget, timeline and message.</li>
+          <li><strong>Basic technical data</strong> such as your IP address, which is used briefly to protect the form from spam and abuse.</li>
+        </ul>
+        <p>This website does not set advertising cookies. If we add analytics in future, this policy will be updated before it is enabled.</p>
+        <h2>How we use it</h2>
+        <ul>
+          <li>To reply to your enquiry and discuss your project.</li>
+          <li>To prepare proposals and, if we work together, to deliver the project.</li>
+          <li>To keep the website secure.</li>
+        </ul>
+        <p>We do not sell your personal data or share it with anyone for their own marketing.</p>
+        <h2>Service providers</h2>
+        <p>Enquiries may be delivered to us through an email or automation provider that processes the data on our behalf and only for that purpose.</p>
+        <h2>How long we keep it</h2>
+        <p>We keep enquiry details for as long as needed to respond and, where a project follows, for the period required by our contractual and legal obligations. You can ask us to delete them at any time.</p>
+        <h2>Your rights</h2>
+        <p>You can ask to access, correct or delete the personal data we hold about you, or withdraw your consent for us to contact you.{email ? <> Write to us at <a className="link-u" href={`mailto:${email}`}>{email}</a>.</> : " Use the contact page to reach us."}</p>
+        <h2>Changes</h2>
+        <p>If we change this policy, we will update the date at the top of this page.</p>
+      </LegalPage>
+    </>
+  );
+}
