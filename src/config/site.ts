@@ -33,10 +33,14 @@ export const siteConfig = {
     whatsapp: (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "919014621810") as string | null,
   },
 
-  /** Public profiles. null = not shown. */
+  /**
+   * Public profiles (supplied by the owner 2026-12-24). null = not shown.
+   * X is ready for when the account is live: set its URL here (or NEXT_PUBLIC_X_URL) and it
+   * appears in the footer, contact page and search data automatically.
+   */
   social: {
-    instagram: (process.env.NEXT_PUBLIC_INSTAGRAM_URL || null) as string | null,
-    linkedin: (process.env.NEXT_PUBLIC_LINKEDIN_URL || null) as string | null,
+    instagram: (process.env.NEXT_PUBLIC_INSTAGRAM_URL || "https://www.instagram.com/worksbeyond.official") as string | null,
+    linkedin: (process.env.NEXT_PUBLIC_LINKEDIN_URL || "https://www.linkedin.com/company/worksbeyond/") as string | null,
     youtube: (process.env.NEXT_PUBLIC_YOUTUBE_URL || null) as string | null,
     x: (process.env.NEXT_PUBLIC_X_URL || null) as string | null,
   },
