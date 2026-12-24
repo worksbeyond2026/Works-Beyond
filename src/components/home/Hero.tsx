@@ -34,7 +34,7 @@ export function Hero() {
       <div className="panel relative isolate flex flex-col overflow-hidden md:min-h-[min(100svh,58rem)]">
         <Aurora />
         <div className="wrap relative flex flex-1 flex-col items-center justify-center pb-24 pt-[calc(var(--header-h)+2rem)] md:pb-28 md:pt-[calc(var(--header-h)+3.5rem)] text-center">
-          <Tag className="mb-7 md:mb-8"><span className="sm:hidden">Creative studio · Hyderabad</span><span className="hidden sm:inline">Creative &amp; technology studio · Hyderabad</span></Tag>
+          <Tag className="hero-tag mb-7 md:mb-8">Creative &amp; technology studio · Hyderabad</Tag>
           <SplitReveal
             as="h1"
             id="hero-title"

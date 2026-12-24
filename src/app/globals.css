@@ -44,6 +44,9 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    /* Unprefixed for current Chrome on Android, which ignores the -webkit- form and
+       otherwise "boosts" some text after layout (it overflowed the hero tag pill). */
+    text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -136,6 +139,8 @@
     font-size: .82rem; font-weight: 600; letter-spacing: .01em; white-space: nowrap;
     box-shadow: 0 1px 2px rgb(13 13 15 / .06), 0 8px 18px -10px rgb(13 13 15 / .25), inset 0 1px 0 #fff;
   }
+  /* Full studio name on one line at every width: the size eases down only on narrow phones. */
+  .hero-tag { max-width: 100%; font-size: min(.82rem, 3.55vw); }
   .tag::before { content: ""; width: .4rem; height: .4rem; border-radius: 50%; background: var(--color-orange); box-shadow: 0 0 8px var(--color-orange); }
   .surface-dark .tag, .panel-dark .tag, .card-dark .tag { background: #1d1d21; color: var(--color-orange-2); box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 18px -10px #000; }
 
