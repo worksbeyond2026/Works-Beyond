@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { pageMetadata, breadcrumbSchema } from "@/lib/seo";
+import { pageMetadata, breadcrumbSchema, webPageSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Rise } from "@/components/motion/SplitReveal";
@@ -34,6 +34,7 @@ export default function ProcessPage() {
   return (
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Process", path: "/process" }])} />
+      <JsonLd data={webPageSchema({ type: "WebPage", name: "How Works Beyond runs a project", description: String(metadata.description), path: "/process" })} />
       <PageHeader
         crumbs={[{ name: "Process", path: "/process" }]}
         eyebrow="How it works"

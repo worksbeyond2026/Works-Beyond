@@ -22,7 +22,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { Testimonials } from "@/components/premium/Testimonials";
 
 export const metadata: Metadata = {
-  title: { absolute: "Works Beyond | Creative & technology studio in Hyderabad" },
+  title: { absolute: "Works Beyond | Web Development, Branding & Marketing in Hyderabad" },
   description:
     "Branding, websites, apps, custom software, video, marketing and AI automation from one Hyderabad studio, for businesses in Telangana, Andhra Pradesh and beyond.",
   alternates: { canonical: siteConfig.url },

@@ -6,6 +6,7 @@ import { BUDGETS, TIMELINES, CONTACT_PREFS, enquirySchema } from "@/lib/enquiry"
 import { Button } from "@/components/ui/Button";
 import { gsap, prefersReducedMotion } from "@/lib/gsap";
 import { track } from "@/lib/analytics";
+import { getAttribution } from "@/lib/attribution";
 
 type Status = "idle" | "sending" | "done" | "error";
 type Errors = Partial<Record<string, string>>;
@@ -59,6 +60,7 @@ export function EnquiryForm() {
 
   const payload = () => ({
     ...data,
+    attribution: getAttribution(),
     budget: data.budget || undefined,
     timeline: data.timeline || undefined,
     startedAt: startedAt.current || Date.now(),
@@ -111,12 +113,14 @@ export function EnquiryForm() {
     setStatus("sending");
     setServerError("");
     try {
+      // Submit attempt, tracked separately from the success conversion below (generate_lead).
+      track("form_submit", { form: "enquiry", services: data.services.join(",") });
       const res = await fetch("/api/enquiry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
       const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; fieldErrors?: Errors };
       if (res.ok && json.ok) {
         const sent = payload();
         // Conversion event (consent-gated inside track). No personal data, services and channel only.
-        track("generate_lead", { services: sent.services.join(","), contact_pref: sent.contactPref, budget_given: Boolean(sent.budget) });
+        track("generate_lead", { services: sent.services.join(","), contact_pref: sent.contactPref, budget_given: Boolean(sent.budget), source: sent.attribution?.source || sent.attribution?.referrer || "direct" });
         setStatus("done");
         return;
       }

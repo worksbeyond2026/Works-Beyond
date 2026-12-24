@@ -41,6 +41,14 @@ const securityHeaders = [
   { key: "X-DNS-Prefetch-Control", value: "on" },
 ];
 
+/**
+ * One canonical host. The canonical origin is www (siteConfig.url); the bare domain answers with a
+ * permanent redirect so search engines never see two copies of the site.
+ */
+const canonical = new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.worksbeyond.com");
+const bareHost = canonical.hostname.replace(/^www\./, "");
+const redirectBareHost = canonical.hostname.startsWith("www.");
+
 const nextConfig: NextConfig = {
   // hide the floating Next.js badge in development (errors still open the full overlay)
   devIndicators: false,
@@ -56,9 +64,17 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    return redirectBareHost
+      ? [{ source: "/:path*", has: [{ type: "host", value: bareHost }], destination: `${canonical.origin}/:path*`, permanent: true }]
+      : [];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // Vercel's own *.vercel.app addresses (production aliases and previews) serve the same pages:
+      // keep them out of search so only the real domain is indexed.
+      { source: "/:path*", has: [{ type: "host", value: "(?<vhost>.*\\.vercel\\.app)" }], headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       // API answers are per-request and may contain personal data: never cache them anywhere.
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }, { key: "X-Robots-Tag", value: "noindex" }] },
       // Media keeps its file name when replaced, so cache for a day and revalidate in the background.

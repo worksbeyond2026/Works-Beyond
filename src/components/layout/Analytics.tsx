@@ -4,15 +4,21 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { GA_ID, startAnalytics, stopAnalytics, track, analyticsEnabled } from "@/lib/analytics";
 import { getConsent, type Consent } from "@/components/layout/CookieConsent";
+import { captureAttribution } from "@/lib/attribution";
 
 /**
  * Starts GA4 only after analytics consent, follows consent changes, sends page views on
- * client-side navigation, and records contact clicks (phone / email / WhatsApp) and
- * "Start a project" CTA clicks. Renders nothing; does nothing without NEXT_PUBLIC_GA_ID.
+ * client-side navigation, and records intent clicks: phone_click, email_click, whatsapp_click and
+ * cta_click (any "Start a project" link; service_enquiry when it comes from a service page).
+ * Successful enquiries are tracked by the form itself (form_submit, then generate_lead), so clicks
+ * and conversions are never double counted. Renders nothing; GA parts do nothing without
+ * NEXT_PUBLIC_GA_ID. First-touch attribution (lib/attribution.ts) is captured regardless.
  */
 export function Analytics() {
   const pathname = usePathname();
   const first = useRef(true);
+
+  useEffect(() => captureAttribution(), []);
 
   useEffect(() => {
     if (!GA_ID) return;
@@ -23,8 +29,11 @@ export function Analytics() {
       if (!a) return;
       const href = a.getAttribute("href") || "";
       const method = href.startsWith("tel:") ? "phone" : href.startsWith("mailto:") ? "email" : /wa\.me|whatsapp\.com/.test(href) ? "whatsapp" : "";
-      if (method) track("contact_click", { method, page: location.pathname });
-      else if (href.startsWith("/contact")) track("cta_click", { cta: (a.textContent || "").trim().slice(0, 40), page: location.pathname });
+      if (method) track(`${method}_click`, { method, page: location.pathname });
+      else if (href.startsWith("/contact")) {
+        const service = new URL(href, location.origin).searchParams.get("service");
+        track(service ? "service_enquiry" : "cta_click", { cta: (a.textContent || "").trim().slice(0, 40), page: location.pathname, ...(service ? { service } : {}) });
+      }
     };
     window.addEventListener("wb:consent", onConsent);
     document.addEventListener("click", onClick, { capture: true });

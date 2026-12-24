@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- pre-sized transparent WebP renders */
 import type { Metadata } from "next";
-import { pageMetadata, breadcrumbSchema } from "@/lib/seo";
+import { pageMetadata, breadcrumbSchema, webPageSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Rise } from "@/components/motion/SplitReveal";
@@ -37,6 +37,7 @@ export default function AboutPage() {
   return (
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Studio", path: "/about" }])} />
+      <JsonLd data={webPageSchema({ type: "AboutPage", name: "About Works Beyond", description: String(metadata.description), path: "/about" })} />
       <PageHeader
         crumbs={[{ name: "Studio", path: "/about" }]}
         eyebrow="The studio"

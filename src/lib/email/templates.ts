@@ -12,6 +12,7 @@
  *  - teamEmail():     internal lead alert with every detail + one-tap reply / call / WhatsApp
  *  - customerEmail(): premium acknowledgement for the person who enquired
  */
+import { describeAttribution } from "@/lib/attribution";
 import { siteConfig, absoluteUrl, whatsappHref } from "@/config/site";
 import { services } from "@/content/services";
 import type { Enquiry } from "@/lib/enquiry";
@@ -346,6 +347,7 @@ export function teamEmail(e: Enquiry, meta: { ref: string; at: string }, a: Emai
             ["Phone / WhatsApp", e.phone ? `<a href="tel:+${phoneD}" style="color:${INK};text-decoration:underline;">${esc(e.phone)}</a>` : null],
             ["Business", e.company ? esc(e.company) : null],
             ["Preferred contact", esc(e.contactPref)],
+            ["Lead source", esc(describeAttribution(e.attribution))],
             ["Reference", esc(meta.ref)],
             ["Received", esc(meta.at)],
           ],
@@ -374,6 +376,7 @@ export function teamEmail(e: Enquiry, meta: { ref: string; at: string }, a: Emai
     e.phone ? `Phone / WhatsApp: ${e.phone}` : null,
     e.company ? `Business: ${e.company}` : null,
     `Preferred contact: ${e.contactPref}`,
+    `Lead source: ${describeAttribution(e.attribution)}`,
     ``,
     `Services: ${names.join(", ")}`,
     `Budget: ${e.budget || "Not specified"}`,

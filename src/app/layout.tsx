@@ -5,6 +5,7 @@ import { Analytics } from "@/components/layout/Analytics";
 import "./globals.css";
 import { siteConfig } from "@/config/site";
 import { organizationSchema } from "@/lib/seo";
+import { services } from "@/content/services";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { SmoothScroll } from "@/components/motion/SmoothScroll";
 import { TransitionProvider } from "@/components/motion/PageTransition";
@@ -18,7 +19,7 @@ const urbanist = Urbanist({ subsets: ["latin"], variable: "--font-urbanist", dis
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: {
-    default: `${siteConfig.name} | Creative & technology studio in Hyderabad`,
+    default: `${siteConfig.name} | Web Development, Branding & Marketing in Hyderabad`,
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
@@ -42,7 +43,15 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   formatDetection: { telephone: false },
   // Google Search Console: set GOOGLE_SITE_VERIFICATION to the content value of the meta tag it gives you.
-  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
+  // Bing Webmaster Tools: set BING_SITE_VERIFICATION to the content value of its msvalidate.01 meta tag.
+  ...(process.env.GOOGLE_SITE_VERIFICATION || process.env.BING_SITE_VERIFICATION
+    ? {
+        verification: {
+          ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+          ...(process.env.BING_SITE_VERIFICATION ? { other: { "msvalidate.01": process.env.BING_SITE_VERIFICATION } } : {}),
+        },
+      }
+    : {}),
 };
 
 export const viewport: Viewport = {
@@ -62,7 +71,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <IntroLoader />
         <a href="#main" className="skip-link">Skip to content</a>
-        <JsonLd data={organizationSchema()} />
+        <JsonLd data={organizationSchema(services.map((s) => ({ slug: s.slug, name: s.name })))} />
         <SmoothScroll>
           <TransitionProvider>
             <Header />

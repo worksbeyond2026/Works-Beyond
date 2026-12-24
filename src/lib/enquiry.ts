@@ -35,6 +35,10 @@ export const enquirySchema = z.object({
   // filled honeypot with a decoy success instead of a validation error that would reveal the trap.
   website: z.string().max(500).optional().or(z.literal("")),
   startedAt: z.number().int().positive(),
+  // first-touch source of the visit (see lib/attribution.ts); optional, no personal data
+  attribution: z
+    .object(Object.fromEntries(["source", "medium", "campaign", "term", "content", "referrer", "landing"].map((k) => [k, z.string().max(120).regex(NO_CONTROL).optional()])))
+    .optional(),
 });
 
 export type Enquiry = z.infer<typeof enquirySchema>;

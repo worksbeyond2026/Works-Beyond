@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { services } from "@/content/services";
-import { pageMetadata, breadcrumbSchema } from "@/lib/seo";
+import { pageMetadata, breadcrumbSchema, webPageSchema, itemListSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ServiceIndex } from "@/components/premium/ServiceIndex";
@@ -20,6 +20,8 @@ export default function ServicesPage() {
   return (
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Services", path: "/services" }])} />
+      <JsonLd data={webPageSchema({ type: "CollectionPage", name: "Works Beyond services", description: String(metadata.description), path: "/services" })} />
+      <JsonLd data={itemListSchema("Services", services.map((s) => ({ name: s.name, path: `/services/${s.slug}` })))} />
       <PageHeader
         crumbs={[{ name: "Services", path: "/services" }]}
         eyebrow="What we do"

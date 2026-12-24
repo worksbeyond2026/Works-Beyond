@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { projects, getProject } from "@/content/work";
-import { pageMetadata, breadcrumbSchema } from "@/lib/seo";
+import { pageMetadata, breadcrumbSchema, caseStudySchema, webPageSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { siteConfig } from "@/config/site";
+
+const siteUrl = siteConfig.url;
 import { PageHeader } from "@/components/layout/PageHeader";
 import { TLink } from "@/components/motion/PageTransition";
 import { Rise } from "@/components/motion/SplitReveal";
@@ -40,6 +43,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   return (
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Work", path: "/work" }, { name: p.client, path: `/work/${p.slug}` }])} />
+      <JsonLd data={webPageSchema({ name: `${p.client}: website design & development`, description: p.summary, path: `/work/${p.slug}`, about: `${siteUrl}/work/${p.slug}#work` })} />
+      <JsonLd data={caseStudySchema({ slug: p.slug, client: p.client, url: p.url, summary: p.summary, about: p.about, industry: p.industry, image: p.shot.src, services: p.services })} />
       <PageHeader
         crumbs={[{ name: "Work", path: "/work" }, { name: p.client, path: `/work/${p.slug}` }]}
         eyebrow={p.industry}

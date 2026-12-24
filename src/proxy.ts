@@ -31,7 +31,9 @@ export function proxy(req: NextRequest) {
   const [, section, slug, ...rest] = req.nextUrl.pathname.split("/");
   const slugs = known[section];
   if (!slugs || !slug) return; // index pages (/services, /work, /insights) render as usual
-  if (rest.length || !slugs.has(safeDecode(slug))) {
+  // A known slug may also serve its generated share image (/services/<slug>/opengraph-image).
+  const extra = rest.length === 1 && rest[0] === "opengraph-image" ? [] : rest;
+  if (extra.length || !slugs.has(safeDecode(slug))) {
     // any path no route serves renders app/not-found.tsx with a 404 status
     return NextResponse.rewrite(new URL("/_unknown", req.url), { status: 404 });
   }

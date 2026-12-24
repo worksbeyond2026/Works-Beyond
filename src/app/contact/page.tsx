@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { telHref, siteConfig, socialLinks, whatsappHref } from "@/config/site";
-import { pageMetadata, breadcrumbSchema } from "@/lib/seo";
+import { pageMetadata, breadcrumbSchema, webPageSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { EnquiryForm } from "@/components/contact/EnquiryForm";
 import { SplitReveal } from "@/components/motion/SplitReveal";
@@ -10,7 +10,7 @@ import { Aurora } from "@/components/ui/Blocks";
 import { MailIcon, PhoneIcon, ChatIcon, PinIcon } from "@/components/ui/Icons";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Start a project with Works Beyond",
+  title: "Contact us: start your project",
   description: "Branding, websites, apps, software, video, marketing or AI automation. Tell us about your idea and we'll reply personally.",
   path: "/contact",
 });
@@ -30,6 +30,7 @@ export default function ContactPage() {
   return (
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Contact", path: "/contact" }])} />
+      <JsonLd data={webPageSchema({ type: "ContactPage", name: "Contact Works Beyond", description: String(metadata.description), path: "/contact" })} />
       <section className="pt-3 md:pt-4">
         <div className="panel relative overflow-hidden pb-[clamp(1.5rem,4vw,3.5rem)] pt-[calc(var(--header-h)+clamp(1.5rem,4vw,3.5rem))]">
           <Aurora variant="side" />

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { articles } from "@/content/insights";
-import { pageMetadata, breadcrumbSchema } from "@/lib/seo";
+import { pageMetadata, breadcrumbSchema, webPageSchema, itemListSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { TLink } from "@/components/motion/PageTransition";
@@ -8,7 +8,7 @@ import { Rise } from "@/components/motion/SplitReveal";
 import { Arrow, Button } from "@/components/ui/Button";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Insights: practical notes on brand, web, marketing and AI",
+  title: "Insights: notes on brand, web, marketing & AI",
   description: "Plain language guides for business owners: website pricing, local search, branding, marketing and automation, from the Works Beyond studio.",
   path: "/insights",
 });
@@ -20,6 +20,8 @@ export default function InsightsPage() {
   return (
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Insights", path: "/insights" }])} />
+      <JsonLd data={webPageSchema({ type: "CollectionPage", name: "Works Beyond insights", description: String(metadata.description), path: "/insights" })} />
+      <JsonLd data={itemListSchema("Insights", articles.map((a) => ({ name: a.title, path: `/insights/${a.slug}` })))} />
       <PageHeader
         crumbs={[{ name: "Insights", path: "/insights" }]}
         eyebrow="Insights"

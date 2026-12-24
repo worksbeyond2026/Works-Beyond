@@ -33,7 +33,7 @@ export const services: Service[] = [
     short: "Branding",
     promise: "A name people remember and a look they recognise before they read a word.",
     seo: {
-      title: "Branding agency in Hyderabad: logo & visual identity",
+      title: "Branding & logo design agency in Hyderabad",
       description:
         "Logo design, visual identity and brand guidelines for startups and growing businesses in Hyderabad, Telangana, Andhra Pradesh and beyond.",
     },
@@ -67,7 +67,7 @@ export const services: Service[] = [
     short: "UI/UX",
     promise: "Interfaces that feel obvious to use, because every screen was designed around a real person.",
     seo: {
-      title: "UI/UX design agency in Hyderabad: product & web design",
+      title: "UI/UX design agency in Hyderabad",
       description:
         "User research, wireframes, prototypes and polished interface design for websites, mobile apps and software products.",
     },
@@ -134,7 +134,7 @@ export const services: Service[] = [
     short: "Mobile apps",
     promise: "Android and iOS apps that people keep on their home screen.",
     seo: {
-      title: "Mobile app development in Hyderabad: Android & iOS",
+      title: "Mobile app development company in Hyderabad",
       description:
         "Cross platform mobile app design and development for Android and iOS, from first prototype to Play Store and App Store launch.",
     },
@@ -167,7 +167,7 @@ export const services: Service[] = [
     short: "Software",
     promise: "Software shaped around how your business actually works.",
     seo: {
-      title: "Software development company in Hyderabad: custom software",
+      title: "Custom software development company in Hyderabad",
       description:
         "Custom web applications, dashboards, CRMs and internal tools built for businesses in Hyderabad and worldwide.",
     },
@@ -199,7 +199,7 @@ export const services: Service[] = [
     short: "AI automation",
     promise: "AI assistants and automations that answer, book and follow up while you focus on the work.",
     seo: {
-      title: "AI automation company in Hyderabad: chatbots & workflows",
+      title: "AI automation & chatbot company in Hyderabad",
       description:
         "AI chatbots, WhatsApp automation, lead follow up and workflow automation for small and growing businesses in Hyderabad and across India.",
     },
@@ -232,7 +232,7 @@ export const services: Service[] = [
     short: "Video & motion",
     promise: "Reels, films and motion graphics that stop the scroll and say something worth staying for.",
     seo: {
-      title: "Video editing in Hyderabad: reels & motion graphics",
+      title: "Video editing & motion graphics in Hyderabad",
       description:
         "Video editing, Instagram reels, motion graphics, 3D product visuals and brand films in English and Telugu for businesses in Hyderabad and beyond.",
     },
@@ -265,7 +265,7 @@ export const services: Service[] = [
     short: "Marketing",
     promise: "Marketing that brings the right people to your door and shows you exactly what worked.",
     seo: {
-      title: "Digital marketing agency in Hyderabad: social & ads",
+      title: "Digital marketing agency in Hyderabad",
       description:
         "Social media management, performance ads, local SEO and content strategy for businesses in Hyderabad, Telangana, Andhra Pradesh and across India.",
     },

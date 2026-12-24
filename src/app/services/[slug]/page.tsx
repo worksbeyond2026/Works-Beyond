@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { services, getService } from "@/content/services";
 import { serviceVisual, heroSlides } from "@/content/showcase";
-import { pageMetadata, breadcrumbSchema, serviceSchema, faqSchema } from "@/lib/seo";
+import { pageMetadata, breadcrumbSchema, serviceSchema, faqSchema, webPageSchema, serviceId } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { TLink } from "@/components/motion/PageTransition";
 import { SplitReveal, Rise } from "@/components/motion/SplitReveal";
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const s = getService(slug);
   if (!s) return {};
-  return pageMetadata({ title: s.seo.title, description: s.seo.description, path: `/services/${s.slug}` });
+  return pageMetadata({ title: s.seo.title, description: s.seo.description, path: `/services/${s.slug}`, image: `/services/${s.slug}/opengraph-image` });
 }
 
 export default async function ServicePage({ params }: { params: Promise<{ slug: string }> }) {
@@ -41,7 +41,8 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
   return (
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Services", path: "/services" }, { name: s.name, path }])} />
-      <JsonLd data={serviceSchema({ name: s.name, description: s.seo.description, path, capabilities: s.capabilities })} />
+      <JsonLd data={webPageSchema({ name: s.seo.title, description: s.seo.description, path, about: serviceId(s.slug) })} />
+      <JsonLd data={serviceSchema({ slug: s.slug, name: s.name, description: s.seo.description, capabilities: s.capabilities, work: projectsFor(s.slug) })} />
       {s.faqs.length ? <JsonLd data={faqSchema(s.faqs)} /> : null}
 
       {/* Opening */}
