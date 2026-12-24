@@ -1,7 +1,7 @@
 /**
  * Consent-aware analytics with Google Consent Mode.
  *
- * Google Tag Manager (NEXT_PUBLIC_GTM_ID, default the studio's container GTM-T35TR94H; set the
+ * Google Tag Manager (NEXT_PUBLIC_GTM_ID, default the studio's container GTM-T9MJG8R2; set the
  * variable empty to switch it off) is placed in every page <head> by gtmHeadScript(), with every
  * consent type DENIED by default. Until the visitor allows "Analytics" in the cookie banner, Google
  * sets no cookies and receives only cookieless pings; the site sends none of its own events.
@@ -13,7 +13,7 @@
  * With GTM, configure GA4 inside the container (a Google tag) and leave NEXT_PUBLIC_GA_ID empty,
  * otherwise visits are counted twice. Site events reach GTM as dataLayer events (see track()).
  */
-export const GTM_ID = (process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-T35TR94H").trim();
+export const GTM_ID = (process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-T9MJG8R2").trim();
 export const GTM_SRC = GTM_ID ? `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(GTM_ID)}` : "";
 export const GA_ID = process.env.NEXT_PUBLIC_GA_ID?.trim() || "";
 /** Whether any analytics is configured (drives the cookie banner and privacy policy wording). */
