@@ -47,7 +47,10 @@ export function Wordmark({ text, dot = false, max = 224, fill = 0.9, className =
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     document.fonts?.ready.then(fit);
-    return () => ro.disconnect();
+    // The sheen and spotlight repaint every frame, so run them only while the word is on screen.
+    const io = new IntersectionObserver(([e]) => el.classList.toggle("is-live", e.isIntersecting), { rootMargin: "80px" });
+    io.observe(el);
+    return () => { ro.disconnect(); io.disconnect(); };
   }, [fill, max]);
 
   const move = (e: React.PointerEvent<HTMLDivElement>) => {

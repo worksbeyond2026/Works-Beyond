@@ -15,6 +15,14 @@ export const useLenis = () => useContext(LenisContext);
 export function SmoothScroll({ children }: { children: React.ReactNode }) {
   const [lenis, setLenis] = useState<Lenis | null>(null);
 
+  // Scroll was locked while the intro played, so trigger positions measured then can be stale.
+  // Re-measure the moment it ends, so every section reveals exactly when it scrolls into view.
+  useEffect(() => {
+    const refresh = () => ScrollTrigger.refresh();
+    window.addEventListener("wb:intro-end", refresh);
+    return () => window.removeEventListener("wb:intro-end", refresh);
+  }, []);
+
   useEffect(() => {
     if (prefersReducedMotion()) return;
     const instance = new Lenis({ lerp: 0.11, wheelMultiplier: 1, smoothWheel: true, anchors: { offset: -80 } });

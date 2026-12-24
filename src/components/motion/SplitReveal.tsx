@@ -32,13 +32,14 @@ export function SplitReveal({ as: Tag = "h2", lines, className, trigger = "scrol
       // the settled heading paints as plain crisp text instead of a GPU layer.
       gsap.from(inner, {
         yPercent: 105,
-        duration: 1.2,
+        duration: 0.95,
         ease: "expo.out",
         stagger,
-        delay: delay + introDelay(),
+        // Only the above-the-fold (load) reveal waits for the intro curtain; scroll reveals never do.
+        delay: delay + (trigger === "load" ? introDelay() : 0),
         force3D: true,
         clearProps: "transform",
-        ...(trigger === "scroll" ? { scrollTrigger: { trigger: root.current, start: "top 86%", once: true } } : {}),
+        ...(trigger === "scroll" ? { scrollTrigger: { trigger: root.current, start: "top 92%", once: true } } : {}),
       });
     },
     { scope: root },
@@ -61,14 +62,17 @@ export function Rise({ children, className, delay = 0, as: Tag = "div" }: { chil
   useGSAP(
     () => {
       if (prefersReducedMotion() || !root.current) return;
+      // Content already on screen at load (the hero) waits for the intro curtain; anything
+      // further down reveals as soon as it scrolls into view.
+      const onScreen = root.current.getBoundingClientRect().top < window.innerHeight;
       gsap.from(root.current.children, {
-        y: 28,
+        y: 20,
         autoAlpha: 0,
-        duration: 1.1,
-        stagger: 0.08,
-        delay: delay + introDelay(),
+        duration: 0.8,
+        stagger: 0.06,
+        delay: delay + (onScreen ? introDelay() : 0),
         clearProps: "transform,opacity,visibility",
-        scrollTrigger: { trigger: root.current, start: "top 88%", once: true },
+        scrollTrigger: { trigger: root.current, start: "top 94%", once: true },
       });
     },
     { scope: root },
