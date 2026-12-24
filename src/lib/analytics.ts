@@ -1,6 +1,6 @@
 /**
  * Consent-aware analytics: Google Tag Manager and/or Google Analytics 4. Nothing loads unless BOTH:
- *   1. a tag is configured: NEXT_PUBLIC_GTM_ID (the studio's container, GTM-M88Q9BCF, is the
+ *   1. a tag is configured: NEXT_PUBLIC_GTM_ID (the studio's container, GTM-T9MJG8R2, is the
  *      default; set the variable to an empty value to switch it off) or NEXT_PUBLIC_GA_ID, and
  *   2. the visitor turned on "Analytics" in the cookie banner.
  * Withdrawing consent stops all further events (Consent Mode "denied" + local guard).
@@ -9,7 +9,7 @@
  * With GTM, configure GA4 inside the container (a Google tag) and leave NEXT_PUBLIC_GA_ID empty,
  * otherwise visits are counted twice. Site events reach GTM as dataLayer events (see track()).
  */
-export const GTM_ID = (process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-M88Q9BCF").trim();
+export const GTM_ID = (process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-T9MJG8R2").trim();
 export const GA_ID = process.env.NEXT_PUBLIC_GA_ID?.trim() || "";
 /** Whether any analytics is configured (drives the cookie banner and privacy policy wording). */
 export const ANALYTICS_CONFIGURED = Boolean(GTM_ID || GA_ID);
