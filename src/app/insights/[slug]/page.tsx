@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const a = getArticle(slug);
   if (!a) return {};
-  return pageMetadata({ title: a.title, description: a.description, path: `/insights/${a.slug}`, image: `/insights/${a.slug}/opengraph-image`, type: "article", publishedTime: a.date });
+  return pageMetadata({ title: a.seoTitle ?? a.title, description: a.description, path: `/insights/${a.slug}`, image: `/insights/${a.slug}/opengraph-image`, type: "article", publishedTime: a.date });
 }
 
 function Render({ b }: { b: Block }) {

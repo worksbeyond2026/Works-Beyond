@@ -4,7 +4,7 @@ import { services } from "@/content/services";
 import { projects } from "@/content/work";
 import { articles } from "@/content/insights";
 
-const UPDATED = new Date("2026-12-23");
+const UPDATED = new Date("2026-12-25");
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const page = (path: string, priority: number, lastModified = UPDATED) => ({ url: absoluteUrl(path), lastModified, priority });

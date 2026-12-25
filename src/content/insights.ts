@@ -12,6 +12,8 @@ export type Block =
 export type Article = {
   slug: string;
   title: string;
+  /** Shorter page title for search results, when the headline is long. */
+  seoTitle?: string;
   description: string;
   date: string; // ISO
   readMinutes: number;
@@ -24,6 +26,7 @@ export const articles: Article[] = [
   {
     slug: "why-three-website-quotes-differ",
     title: "Why three website quotes for the same job can be so different",
+    seoTitle: "Why Website Quotes Differ So Much",
     description:
       "One quote is ₹15,000, another ₹60,000, a third ₹2 lakh. Here is what usually sits behind each number, and the questions that tell you which one you need.",
     date: "2026-12-23",
@@ -79,6 +82,7 @@ export const articles: Article[] = [
   {
     slug: "one-studio-or-five-vendors",
     title: "One studio or five vendors? What changes when your brand lives in one place",
+    seoTitle: "One Studio or Five Vendors? What Changes",
     description: "A logo from one person, a website from another, videos from a third. Why that gets expensive, and when it's still the right call.",
     date: "2026-12-20",
     readMinutes: 4,

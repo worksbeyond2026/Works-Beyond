@@ -211,7 +211,7 @@ export const services: Service[] = [
     short: "AI automation",
     promise: "AI assistants and automations that answer, book and follow up while you focus on the work.",
     seo: {
-      title: "AI Automation & WhatsApp Chatbot Company in Hyderabad",
+      title: "AI Automation & WhatsApp Chatbots in Hyderabad",
       description:
         "AI chatbots, WhatsApp automation and lead follow up that reply to customers instantly, day and night. Built for small and growing businesses in India.",
     },

@@ -81,7 +81,7 @@ export function organizationSchema(offers: { slug: string; name: string; aka?: s
         ...(email || phone
           ? { contactPoint: { "@type": "ContactPoint", contactType: "sales", availableLanguage: ["English", "Telugu"], areaServed: "IN", ...(email ? { email } : {}), ...(phone ? { telephone: phone } : {}) } }
           : {}),
-        founder: { "@type": "Person", "@id": `${siteConfig.url}/about#founder`, name: siteConfig.founder.name, jobTitle: siteConfig.founder.role, worksFor: { "@id": orgId } },
+        founder: { "@type": "Person", "@id": `${siteConfig.url}/about#founder`, name: siteConfig.founder.name, jobTitle: siteConfig.founder.role, url: `${siteConfig.url}/about`, worksFor: { "@id": orgId } },
         ...(sameAs.length ? { sameAs } : {}),
         ...(offers.length
           ? {
@@ -160,14 +160,15 @@ export function serviceSchema(s: { slug: string; name: string; description: stri
 }
 
 /** A portfolio case study: a website the studio designed and developed for a named client. */
-export function caseStudySchema(p: { slug: string; client: string; url: string; summary: string; about: string; industry: string; image: string; services: string[] }) {
+export function caseStudySchema(p: { slug: string; client: string; url: string; summary: string; about: string; industry: string; image: string; services: string[]; title: string; deliverables: string[] }) {
   const page = absoluteUrl(`/work/${p.slug}`);
   return {
     "@context": "https://schema.org",
     "@type": "CreativeWork",
     "@id": `${page}#work`,
-    name: `${p.client} website`,
-    headline: `${p.client}: website design and development`,
+    name: `${p.client} case study`,
+    headline: p.title,
+    keywords: p.deliverables.join(", "),
     description: `${p.summary} ${p.about}`,
     url: page,
     image: absoluteUrl(p.image),
