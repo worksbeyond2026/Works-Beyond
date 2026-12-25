@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { authClient } from "@/portal/lib/auth-client";
-import { Spinner } from "@/portal/components/forms";
+import { Spinner, PasswordInput } from "@/portal/components/forms";
 
 export function TwoFactorSetup() {
   const router = useRouter();
@@ -38,7 +38,7 @@ export function TwoFactorSetup() {
   if (step === "password") {
     return (
       <form onSubmit={start} className="grid gap-5">
-        <div><label htmlFor="password" className="label">Confirm your password</label><input id="password" name="password" type="password" autoComplete="current-password" required className="input" /></div>
+        <div><label htmlFor="password" className="label">Confirm your password</label><PasswordInput id="password" name="password" autoComplete="current-password" required /></div>
         {error ? <p role="alert" className="alert alert-error">{error}</p> : null}
         <button className="btn btn-dark w-full" disabled={busy}>{busy ? <><Spinner />Checking</> : "Continue"}</button>
       </form>

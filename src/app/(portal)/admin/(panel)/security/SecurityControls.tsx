@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/portal/lib/auth-client";
-import { Spinner } from "@/portal/components/forms";
+import { Spinner, PasswordInput } from "@/portal/components/forms";
 
 export function RevokeOthers() {
   const router = useRouter();
@@ -32,9 +32,9 @@ export function ChangePassword() {
       form.reset();
       setMsg({ ok: true, text: "Password changed. Other devices were signed out." });
     }}>
-      <div><label htmlFor="currentPassword" className="label">Current password</label><input id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" required className="input" /></div>
-      <div><label htmlFor="newPassword" className="label">New password</label><input id="newPassword" name="newPassword" type="password" autoComplete="new-password" minLength={12} required className="input" /></div>
-      <div><label htmlFor="confirm" className="label">Repeat new password</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" required className="input" /></div>
+      <div><label htmlFor="currentPassword" className="label">Current password</label><PasswordInput id="currentPassword" name="currentPassword" autoComplete="current-password" required /></div>
+      <div><label htmlFor="newPassword" className="label">New password</label><PasswordInput id="newPassword" name="newPassword" autoComplete="new-password" minLength={12} required /></div>
+      <div><label htmlFor="confirm" className="label">Repeat new password</label><PasswordInput id="confirm" name="confirm" autoComplete="new-password" required /></div>
       {msg ? <p role={msg.ok ? "status" : "alert"} className={`alert ${msg.ok ? "alert-success" : "alert-error"}`}>{msg.text}</p> : null}
       <button className="btn btn-dark" disabled={busy}>{busy ? <><Spinner />Saving</> : "Change password"}</button>
     </form>

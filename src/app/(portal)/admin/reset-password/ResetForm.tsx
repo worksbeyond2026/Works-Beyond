@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/portal/lib/auth-client";
-import { Spinner } from "@/portal/components/forms";
+import { Spinner, PasswordInput } from "@/portal/components/forms";
 
 export function ResetForm({ token }: { token: string }) {
   const router = useRouter();
@@ -21,8 +21,8 @@ export function ResetForm({ token }: { token: string }) {
       if (error) { setError("This reset link is not valid or has expired. Request a new one."); return; }
       router.replace("/admin/sign-in");
     }}>
-      <div><label htmlFor="password" className="label">New password</label><input id="password" name="password" type="password" autoComplete="new-password" minLength={12} required className="input" /><p className="hint">At least 12 characters. A long passphrase is best.</p></div>
-      <div><label htmlFor="confirm" className="label">Repeat the password</label><input id="confirm" name="confirm" type="password" autoComplete="new-password" required className="input" /></div>
+      <div><label htmlFor="password" className="label">New password</label><PasswordInput id="password" name="password" autoComplete="new-password" minLength={12} required /><p className="hint">At least 12 characters. A long passphrase is best.</p></div>
+      <div><label htmlFor="confirm" className="label">Repeat the password</label><PasswordInput id="confirm" name="confirm" autoComplete="new-password" required /></div>
       {error ? <p role="alert" className="alert alert-error">{error}</p> : null}
       <button className="btn btn-dark w-full" disabled={busy}>{busy ? <><Spinner />Saving</> : "Save new password"}</button>
     </form>
