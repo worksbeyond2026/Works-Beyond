@@ -7,7 +7,7 @@ import { SplitReveal } from "@/components/motion/SplitReveal";
 import { TLink } from "@/components/motion/PageTransition";
 import { Tag } from "@/components/ui/Button";
 import { Aurora } from "@/components/ui/Blocks";
-import { MailIcon, PhoneIcon, ChatIcon, PinIcon } from "@/components/ui/Icons";
+import { MailIcon, PhoneIcon, ChatIcon, PinIcon, SocialIcon } from "@/components/ui/Icons";
 
 export const metadata: Metadata = pageMetadata({
   title: "Contact Us: Get a Proposal for Your Project",
@@ -63,8 +63,14 @@ export default function ContactPage() {
                 ))}
               </ul>
               {socials.length ? (
-                <ul className="mt-8 flex flex-wrap gap-2">
-                  {socials.map(([l, h]) => <li key={l}><a href={h} target="_blank" rel="noopener noreferrer" className="btn btn-light !min-h-10 !px-4 text-sm">{l}</a></li>)}
+                <ul className="mt-8 flex flex-wrap gap-2.5" aria-label="Works Beyond on social media">
+                  {socials.map(([l, h]) => (
+                    <li key={l}>
+                      <a href={h} target="_blank" rel="noopener noreferrer" aria-label={`Works Beyond on ${l} (opens in a new tab)`} title={l} className="grid h-12 w-12 place-items-center rounded-full bg-ink text-white transition-[background-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:bg-orange hover:shadow-[0_10px_24px_-8px_rgb(242_82_29/.8)]">
+                        <SocialIcon name={l} />
+                      </a>
+                    </li>
+                  ))}
                 </ul>
               ) : null}
             </div>

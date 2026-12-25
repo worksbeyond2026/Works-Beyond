@@ -34,16 +34,18 @@ export const siteConfig = {
   },
 
   /**
-   * Public profiles (supplied by the owner 2026-12-24). null = not shown.
-   * X is ready for when the account is live: set its URL here (or NEXT_PUBLIC_X_URL) and it
-   * appears in the footer, contact page and search data automatically.
+   * Public profiles (supplied by the owner 2026-12-24; X added 2026-12-25). null = not shown.
+   * Each one appears in the footer, contact page and search data automatically.
    */
   social: {
     instagram: (process.env.NEXT_PUBLIC_INSTAGRAM_URL || "https://www.instagram.com/worksbeyond.official") as string | null,
     linkedin: (process.env.NEXT_PUBLIC_LINKEDIN_URL || "https://www.linkedin.com/company/worksbeyond/") as string | null,
     youtube: (process.env.NEXT_PUBLIC_YOUTUBE_URL || null) as string | null,
-    x: (process.env.NEXT_PUBLIC_X_URL || null) as string | null,
+    x: (process.env.NEXT_PUBLIC_X_URL || "https://x.com/WorksBeyondHQ") as string | null,
   },
+
+  /** Supplied by the owner 2026-12-25. */
+  founder: { name: "Siva Goram", role: "Founder" },
 
   nav: [
     { href: "/work", label: "Work" },

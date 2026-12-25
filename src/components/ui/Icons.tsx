@@ -26,3 +26,19 @@ export function PinIcon({ className = "h-5 w-5" }: { className?: string }) {
 export function CheckIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" className={className} {...P} strokeWidth={2.2} aria-hidden><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
 }
+
+/** Brand marks for the studio's social profiles, drawn to sit with the rest of the icon set. */
+export function SocialIcon({ name, className = "h-[1.15rem] w-[1.15rem]" }: { name: string; className?: string }) {
+  switch (name) {
+    case "Instagram":
+      return <svg viewBox="0 0 24 24" className={className} {...P} strokeWidth={1.9} aria-hidden><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="3.9" /><circle cx="17.2" cy="6.8" r=".6" fill="currentColor" stroke="none" /></svg>;
+    case "LinkedIn":
+      return <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden><path d="M5.2 3.6a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4ZM3.3 9.6h3.8v10.8H3.3V9.6Zm6.2 0h3.6v1.5h.05c.5-.95 1.75-1.8 3.6-1.8 3.85 0 4.55 2.5 4.55 5.8v5.3h-3.8v-4.7c0-1.12-.02-2.57-1.57-2.57-1.57 0-1.8 1.22-1.8 2.48v4.79H9.5V9.6Z" /></svg>;
+    case "X":
+      return <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden><path d="M17.6 3.2h3.05l-6.66 7.6 7.83 10H15.7l-4.8-6.1-5.5 6.1H2.35l7.12-8.1L2 3.2h6.27l4.34 5.6 4.99-5.6Zm-1.07 15.8h1.69L7.32 4.9H5.5l11.03 14.1Z" /></svg>;
+    case "YouTube":
+      return <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden><path d="M21.6 7.2a2.5 2.5 0 0 0-1.76-1.77C18.27 5 12 5 12 5s-6.27 0-7.84.43A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.76 1.77C5.73 19 12 19 12 19s6.27 0 7.84-.43a2.5 2.5 0 0 0 1.76-1.77A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8ZM10 15.1V8.9l5.2 3.1-5.2 3.1Z" /></svg>;
+    default:
+      return null;
+  }
+}

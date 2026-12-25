@@ -25,8 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const p = getProject(slug);
   if (!p) return {};
   return pageMetadata({
-    title: `${p.client}: website design & development`,
-    description: `${p.client}: ${p.about} Website designed and developed by Works Beyond.`,
+    title: `${p.seoTitle}`,
+    description: `${p.summary} See how Works Beyond delivered ${p.deliverables.slice(0, 3).join(", ").toLowerCase()} and more for ${p.client}.`,
     path: `/work/${p.slug}`,
     image: p.shot.src,
   });
@@ -43,7 +43,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   return (
     <>
       <JsonLd data={breadcrumbSchema([{ name: "Work", path: "/work" }, { name: p.client, path: `/work/${p.slug}` }])} />
-      <JsonLd data={webPageSchema({ name: `${p.client}: website design & development`, description: p.summary, path: `/work/${p.slug}`, about: `${siteUrl}/work/${p.slug}#work` })} />
+      <JsonLd data={webPageSchema({ name: p.seoTitle, description: p.summary, path: `/work/${p.slug}`, about: `${siteUrl}/work/${p.slug}#work` })} />
       <JsonLd data={caseStudySchema({ slug: p.slug, client: p.client, url: p.url, summary: p.summary, about: p.about, industry: p.industry, image: p.shot.src, services: p.services })} />
       <PageHeader
         crumbs={[{ name: "Work", path: "/work" }, { name: p.client, path: `/work/${p.slug}` }]}
@@ -116,7 +116,7 @@ type Story = NonNullable<ReturnType<typeof getProject>>["story"];
 /** Optional case-study narrative. Every block renders only when real, approved detail exists. */
 function CaseStory({ story, client }: { story: Story; client: string }) {
   if (!story) return null;
-  const prose: [string, string | undefined][] = [["The challenge", story.challenge], ["Our solution", story.solution], ["Design & development approach", story.approach]];
+  const prose: [string, string | undefined][] = [["The challenge", story.challenge], ["Our solution", story.solution], ["Our approach", story.approach]];
   const lists: [string, string[] | undefined][] = [["Objectives", story.objectives], ["Technologies", story.technologies], ["Verified outcomes", story.outcomes]];
   const shownProse = prose.filter(([, v]) => v);
   const shownLists = lists.filter(([, v]) => v?.length);
@@ -126,7 +126,7 @@ function CaseStory({ story, client }: { story: Story; client: string }) {
       <div className="wrap">
         <h2 id="story-title" className="sr-only">The {client} project</h2>
         <div className="grid gap-4 lg:grid-cols-12">
-          <div className="grid content-start gap-4 lg:col-span-8">
+          <div className={`grid content-start gap-4 ${story.mobileShot ? "lg:col-span-8" : "lg:col-span-12 lg:grid-cols-3"}`}>
             {shownProse.map(([k, v], i) => (
               <article key={k} className="card p-8 md:p-10">
                 <p className="text-sm font-semibold uppercase tracking-[.08em] text-slate"><span className="mr-3 text-[#66666d]">{String(i + 1).padStart(2, "0")}</span>{k}</p>
@@ -134,11 +134,11 @@ function CaseStory({ story, client }: { story: Story; client: string }) {
               </article>
             ))}
             {shownLists.length ? (
-              <dl className="card grid gap-6 p-8 md:grid-cols-3 md:p-10">
+              <dl className={`card grid gap-6 p-8 md:p-10 ${story.mobileShot ? "" : "lg:col-span-3"} ${shownLists.length > 1 ? "md:grid-cols-3" : ""}`}>
                 {shownLists.map(([k, v]) => (
                   <div key={k}>
                     <dt className="text-sm font-semibold uppercase tracking-[.08em] text-slate">{k}</dt>
-                    <dd className="mt-3"><ul className="grid gap-2">{v!.map((x) => <li key={x} className="font-medium">{x}</li>)}</ul></dd>
+                    <dd className="mt-4"><ul className={`grid gap-3 ${shownLists.length > 1 ? "" : "sm:grid-cols-2 lg:grid-cols-4"}`}>{v!.map((x) => <li key={x} className="flex items-start gap-3 font-medium"><span className="mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full bg-orange text-white"><CheckIcon className="h-3 w-3" /></span>{x}</li>)}</ul></dd>
                   </div>
                 ))}
               </dl>

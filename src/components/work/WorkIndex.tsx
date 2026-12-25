@@ -60,7 +60,8 @@ export function WorkIndex({ projects }: { projects: Project[] }) {
                 <dl className="relative mt-6 grid gap-1 border-t border-line pt-5">
                   <dt className="text-xs font-semibold uppercase tracking-[.1em] text-slate">What we built</dt>
                   <dd className="mt-2 flex flex-wrap gap-2">
-                    {p.deliverables.map((d) => <span key={d} className="rounded-full bg-[#ececee] px-3 py-1.5 text-sm font-medium">{d}</span>)}
+                    {p.deliverables.slice(0, 4).map((d) => <span key={d} className="rounded-full bg-[#ececee] px-3 py-1.5 text-sm font-medium">{d}</span>)}
+                    {p.deliverables.length > 4 ? <span className="rounded-full border border-line px-3 py-1.5 text-sm font-medium text-slate">+{p.deliverables.length - 4} more</span> : null}
                   </dd>
                 </dl>
                 <div className="relative mt-7 flex flex-wrap gap-2.5">

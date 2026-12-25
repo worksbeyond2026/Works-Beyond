@@ -81,6 +81,7 @@ export function organizationSchema(offers: { slug: string; name: string; aka?: s
         ...(email || phone
           ? { contactPoint: { "@type": "ContactPoint", contactType: "sales", availableLanguage: ["English", "Telugu"], areaServed: "IN", ...(email ? { email } : {}), ...(phone ? { telephone: phone } : {}) } }
           : {}),
+        founder: { "@type": "Person", "@id": `${siteConfig.url}/about#founder`, name: siteConfig.founder.name, jobTitle: siteConfig.founder.role, worksFor: { "@id": orgId } },
         ...(sameAs.length ? { sameAs } : {}),
         ...(offers.length
           ? {

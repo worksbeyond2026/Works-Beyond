@@ -20,6 +20,20 @@ export type Testimonial = {
   approved: boolean;
 };
 
+/*
+ * To publish a review, copy this shape into the array below with the client's real words:
+ *
+ *   {
+ *     quote: "Exactly what the client wrote or said, word for word.",
+ *     name: "Client's full name",
+ *     role: "Founder",
+ *     business: "Their business name",
+ *     project: "tiny-treats",        // links the quote to its case study
+ *     approved: true,                // only after they agree to it being published
+ *   },
+ *
+ * The section appears on the home and work pages automatically once one entry is approved.
+ */
 export const testimonials: Testimonial[] = [];
 
 export const publishedTestimonials = () => testimonials.filter((t) => t.approved);

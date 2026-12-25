@@ -12,6 +12,7 @@ import { serviceVisual } from "@/content/showcase";
 import { TLink } from "@/components/motion/PageTransition";
 import { services } from "@/content/services";
 import { projects } from "@/content/work";
+import { siteConfig } from "@/config/site";
 
 export const metadata: Metadata = pageMetadata({
   title: "About Us: Creative & Technology Studio in Hyderabad",
@@ -63,6 +64,34 @@ export default function AboutPage() {
               <p>That means the idea you begin with is the idea that launches: the same voice in your logo and your content, the same standard in your website and your software, and one accountable partner from the first conversation to the results that follow.</p>
             </Rise>
           </div>
+        </div>
+      </section>
+
+      {/* Founder */}
+      <section className="section" aria-labelledby="founder-title">
+        <div className="wrap">
+          <Rise>
+            <div className="card-dark relative grid items-center gap-10 overflow-hidden p-8 md:p-12 lg:grid-cols-12 lg:gap-14 lg:p-16">
+              <span aria-hidden className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.35),transparent)] blur-3xl" />
+              <div className="relative mx-auto lg:col-span-4">
+                <FounderAvatar />
+              </div>
+              <div className="relative lg:col-span-8">
+                <p className="text-[.72rem] font-semibold uppercase tracking-[.18em] text-orange">Meet the founder</p>
+                <h2 id="founder-title" className="mt-4 text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.045em] text-white">{siteConfig.founder.name}</h2>
+                <p className="mt-2 text-mist">{siteConfig.founder.role}, Works Beyond</p>
+                <div className="mt-8 grid gap-5 text-[1.06rem] leading-relaxed text-mist">
+                  <p className="text-[clamp(1.2rem,1.8vw,1.5rem)] font-medium leading-snug text-white">&ldquo;We are a team of engineers and creators. Whatever your business needs to grow online, we build it with you, end to end.&rdquo;</p>
+                  <p>Siva founded Works Beyond so a growing business never has to stitch its digital presence together from five different vendors. From the first idea to a complete digital setup, one team handles it all: the brand, the website, apps and software, AI automation, video and marketing.</p>
+                  <p>Tell us what you want to build and we will take it from there, planned properly, designed with care and engineered to last, so your business shows up stronger than your competitors wherever customers look. From idea to impact.</p>
+                </div>
+                <div className="mt-9 flex flex-wrap gap-3">
+                  <Button href="/contact" arrow>Start a project</Button>
+                  <Button href="/work" variant="light">See our work</Button>
+                </div>
+              </div>
+            </div>
+          </Rise>
         </div>
       </section>
 
@@ -133,5 +162,21 @@ export default function AboutPage() {
         </div>
       </section>
     </>
+  );
+}
+
+/** Monogram avatar: the founder's initials in the studio's mark style (no stock or generated face). */
+function FounderAvatar() {
+  return (
+    <div className="relative aspect-square w-[min(68vw,17rem)]" role="img" aria-label={`${siteConfig.founder.name}, monogram`}>
+      <span aria-hidden className="absolute inset-0 rounded-full bg-[conic-gradient(from_210deg,#f2521d,#ff7a3d,#2a2a2e_45%,#2a2a2e_70%,#f2521d)] p-[3px]">
+        <span className="block h-full w-full rounded-full bg-[radial-gradient(circle_at_30%_25%,#2b2b30,#0d0d0f_70%)]" />
+      </span>
+      <span aria-hidden className="ws-grid absolute inset-[14%] rounded-full opacity-40 [mask-image:radial-gradient(closest-side,#000,transparent)]" />
+      <span aria-hidden className="absolute inset-0 grid place-items-center text-[clamp(4.2rem,15vw,6.4rem)] font-semibold leading-none tracking-[-0.06em]">
+        <span className="bg-[linear-gradient(180deg,#ffffff_0%,#d6d6da_55%,#8d8d95_100%)] bg-clip-text pb-[.08em] text-transparent">SG</span>
+      </span>
+      <span aria-hidden className="absolute right-[9%] top-[11%] h-[11%] w-[11%] rounded-full bg-orange shadow-[0_0_30px_rgb(242_82_29/.9)]" />
+    </div>
   );
 }

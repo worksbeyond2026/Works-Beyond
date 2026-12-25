@@ -6,6 +6,7 @@ import { Button, Tag } from "@/components/ui/Button";
 import { SplitReveal } from "@/components/motion/SplitReveal";
 import { FooterWordmark } from "@/components/layout/FooterWordmark";
 import { CookieSettingsButton } from "@/components/layout/CookieConsent";
+import { SocialIcon } from "@/components/ui/Icons";
 
 export function Footer() {
   const { email, phone } = siteConfig.contact;
@@ -34,9 +35,13 @@ export function Footer() {
             <Logo tone="dark" className="h-12 w-auto" />
             <p className="mt-6 max-w-[34ch] text-mist">{siteConfig.description.split(". ")[0]}.</p>
             {socials.length ? (
-              <ul className="mt-6 flex flex-wrap gap-2">
+              <ul className="mt-6 flex flex-wrap gap-2.5" aria-label="Works Beyond on social media">
                 {socials.map(([label, href]) => (
-                  <li key={href}><a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-full bg-white/[.07] px-4 py-2 text-sm transition-colors hover:bg-white/15">{label}</a></li>
+                  <li key={href}>
+                    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Works Beyond on ${label} (opens in a new tab)`} title={label} className="grid h-11 w-11 place-items-center rounded-full bg-white/[.07] text-white ring-1 ring-white/10 transition-[background-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:bg-orange hover:shadow-[0_10px_24px_-8px_rgb(242_82_29/.8)] hover:ring-orange">
+                      <SocialIcon name={label} />
+                    </a>
+                  </li>
                 ))}
               </ul>
             ) : null}
