@@ -14,13 +14,16 @@ import { absoluteUrl } from "@/config/site";
 const SEARCH_AGENTS = ["Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Perplexity-User", "Claude-SearchBot", "Claude-User", "DuckAssistBot", "Applebot"];
 const TRAINING_CRAWLERS = ["GPTBot", "ClaudeBot", "Google-Extended", "Applebot-Extended", "CCBot", "Bytespider", "meta-externalagent"];
 
+/** The API and the private client portal (served on this domain) are never crawled. */
+const PRIVATE = ["/api/", "/admin", "/portal", "/sign-in", "/invite", "/verify"];
+
 export default function robots(): MetadataRoute.Robots {
   const blockTraining = process.env.AI_TRAINING_CRAWLERS === "block";
   return {
     rules: [
-      { userAgent: "*", allow: "/", disallow: ["/api/"] },
-      { userAgent: SEARCH_AGENTS, allow: "/", disallow: ["/api/"] },
-      blockTraining ? { userAgent: TRAINING_CRAWLERS, disallow: "/" } : { userAgent: TRAINING_CRAWLERS, allow: "/", disallow: ["/api/"] },
+      { userAgent: "*", allow: "/", disallow: PRIVATE },
+      { userAgent: SEARCH_AGENTS, allow: "/", disallow: PRIVATE },
+      blockTraining ? { userAgent: TRAINING_CRAWLERS, disallow: "/" } : { userAgent: TRAINING_CRAWLERS, allow: "/", disallow: PRIVATE },
     ],
     sitemap: absoluteUrl("/sitemap.xml"),
   };

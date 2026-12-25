@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { services } from "@/content/services";
 import { projects } from "@/content/work";
 import { articles } from "@/content/insights";
+import { forwardedIpHeaders, isPortalPath, portalOrigin } from "@/lib/portal-proxy";
 
 /**
  * Real 404s for unknown slugs.
@@ -27,7 +28,17 @@ const safeDecode = (s: string) => {
   }
 };
 
-export function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest) {
+  // The client portal's paths go to the portal app, with the visitor's address signed for it.
+  if (isPortalPath(req.nextUrl.pathname)) {
+    const origin = portalOrigin();
+    if (!origin) return; // portal not connected: the website answers (404)
+    const headers = new Headers(req.headers);
+    for (const k of ["x-wb-forwarded-ip", "x-wb-forwarded-at", "x-wb-forwarded-sig", "x-wb-client-ip"]) headers.delete(k);
+    const signed = await forwardedIpHeaders(req.headers);
+    if (signed) for (const [k, v] of Object.entries(signed)) headers.set(k, v);
+    return NextResponse.rewrite(new URL(`${req.nextUrl.pathname}${req.nextUrl.search}`, origin), { request: { headers } });
+  }
   const [, section, slug, ...rest] = req.nextUrl.pathname.split("/");
   const slugs = known[section];
   if (!slugs || !slug) return; // index pages (/services, /work, /insights) render as usual
@@ -40,5 +51,9 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/services/:path+", "/work/:path+", "/insights/:path+"],
+  matcher: [
+    "/services/:path+", "/work/:path+", "/insights/:path+",
+    // Client portal (see src/lib/portal-proxy.ts)
+    "/admin/:path*", "/portal/:path*", "/portal-assets/:path*", "/sign-in/:path*", "/invite/:path*", "/verify/:path*", "/api/:path*",
+  ],
 };

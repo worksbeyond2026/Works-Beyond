@@ -1,4 +1,5 @@
 import "server-only";
+import { CLIENT_IP } from "../client-ip";
 import { headers } from "next/headers";
 import type { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "./db";
@@ -16,7 +17,8 @@ export type AuditInput = {
 export async function requestMeta() {
   try {
     const h = await headers();
-    const ip = (h.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || h.get("x-real-ip") || null;
+    // Settled by src/proxy.ts for every request: a verified forwarded address or the direct one.
+    const ip = h.get(CLIENT_IP) || null;
     return { ip, userAgent: h.get("user-agent")?.slice(0, 300) ?? null, requestId: h.get("x-request-id") };
   } catch {
     return { ip: null, userAgent: null, requestId: null };

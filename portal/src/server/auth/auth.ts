@@ -67,7 +67,7 @@ export const auth = betterAuth({
   advanced: {
     useSecureCookies: isProd,
     cookiePrefix: "wbp",
-    ipAddress: { ipAddressHeaders: ["x-forwarded-for", "x-real-ip"] },
+    ipAddress: { ipAddressHeaders: ["x-wb-client-ip"] }, // settled by src/proxy.ts (see client-ip.ts)
     defaultCookieAttributes: { sameSite: "lax", httpOnly: true, secure: isProd },
   },
 

@@ -2582,6 +2582,26 @@ test("care: maintenance is recorded only when really done, reports show only rea
   await ctx.close();
 });
 
+test("the visitor's address is trusted only when the website signed it", async () => {
+  const { createHmac } = await import("node:crypto");
+  const sign = (ip, at) => ({ "x-wb-forwarded-ip": ip, "x-wb-forwarded-at": String(at), "x-wb-forwarded-sig": createHmac("sha256", process.env.PORTAL_PROXY_SECRET).update(`${ip}|${at}`).digest("base64url") });
+  const lastIp = async () => (await sql("SELECT ip FROM audit_logs WHERE action = 'system.activity_exported' ORDER BY at DESC LIMIT 1"))[0].ip;
+  // A browser that invents the headers is ignored: the address the portal sees is used.
+  assert.equal((await admin.get("/api/admin/activity", { "x-wb-forwarded-ip": "198.51.100.7", "x-wb-forwarded-at": String(Date.now()), "x-wb-forwarded-sig": "forged", "x-wb-client-ip": "198.51.100.8" })).status, 200);
+  assert.equal(await lastIp(), "203.0.113.1");
+  // Signed by the website with the shared secret: the visitor's real address is used.
+  assert.equal((await admin.get("/api/admin/activity", sign("198.51.100.7", Date.now()))).status, 200);
+  assert.equal(await lastIp(), "198.51.100.7");
+  // An old signature (replayed) is not accepted.
+  assert.equal((await admin.get("/api/admin/activity", sign("198.51.100.9", Date.now() - 10 * 60_000))).status, 200);
+  assert.equal(await lastIp(), "203.0.113.1");
+  // The portal's own files come from /portal-assets, so they never collide with the website's.
+  const page = await agent().get("/sign-in");
+  assert.match(page.text, /\/portal-assets\/_next\/static\//);
+  assert.doesNotMatch(page.text, /(src|href)="\/_next\//);
+  assert.equal((await agent().get("/portal-assets/brand/favicon.svg")).status, 200);
+});
+
 test("the client home shows the next thing to do, from real records", async () => {
   const c = await clientPage();
   await c.page.goto(`${BASE}/portal`);
@@ -2622,7 +2642,7 @@ test("turning off a contact's access ends their sessions immediately", async () 
   const ctx = await browser.newContext({ extraHTTPHeaders: { cookie: admin.cookieHeader() } });
   const page = await ctx.newPage();
   page.on("dialog", (d) => d.accept());
-  await page.goto(`${BASE}/admin/clients/${ids.a}`);
+  await page.goto(`${BASE}/admin/clients/${ids.a}`, { waitUntil: "networkidle" });
   await page.click("button:has-text('Turn access off')");
   await page.waitForSelector("text=Access turned off");
   await ctx.close();

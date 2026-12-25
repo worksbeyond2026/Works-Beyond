@@ -11,6 +11,9 @@ import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap";
 import { Button } from "@/components/ui/Button";
 import { WhatsAppIcon, MailIcon, PhoneIcon } from "@/components/ui/Icons";
 
+/** The client portal on this domain (a separate app, so a full page load, not a client-side transition). */
+const CLIENT_LOGIN = process.env.NEXT_PUBLIC_CLIENT_LOGIN === "1";
+
 const MENU_NOTES: Record<string, string> = {
   "/": "Back to the start",
   "/work": "Websites we built",
@@ -149,6 +152,7 @@ export function Header() {
           </nav>
 
           <div className="relative flex items-center gap-2">
+            {CLIENT_LOGIN ? <a href="/sign-in" className="hidden rounded-full px-4 py-2.5 text-white/60 transition-colors duration-300 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange lg:inline-flex">Client login</a> : null}
             <Button href="/contact" variant="orange" arrow className="hidden !min-h-11 !px-5 sm:inline-flex md:!min-h-12">Start a project</Button>
             <button
               ref={toggleRef}
@@ -237,6 +241,11 @@ export function Header() {
             <div data-menu-item className="mt-3">
               <Button href="/contact" variant="orange" arrow className="w-full !min-h-14 justify-center text-[1.05rem]">Start a project</Button>
             </div>
+            {CLIENT_LOGIN ? (
+              <div data-menu-item className="mt-3">
+                <a href="/sign-in" tabIndex={open ? 0 : -1} className="flex min-h-12 w-full items-center justify-center rounded-full text-white/80 ring-1 ring-white/15 transition-colors hover:bg-white/10 hover:text-white">Client login</a>
+              </div>
+            ) : null}
             <p data-menu-item className="mt-5 flex items-center justify-between text-xs text-white/40">
               <span>{siteConfig.tagline}.</span>
               <span>Hyderabad, India</span>

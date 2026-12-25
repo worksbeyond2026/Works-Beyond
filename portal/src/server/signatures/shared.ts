@@ -1,6 +1,6 @@
 /** Shared with the browser: no server imports. */
 
-/** Bundled OFL handwriting fonts (public/fonts/signature). `scale` evens out their very different sizes. */
+/** Bundled OFL handwriting fonts (public/portal-assets/fonts/signature). `scale` evens out their very different sizes. */
 export const typedStyles = [
   { key: "delafield", label: "Classic", family: "Sig Mrs Saint Delafield", file: "mrs-saint-delafield-latin-400-normal.woff2", scale: 1.15 },
   { key: "allison", label: "Flowing", family: "Sig Allison", file: "allison-latin-400-normal.woff2", scale: 1.05 },

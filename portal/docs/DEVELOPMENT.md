@@ -1,6 +1,6 @@
 # Works Beyond Portal: development guide
 
-The portal is a separate Next.js app in `website/portal`, planned for `app.worksbeyond.com`.
+The portal is a separate Next.js app in `website/portal`, served on `www.worksbeyond.com` behind the website (no subdomain; see docs/DEPLOYMENT.md).
 It never shares code, cookies or a database with the public website.
 
 ## Stack

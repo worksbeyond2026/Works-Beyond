@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PORTAL_SOURCE_EXCLUSION } from "./src/lib/portal-proxy";
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -59,6 +60,8 @@ const redirectBareHost = canonical.hostname.startsWith("www.");
 const nextConfig: NextConfig = {
   // hide the floating Next.js badge in development (errors still open the full overlay)
   devIndicators: false,
+  // Shows "Client login" only when the portal is connected (PORTAL_ORIGIN is set for this deployment).
+  env: { NEXT_PUBLIC_CLIENT_LOGIN: process.env.PORTAL_ORIGIN ? "1" : "" },
   // don't advertise the framework in every response
   poweredByHeader: false,
   cacheComponents: true,
@@ -78,7 +81,8 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      { source: "/:path*", headers: securityHeaders },
+      // The client portal's pages (forwarded to the portal app) carry the portal's own, stricter headers.
+      { source: `/((?!${PORTAL_SOURCE_EXCLUSION}).*)`, headers: securityHeaders },
       // Vercel's own *.vercel.app addresses (production aliases and previews) serve the same pages:
       // keep them out of search so only the real domain is indexed.
       { source: "/:path*", has: [{ type: "host", value: "(?<vhost>.*\\.vercel\\.app)" }], headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },

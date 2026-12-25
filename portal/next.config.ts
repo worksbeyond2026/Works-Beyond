@@ -15,22 +15,33 @@ const securityHeaders = [
   { key: "X-Robots-Tag", value: "noindex, nofollow" },
 ];
 
+const publicHost = (() => { try { return new URL(process.env.PORTAL_URL ?? "").host; } catch { return null; } })();
+
 const config: NextConfig = {
   poweredByHeader: false,
   // The portal is its own app inside the website repository.
   outputFileTracingRoot: path.join(import.meta.dirname),
   turbopack: { root: path.join(import.meta.dirname) },
   reactStrictMode: true,
-  // Signing sends a drawn signature or a cleaned signature image (at most 700 KB) with the form.
-  experimental: { serverActions: { bodySizeLimit: "2mb" } },
+  // In production the website (www.worksbeyond.com) forwards the portal's paths to this app. Its own
+  // files live under /portal-assets so they never collide with the website's /_next or /brand.
+  assetPrefix: "/portal-assets",
+  experimental: {
+    serverActions: {
+      // Signing sends a drawn signature or a cleaned signature image (at most 700 KB) with the form.
+      bodySizeLimit: "2mb",
+      // Forms are posted from the public address, which differs from this app's own host behind the website.
+      allowedOrigins: publicHost ? [publicHost] : [],
+    },
+  },
   // Headless Chromium for PDFs is loaded at runtime, never bundled.
   serverExternalPackages: ["pg", "playwright-core", "@sparticuz/chromium"],
   // PDF fonts and the logo are read from disk at render time; ship them with the server functions.
-  outputFileTracingIncludes: { "/**": ["./src/server/pdf/fonts/*", "./public/brand/logo-primary-dark.svg", "./public/fonts/signature/*.woff2"] },
+  outputFileTracingIncludes: { "/**": ["./src/server/pdf/fonts/*", "./public/portal-assets/brand/logo-primary-dark.svg", "./public/portal-assets/fonts/signature/*.woff2"] },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      { source: "/((?!_next/static|fonts).*)", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
+      { source: "/((?!_next/static|portal-assets).*)", headers: [{ key: "Cache-Control", value: "private, no-store, max-age=0" }] },
     ];
   },
 };

@@ -8,7 +8,7 @@ explicit approval. Free tier limits change: check each provider's current pricin
 | | Local | Staging | Production |
 |---|---|---|---|
 | `APP_ENV` | `local` | `staging` | `production` |
-| URL | `http://localhost:3200` | for example `https://staging.app.worksbeyond.com` | `https://app.worksbeyond.com` |
+| URL | `http://localhost:3200` | the portal project's own `https://<name>.vercel.app` | `https://www.worksbeyond.com` (served by the website, no subdomain) |
 | Database | local PostgreSQL | its own Neon branch or project | Neon main branch |
 | Email | file (`.storage/mail`) | Brevo, to your own test addresses only | Brevo |
 | Files | in the database (4 MB each) | its own R2 bucket | its own R2 bucket |
@@ -53,8 +53,13 @@ local development and tests; the app ignores it there anyway.
    run `npm run db:seed` against that database, sign in, set up two factor, then change the password and remove
    `ADMIN_INITIAL_PASSWORD` from the host.
 5. In the portal: Settings (business profile, GSTIN if registered, payment details), Services and prices.
-6. Point `app.worksbeyond.com` at the host (a CNAME at GoDaddy). Link the portal from the website only after
-   section 8 passes.
+6. No DNS change. Only after section 8 passes, in the website's Vercel project set `PORTAL_ORIGIN` to the portal
+   project's `https://<name>.vercel.app` address and `PORTAL_PROXY_SECRET` to the same value as the portal's, then
+   redeploy the website. It then forwards `/sign-in`, `/portal`, `/admin`, `/invite`, `/verify`, `/portal-assets` and
+   the portal's `/api` routes (see the website's `src/lib/portal-proxy.ts`) and shows "Client login". Set the
+   portal's `PORTAL_URL` to `https://www.worksbeyond.com`. Visits to the bare portal address in production are
+   sent to the public address. Because both share one origin, Google Tag Manager may hold only trusted tags, and
+   that account needs two factor sign in.
 
 ## 5. Scheduled tick
 
@@ -66,7 +71,7 @@ runs when someone uses the portal, and the System page warns that the queue is w
 
 ## 6. Webhooks
 
-Razorpay dashboard, Webhooks: URL `https://app.worksbeyond.com/api/webhooks/razorpay`, a new secret copied into
+Razorpay dashboard, Webhooks: URL `https://www.worksbeyond.com/api/webhooks/razorpay`, a new secret copied into
 `RAZORPAY_WEBHOOK_SECRET`, and the events listed in `.env.example`. The endpoint checks the signature, ignores
 repeats and confirms every payment with Razorpay's API before counting it.
 

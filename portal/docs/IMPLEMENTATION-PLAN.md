@@ -15,7 +15,7 @@ Status: Phases 1 to 8 complete and tested locally on branch `feature/client-port
 
 ## 2. Key architecture decisions
 
-1. **A separate Next.js app in `portal/`**, deployed on its own subdomain (planned: `app.worksbeyond.com`).
+1. **A separate Next.js app in `portal/`**, deployed as its own Vercel project and served on `www.worksbeyond.com` through the website (no subdomain).
    - The website stays static, cached and fast; the portal is fully dynamic and `no-store`.
    - Separate CSP, cookies scoped to the portal host, separate secrets: a portal bug cannot break the marketing site, and the marketing site carries no admin code.
    - The same design tokens (white, black, orange "Soft Studio", Urbanist) so it feels like one brand.

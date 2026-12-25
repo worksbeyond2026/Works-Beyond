@@ -12,10 +12,10 @@ import { strokesToSvg, typedStyles, type Stroke } from "./shared";
 
 // Fixed paths, so the build ships exactly these files with the server function.
 const fontFiles: Record<string, () => Buffer> = {
-  delafield: () => readFileSync(path.join(process.cwd(), "public/fonts/signature/mrs-saint-delafield-latin-400-normal.woff2")),
-  allison: () => readFileSync(path.join(process.cwd(), "public/fonts/signature/allison-latin-400-normal.woff2")),
-  muellerhoff: () => readFileSync(path.join(process.cwd(), "public/fonts/signature/herr-von-muellerhoff-latin-400-normal.woff2")),
-  nautigal: () => readFileSync(path.join(process.cwd(), "public/fonts/signature/the-nautigal-latin-400-normal.woff2")),
+  delafield: () => readFileSync(path.join(process.cwd(), "public/portal-assets/fonts/signature/mrs-saint-delafield-latin-400-normal.woff2")),
+  allison: () => readFileSync(path.join(process.cwd(), "public/portal-assets/fonts/signature/allison-latin-400-normal.woff2")),
+  muellerhoff: () => readFileSync(path.join(process.cwd(), "public/portal-assets/fonts/signature/herr-von-muellerhoff-latin-400-normal.woff2")),
+  nautigal: () => readFileSync(path.join(process.cwd(), "public/portal-assets/fonts/signature/the-nautigal-latin-400-normal.woff2")),
 };
 const fontCache = new Map<string, string>();
 function fontFace(key: string) {

@@ -14,7 +14,7 @@ let cache: { fonts: string; logo: string } | null = null;
 const read = {
   latin: () => readFileSync(path.join(process.cwd(), "src/server/pdf/fonts/urbanist-latin.woff2")),
   latinExt: () => readFileSync(path.join(process.cwd(), "src/server/pdf/fonts/urbanist-latin-ext.woff2")),
-  logo: () => readFileSync(path.join(process.cwd(), "public/brand/logo-primary-dark.svg")),
+  logo: () => readFileSync(path.join(process.cwd(), "public/portal-assets/brand/logo-primary-dark.svg")),
 };
 
 function assets() {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function Logo({ tone = "dark", className = "h-9 w-auto" }: { tone?: "dark" | "light"; className?: string }) {
-  return <img src={tone === "dark" ? "/brand/logo-primary-dark.svg" : "/brand/logo-primary-light.svg"} alt="Works Beyond" width={1905} height={520} className={className} />;
+  return <img src={tone === "dark" ? "/portal-assets/brand/logo-primary-dark.svg" : "/portal-assets/brand/logo-primary-light.svg"} alt="Works Beyond" width={1905} height={520} className={className} />;
 }
 
 const STATUS_STYLE: Record<string, string> = {

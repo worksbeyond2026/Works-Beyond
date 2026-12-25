@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: { default: "Works Beyond Client Portal", template: "%s | Works Beyond Portal" },
   description: "The private Works Beyond client portal.",
   robots: { index: false, follow: false },
+  icons: { icon: { url: "/portal-assets/brand/favicon.svg", type: "image/svg+xml" } },
 };
 
 /** Every page renders per request: the nonce-based Content-Security-Policy needs it, and nothing here is public. */

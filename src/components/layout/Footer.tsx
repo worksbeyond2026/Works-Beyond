@@ -78,6 +78,7 @@ export function Footer() {
           <p className="flex flex-wrap gap-x-6 gap-y-2">
             <TLink href="/privacy" className="link-u">Privacy</TLink>
             <TLink href="/terms" className="link-u">Terms</TLink>
+            {process.env.NEXT_PUBLIC_CLIENT_LOGIN === "1" ? <a href="/sign-in" className="link-u">Client login</a> : null}
             <CookieSettingsButton className="link-u" />
           </p>
         </div>
