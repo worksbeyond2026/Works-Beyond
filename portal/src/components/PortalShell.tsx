@@ -3,14 +3,17 @@ import type { ReactNode } from "react";
 import { Logo } from "./ui";
 import { NavLink } from "./NavLink";
 import { SignOutButton } from "./SignOutButton";
+import { UnreadBadge } from "./UnreadBadge";
 
 const NAV = [
   { href: "/portal", label: "Home", exact: true },
+  { href: "/portal/projects", label: "Projects" },
+  { href: "/portal/notifications", label: "Notifications" },
   { href: "/portal/company", label: "Company" },
   { href: "/portal/account", label: "Account" },
 ];
 
-export function PortalShell({ companyName, children }: { companyName: string; children: ReactNode }) {
+export function PortalShell({ companyName, unread, children }: { companyName: string; unread: number; children: ReactNode }) {
   return (
     <div className="min-h-dvh px-3 pt-3 sm:px-4 sm:pt-4">
       <header className="card-dark mx-auto flex max-w-[72rem] flex-wrap items-center justify-between gap-3 !rounded-[2rem] px-4 py-3 sm:px-6">
@@ -20,8 +23,9 @@ export function PortalShell({ companyName, children }: { companyName: string; ch
         </Link>
         <nav aria-label="Portal" className="order-3 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
           {NAV.map((n) => (
-            <NavLink key={n.href} href={n.href} exact={n.exact} className="rounded-full px-4 py-2 text-sm font-medium text-mist transition-colors hover:text-white" activeClassName="!bg-white/[.1] !text-white">
+            <NavLink key={n.href} href={n.href} exact={n.exact} className="flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-mist transition-colors hover:text-white" activeClassName="!bg-white/[.1] !text-white">
               {n.label}
+              {n.href === "/portal/notifications" ? <UnreadBadge initial={unread} /> : null}
             </NavLink>
           ))}
         </nav>

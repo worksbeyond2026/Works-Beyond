@@ -1,0 +1,152 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireAdmin } from "@/server/auth/session";
+import { activeServices } from "@/server/catalogue/service";
+import { getProjectForAdmin } from "@/server/projects/service";
+import { progressOf, projectStatusLabel, projectTransitions } from "@/server/projects/rules";
+import { AppError } from "@/server/errors";
+import { formatMoney, moneyInput } from "@/server/money";
+import { dateInput } from "@/server/validation";
+import { ACTION_LABEL, ProgressBar, StatusBadge, formatDate } from "@/components/ui";
+import { ProjectForm } from "../ProjectForm";
+import { addMilestoneAction, postUpdateAction, setProjectStatusAction, updateProjectAction } from "../actions";
+import { AddMilestoneForm, MilestoneControls, PostUpdateForm, ProjectStatusForm } from "./ProjectControls";
+
+export const metadata: Metadata = { title: "Project" };
+
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; tab?: string }> }) {
+  const admin = await requireAdmin();
+  const { id } = await params;
+  const { created, tab } = await searchParams;
+  let data;
+  try {
+    data = await getProjectForAdmin(admin, id);
+  } catch (e) {
+    if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
+    throw e;
+  }
+  const { project: p, timeline } = data;
+  const editing = tab === "edit";
+  const progress = progressOf(p.milestones);
+  const closed = p.status === "CANCELLED";
+  const services = editing ? await activeServices(admin) : [];
+
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/projects" className="hover:text-ink">Projects</Link> <span aria-hidden>/</span> {p.reference}</nav>
+      {created ? <p role="status" className="alert alert-success mb-5">Project {p.reference} created as a draft. Add milestones, then move it to planning to show it to the client.</p> : null}
+
+      <header className="card-dark p-7 md:p-10">
+        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="min-w-0">
+            <p className="eyebrow">{p.reference}</p>
+            <h1 className="mt-2 break-words text-[clamp(2rem,4vw,3.1rem)] font-semibold leading-[1.02]">{p.name}</h1>
+            <p className="mt-3 text-mist"><Link href={`/admin/clients/${p.client.id}`} className="font-semibold text-white hover:text-orange">{p.client.companyName}</Link> · {p.client.reference}</p>
+            {p.services.length ? <ul className="mt-5 flex flex-wrap gap-2">{p.services.map((s) => <li key={s.service.id} className="rounded-full bg-white/[.08] px-3.5 py-1.5 text-sm">{s.service.name}</li>)}</ul> : null}
+          </div>
+          <div className="grid gap-3 md:w-72 md:justify-items-end">
+            <StatusBadge status={p.status} label={projectStatusLabel[p.status]} />
+            <div className="w-full"><ProgressBar value={progress} dark /></div>
+            <p className="text-sm text-mist">{[p.startDate ? `Starts ${formatDate(p.startDate)}` : null, p.dueDate ? `Due ${formatDate(p.dueDate)}` : null].filter(Boolean).join(" · ") || "No dates set"}</p>
+          </div>
+        </div>
+      </header>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
+        <div className="grid min-w-0 content-start gap-6">
+          <div className="flex gap-2" role="tablist" aria-label="Project views">
+            <Link href={`/admin/projects/${p.id}`} role="tab" aria-selected={!editing} className={`btn btn-sm ${!editing ? "btn-dark" : "btn-light"}`}>Overview</Link>
+            {!closed ? <Link href={`/admin/projects/${p.id}?tab=edit`} role="tab" aria-selected={editing} className={`btn btn-sm ${editing ? "btn-dark" : "btn-light"}`}>Edit details</Link> : null}
+          </div>
+
+          {editing && !closed ? (
+            <ProjectForm mode="edit" action={updateProjectAction.bind(null, p.id)} services={services}
+              values={{ name: p.name, summary: p.summary ?? "", serviceIds: p.services.map((s) => s.service.id), startDate: dateInput(p.startDate), dueDate: dateInput(p.dueDate), budget: moneyInput(p.budgetMinor), internalNotes: p.internalNotes ?? "", version: p.version }} />
+          ) : (
+            <>
+              <section className="card p-6 md:p-8" aria-labelledby="ms-h">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="ms-h" className="text-xl font-semibold">Milestones</h2>
+                  <span className="text-sm text-slate">{p.milestones.filter((m) => m.status === "DONE").length} of {p.milestones.length} done</span>
+                </div>
+                {p.milestones.length ? (
+                  <ol className="mt-5 grid gap-2">
+                    {p.milestones.map((m, i) => (
+                      <li key={m.id} className={`flex flex-col gap-3 rounded-2xl p-4 md:flex-row md:items-center md:justify-between ${m.status === "DONE" ? "bg-[#f3faf6]" : "bg-panel"}`}>
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${m.status === "DONE" ? "bg-success text-white" : m.status === "IN_PROGRESS" ? "bg-orange text-white" : "bg-white text-slate ring-1 ring-line"}`}>{m.status === "DONE" ? "✓" : i + 1}</span>
+                          <div className="min-w-0">
+                            <p className={`font-semibold ${m.status === "DONE" ? "text-slate line-through decoration-1" : ""}`}>{m.title}</p>
+                            <p className="text-sm text-slate">{[m.dueDate ? `Due ${formatDate(m.dueDate)}` : null, m.completedAt ? `Done ${formatDate(m.completedAt)}` : null, m.description].filter(Boolean).join(" · ")}</p>
+                          </div>
+                        </div>
+                        {!closed ? <MilestoneControls projectId={p.id} milestoneId={m.id} status={m.status} first={i === 0} last={i === p.milestones.length - 1} /> : null}
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="mt-4 text-slate">No milestones yet. Break the work into a few clear stages the client can follow.</p>}
+                {!closed ? <AddMilestoneForm action={addMilestoneAction.bind(null, p.id)} /> : null}
+              </section>
+
+              <section className="card p-6 md:p-8" aria-labelledby="up-h">
+                <h2 id="up-h" className="text-xl font-semibold">Updates</h2>
+                <PostUpdateForm action={postUpdateAction.bind(null, p.id)} clientCanSee={p.status !== "DRAFT"} />
+                {p.updates.length ? (
+                  <ul className="mt-6 grid gap-4">
+                    {p.updates.map((u) => (
+                      <li key={u.id} className={`rounded-2xl p-5 ${u.visibility === "INTERNAL" ? "bg-[#fff8f3]" : "bg-panel"}`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-semibold">{u.title}</p>
+                          <span className={`text-xs font-bold uppercase tracking-wider ${u.visibility === "INTERNAL" ? "text-ember" : "text-success"}`}>{u.visibility === "INTERNAL" ? "Internal" : "Client can see"}</span>
+                        </div>
+                        <p className="mt-2 whitespace-pre-wrap text-[.95rem]">{u.body}</p>
+                        <p className="mt-3 text-xs text-slate">{u.authorName} · {formatDate(u.createdAt, true)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            </>
+          )}
+        </div>
+
+        <aside className="grid content-start gap-6">
+          <section className="card p-6" aria-labelledby="st-h">
+            <h2 id="st-h" className="text-lg font-semibold">Status</h2>
+            {projectTransitions[p.status].length ? (
+              <ProjectStatusForm action={setProjectStatusAction.bind(null, p.id)} current={projectStatusLabel[p.status]} options={projectTransitions[p.status].map((s) => [s, projectStatusLabel[s]] as const)} />
+            ) : <p className="mt-3 text-sm text-slate">Cancelled projects are kept on record and cannot be reopened.</p>}
+            {p.status === "DRAFT" ? <p className="hint mt-3">Drafts are hidden from the client.</p> : null}
+          </section>
+
+          <section className="card p-6" aria-labelledby="dt-h">
+            <h2 id="dt-h" className="text-lg font-semibold">Details</h2>
+            <dl className="mt-4 grid gap-4 text-[.95rem]">
+              <div><dt className="text-sm text-slate">Agreed budget</dt><dd className="font-medium">{formatMoney(p.budgetMinor, p.currency) ?? <span className="text-mist">Not set</span>}</dd></div>
+              <div><dt className="text-sm text-slate">Summary for the client</dt><dd className="whitespace-pre-wrap">{p.summary || <span className="text-mist">Not added</span>}</dd></div>
+              {p.internalNotes ? <div className="rounded-2xl bg-[#fff8f3] p-4"><dt className="text-sm font-semibold text-ember">Internal notes</dt><dd className="mt-1 whitespace-pre-wrap">{p.internalNotes}</dd></div> : null}
+            </dl>
+          </section>
+
+          <section className="card p-6" aria-labelledby="tl-h">
+            <h2 id="tl-h" className="text-lg font-semibold">Timeline</h2>
+            <ol className="mt-4 grid gap-4 border-l border-line pl-5">
+              {timeline.map((t) => {
+                const d = (t.details ?? {}) as { title?: string; to?: string; from?: string };
+                const extra = t.action === "project.status.changed" && d.to ? `: ${projectStatusLabel[d.to as keyof typeof projectStatusLabel] ?? d.to}` : d.title ? `: ${d.title}` : "";
+                return (
+                  <li key={String(t.id)} className="relative">
+                    <span aria-hidden className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-orange ring-4 ring-white" />
+                    <p className="text-[.95rem] font-medium">{ACTION_LABEL[t.action] ?? t.action}{extra}</p>
+                    <p className="text-xs text-slate">{formatDate(t.at, true)}</p>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}

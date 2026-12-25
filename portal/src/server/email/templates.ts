@@ -78,6 +78,7 @@ export function passwordResetEmail({ name, url }: { name: string; url: string })
 type Templates = {
   "client.invitation": { name: string; companyName: string; reference: string; url: string; expiresOn: string };
   "admin.contact-activated": { contactName: string; companyName: string; reference: string; url: string };
+  "project.update": { name: string; projectName: string; reference: string; title: string; body: string; url: string };
 };
 export type TemplateName = keyof Templates;
 export type TemplateData<T extends TemplateName> = Templates[T];
@@ -105,6 +106,17 @@ const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
       cta: { label: "Open the client", url: d.url },
     }),
     text: `${d.contactName} from ${d.companyName} (${d.reference}) activated their client portal.\n${d.url}`,
+  }),
+  "project.update": (d) => ({
+    subject: `${d.projectName}: ${d.title}`,
+    html: layout({
+      preheader: `A new update on ${d.projectName}`,
+      heading: d.title,
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, here is the latest on <strong>${esc(d.projectName)}</strong> (${esc(d.reference)}).</p>
+        <p style="margin:0;white-space:pre-line;">${esc(d.body)}</p>`,
+      cta: { label: "View the project", url: d.url },
+    }),
+    text: `Hi ${first(d.name)},\n\n${d.title}\n\n${d.body}\n\nView the project: ${d.url}`,
   }),
 };
 

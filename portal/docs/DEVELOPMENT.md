@@ -65,6 +65,24 @@ sign in, wrong code limits, tenant isolation (client A cannot see client B or re
 access ending sessions at once, audit log immutability, concurrent numbering, and the email queue delivering
 everything.
 
+Phase 2 adds: the seeded service catalogue (no invented prices), package prices stored in paise with bad amounts
+refused, project creation with WB-P references and date checks, drafts hidden from clients, the status rules, the
+"all milestones done" check before completion, internal updates never reaching the client, shared updates emailing
+and notifying the client, and a client getting "not found" for another client's project even with its exact id.
+
+## Phase 2 notes
+
+* **Services** are seeded by migration with the eight services published on worksbeyond.com (same slugs). Packages
+  and prices are entered by the admin; empty price means "price on request".
+* **Projects** start as DRAFT (hidden from the client). Allowed moves live in `src/server/projects/rules.ts`.
+  Status changes lock the project row (`SELECT ... FOR UPDATE`) so two changes cannot race past the rules.
+  Prerequisites are checked in `checkPrerequisites()`; later phases add accepted proposals and paid advances there.
+* **Progress** is milestones done divided by milestones. A project with no milestones shows "No milestones yet",
+  never a made up percentage.
+* **Updates** are either shared with the client (in-app notification plus email to every active contact) or internal.
+* **Notifications** poll `/api/notifications/unread` every 60 seconds while the tab is visible. No websockets.
+* **Inline styles are blocked** by the Content-Security-Policy. Use classes, or SVG attributes for dynamic sizes.
+
 ## Security model
 
 * **Authorization is on the server, every time.** Pages call `requireAdmin()` or `requireClient()`; services call

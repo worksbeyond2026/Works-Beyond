@@ -192,11 +192,12 @@ export async function getClientForAdmin(actor: Actor | null, id: string) {
     },
   });
   if (!client) throw notFound("Client");
-  const [timeline, emails] = await Promise.all([
+  const [timeline, emails, projects] = await Promise.all([
     db.auditLog.findMany({ where: { clientId: id }, orderBy: { at: "desc" }, take: 30, select: { id: true, at: true, action: true, actorRole: true } }),
     db.emailMessage.findMany({ where: { clientId: id }, orderBy: { createdAt: "desc" }, take: 10, select: { id: true, template: true, subject: true, status: true, createdAt: true, toEmail: true } }),
+    db.project.findMany({ where: { clientId: id }, orderBy: { updatedAt: "desc" }, select: { id: true, reference: true, name: true, status: true, milestones: { select: { status: true } } } }),
   ]);
-  return { client, timeline, emails };
+  return { client, timeline, emails, projects };
 }
 
 export async function updateClient(actor: Actor | null, id: string, raw: unknown) {
@@ -370,7 +371,7 @@ export async function getOwnClient(actor: ClientActor) {
 export async function adminOverview(actor: Actor | null) {
   assertAdmin(actor);
   const since = new Date(Date.now() - 30 * 86_400_000);
-  const [byStatus, newClients, pendingInvites, activeContacts, deadJobs, failedEmails, recent] = await Promise.all([
+  const [byStatus, newClients, pendingInvites, activeContacts, deadJobs, failedEmails, recent, openProjects, dueSoon] = await Promise.all([
     db.client.groupBy({ by: ["status"], _count: { _all: true } }),
     db.client.count({ where: { createdAt: { gte: since } } }),
     db.clientContact.count({ where: { status: "INVITED" } }),
@@ -378,6 +379,11 @@ export async function adminOverview(actor: Actor | null) {
     db.job.count({ where: { status: "DEAD" } }),
     db.emailMessage.count({ where: { status: { in: ["FAILED", "BOUNCED"] } } }),
     db.auditLog.findMany({ where: { clientId: { not: null } }, orderBy: { at: "desc" }, take: 8, select: { id: true, at: true, action: true, clientId: true } }),
+    db.project.count({ where: { status: { in: ["PLANNING", "IN_PROGRESS", "IN_REVIEW"] } } }),
+    db.project.findMany({
+      where: { status: { in: ["PLANNING", "IN_PROGRESS", "IN_REVIEW"] }, dueDate: { not: null, lte: new Date(Date.now() + 14 * 86_400_000) } },
+      orderBy: { dueDate: "asc" }, take: 5, select: { id: true, name: true, reference: true, dueDate: true, client: { select: { companyName: true } } },
+    }),
   ]);
   const counts = Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])) as Partial<Record<ClientStatusValue, number>>;
   const ids = [...new Set(recent.map((r) => r.clientId!))];
@@ -385,7 +391,7 @@ export async function adminOverview(actor: Actor | null) {
   return {
     counts,
     total: Object.entries(counts).filter(([s]) => s !== "ARCHIVED").reduce((a, [, n]) => a + (n ?? 0), 0),
-    newClients, pendingInvites, activeContacts, deadJobs, failedEmails,
+    newClients, pendingInvites, activeContacts, deadJobs, failedEmails, openProjects, dueSoon,
     recent: recent.map((r) => ({ ...r, companyName: names.get(r.clientId!) ?? "Client" })),
   };
 }

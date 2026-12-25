@@ -5,7 +5,8 @@ import { requireAdmin } from "@/server/auth/session";
 import { getClientForAdmin } from "@/server/clients/service";
 import { statusTransitions } from "@/server/clients/schema";
 import { AppError } from "@/server/errors";
-import { ACTION_LABEL, StatusBadge, formatDate, statusLabel } from "@/components/ui";
+import { ACTION_LABEL, ProgressBar, StatusBadge, formatDate, statusLabel } from "@/components/ui";
+import { progressOf, projectStatusLabel } from "@/server/projects/rules";
 import { ClientForm } from "../ClientForm";
 import { addContactAction, setStatusAction, updateClientAction } from "../actions";
 import { AddContactForm, ContactActions, StatusForm } from "./ClientControls";
@@ -30,7 +31,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     if (e instanceof AppError && e.code === "NOT_FOUND") nextNotFound();
     throw e;
   }
-  const { client: c, timeline, emails } = data;
+  const { client: c, timeline, emails, projects } = data;
   const editing = tab === "edit";
   const place = [c.city, c.state].filter(Boolean).join(", ");
 
@@ -95,6 +96,26 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   })}
                 </ul>
                 {c.status !== "ARCHIVED" ? <AddContactForm action={addContactAction.bind(null, c.id)} /> : null}
+              </section>
+
+              <section className="card p-6 md:p-8" aria-labelledby="projects-h">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 id="projects-h" className="text-xl font-semibold">Projects</h2>
+                  {c.status !== "ARCHIVED" ? <Link href={`/admin/projects/new?clientId=${c.id}`} className="btn btn-light btn-sm">New project</Link> : null}
+                </div>
+                {projects.length ? (
+                  <ul className="mt-5 grid gap-2">
+                    {projects.map((p) => (
+                      <li key={p.id}>
+                        <Link href={`/admin/projects/${p.id}`} className="grid gap-3 rounded-2xl bg-panel p-4 transition-colors hover:bg-[#f1f1f3] md:grid-cols-[1fr_10rem_auto] md:items-center">
+                          <span className="min-w-0"><span className="block truncate font-semibold">{p.name}</span><span className="text-sm text-slate">{p.reference}</span></span>
+                          <ProgressBar value={progressOf(p.milestones)} />
+                          <StatusBadge status={p.status} label={projectStatusLabel[p.status]} />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="mt-4 text-slate">No projects yet.</p>}
               </section>
 
               <section className="card p-6 md:p-8" aria-labelledby="details-h">

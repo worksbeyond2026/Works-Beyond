@@ -234,6 +234,142 @@ test("a client sees only their own company and cannot reach the admin panel", as
   assert.ok((await clientA.post("/api/auth/two-factor/enable", { password: "whatever-long" })).status >= 400);
 });
 
+/* ─── Phase 2: services and projects ─────────────────────────────────────── */
+
+async function adminPage() {
+  const ctx = await browser.newContext({ extraHTTPHeaders: { cookie: admin.cookieHeader() } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  return { ctx, page, errors };
+}
+
+test("the service catalogue has the eight website services and takes real prices", async () => {
+  const { ctx, page, errors } = await adminPage();
+  await page.goto(`${BASE}/admin/services`);
+  for (const name of ["Brand identity", "Websites", "Digital marketing"]) assert.ok(await page.isVisible(`text=${name}`));
+  assert.equal(await page.locator("text=No prices yet").count(), 8, "no invented prices");
+  await page.click("text=Websites");
+  await page.waitForSelector("text=Add a package");
+  await page.fill("#new-name", "Starter website");
+  await page.fill("#new-price", "abc");
+  await page.click("button:has-text('Add package')");
+  await page.waitForSelector("text=Enter an amount like 25000", { timeout: 8000 }).catch(async (e) => { await page.screenshot({ path: "test-results/catalogue-failure.png", fullPage: true }); throw e; });
+  await page.fill("#new-price", "25,000");
+  await page.fill("#new-inclusions", "Up to 5 pages\nContact form");
+  await page.click("button:has-text('Add package')");
+  await page.waitForSelector("text=Package added.");
+  await page.reload();
+  assert.ok(await page.isVisible("text=₹25,000"));
+  const c = db(); await c.connect();
+  const { rows } = await c.query("SELECT price_minor::text AS p, inclusions FROM service_packages");
+  await c.end();
+  assert.equal(rows[0].p, "2500000", "stored in paise");
+  assert.deepEqual(rows[0].inclusions, ["Up to 5 pages", "Contact form"]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("projects follow their rules, and clients see only their own visible work", async () => {
+  const { ctx, page, errors } = await adminPage();
+  // Create a project for Alpha. Bad dates are refused and the form keeps its values.
+  await page.goto(`${BASE}/admin/projects/new?clientId=${ids.a}`);
+  await page.fill("#name", "Alpha website");
+  await page.fill("#summary", "A new website for Alpha Test Studio.");
+  await page.click("label:has-text('Websites')");
+  await page.fill("#startDate", "2027-02-01");
+  await page.fill("#dueDate", "2027-01-01");
+  await page.click("button:has-text('Create project')");
+  await page.waitForSelector("text=The due date must be on or after the start date.");
+  assert.equal(await page.inputValue("#name"), "Alpha website");
+  await page.fill("#dueDate", "2027-03-01");
+  await page.click("button:has-text('Create project')");
+  await page.waitForURL(/\/admin\/projects\/[^/?]+\?created=1/);
+  ids.pa = new URL(page.url()).pathname.split("/").pop();
+  assert.ok(await page.isVisible("text=Project WB-P-0001 created as a draft"));
+
+  for (const title of ["Design approved", "Site launched"]) {
+    await page.fill("#ms-title", title);
+    await page.click("button:has-text('Add')");
+    await page.waitForSelector(`li:has-text("${title}")`);
+  }
+
+  // A draft is invisible to the client.
+  assert.equal((await clientA.get(`/portal/projects/${ids.pa}`)).status, 404);
+  assert.doesNotMatch((await clientA.get("/portal/projects")).text, /Alpha website/);
+
+  async function moveTo(label) {
+    await page.selectOption("#pstatus", { label });
+    await page.click("button:has-text('Update status')");
+  }
+  await moveTo("Planning");
+  await page.waitForSelector("text=Status updated.");
+  await page.reload();
+  await moveTo("In progress");
+  await page.waitForSelector("text=Status updated.");
+  await page.reload();
+  await moveTo("In review");
+  await page.waitForSelector("text=Status updated.");
+  await page.reload();
+  // Completion needs every milestone done.
+  await moveTo("Completed");
+  await page.waitForSelector("text=Finish the remaining 2 milestones");
+
+  // Updates: internal stays internal; shared ones reach the client by email and in app.
+  const since = new Date();
+  await page.fill("#up-title", "Internal pricing note");
+  await page.fill("#up-body", "Margin is tight on this one.");
+  await page.check("input[value=INTERNAL]");
+  await page.click("button:has-text('Post update')");
+  await page.waitForSelector("text=Update posted.");
+  await page.fill("#up-title", "Homepage design ready");
+  await page.fill("#up-body", "Please review the homepage design.");
+  await page.check("input[value=CLIENT]");
+  await page.click("button:has-text('Post update')");
+  await page.waitForSelector("li:has-text('Homepage design ready')");
+  const mail = await waitForMail("asha@alpha.example.test", since, (m) => /Homepage design ready/.test(m.subject));
+  assert.match(mail.html, /Alpha website/);
+  assert.equal((await mailsFor("asha@alpha.example.test", since)).filter((m) => /Internal pricing/.test(m.subject)).length, 0);
+
+  const view = await clientA.get(`/portal/projects/${ids.pa}`);
+  assert.equal(view.status, 200);
+  assert.match(view.text, /Homepage design ready/);
+  assert.doesNotMatch(view.text, /Internal pricing note|Margin is tight/);
+  assert.match((await clientA.get("/portal/notifications")).text, /Homepage design ready/);
+  assert.equal((await clientA.get("/api/notifications/unread")).json.unread, 1);
+
+  // Finish the milestones, then completion is allowed.
+  for (let i = 0; i < 2; i++) {
+    await page.locator("button:has-text('Mark done')").first().click();
+    await page.waitForFunction((n) => document.querySelectorAll("button").length && [...document.querySelectorAll("button")].filter((b) => b.textContent === "Mark done").length === n, 1 - i);
+  }
+  await page.reload();
+  await moveTo("Completed");
+  await page.waitForSelector("text=Status updated.");
+
+  // A project for Beta is invisible to Alpha's contact, even with the exact id.
+  await page.goto(`${BASE}/admin/projects/new?clientId=${ids.b}`);
+  await page.fill("#name", "Beta app");
+  await page.click("button:has-text('Create project')");
+  await page.waitForURL(/created=1/);
+  ids.pb = new URL(page.url()).pathname.split("/").pop();
+  await page.selectOption("#pstatus", { label: "Planning" });
+  await page.click("button:has-text('Update status')");
+  await page.waitForSelector("text=Status updated.");
+  assert.equal((await clientA.get(`/portal/projects/${ids.pb}`)).status, 404);
+  assert.doesNotMatch((await clientA.get("/portal/projects")).text, /Beta app/);
+
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+
+  const c = db(); await c.connect();
+  const { rows } = await c.query("SELECT action FROM audit_logs WHERE entity_id = $1", [ids.pa]);
+  await c.end();
+  const actions = rows.map((r) => r.action);
+  for (const a of ["project.created", "project.milestone.added", "project.status.changed", "project.update.posted", "project.milestone.status"]) assert.ok(actions.includes(a), `missing ${a}`);
+});
+
 test("uninvited or inactive contacts never get a code, and wrong codes are limited", async () => {
   const since = new Date();
   const r = await agent("203.0.113.30").post("/api/auth/email-otp/send-verification-otp", { email: "bala@beta.example.test", type: "sign-in" });
@@ -309,10 +445,11 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: admin.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"]]) {
+    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (overflow > 0) console.log("overflow culprits", name, await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(-4).map((e) => `${e.tagName}.${String(e.className).slice(0, 60)} → ${Math.round(e.getBoundingClientRect().right)}`)));
       assert.ok(overflow <= 0, `${tag} ${name} overflows by ${overflow}px`);
     }
     await ctx.close();
@@ -324,9 +461,25 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
     }
     await anon.close();
   }
-  // Client portal home as Bala (Beta): activate and sign in through the API.
+  // Client portal screens, as Alpha's contact (access is turned back on for this).
   const c = db(); await c.connect();
-  const { rows } = await c.query("SELECT id FROM client_contacts WHERE email_key = 'bala@beta.example.test'");
+  await c.query("UPDATE client_contacts SET status = 'ACTIVE' WHERE email_key = 'asha@alpha.example.test'");
+  await c.query("UPDATE users SET status = 'ACTIVE' WHERE email = 'asha@alpha.example.test'");
   await c.end();
-  assert.ok(rows[0]);
+  const asha = agent("203.0.113.40");
+  const since = new Date();
+  await asha.post("/api/auth/email-otp/send-verification-otp", { email: "asha@alpha.example.test", type: "sign-in" });
+  const code = (await waitForMail("asha@alpha.example.test", since, (m) => /code/i.test(m.subject))).text.match(/\b\d{6}\b/)[0];
+  assert.equal((await asha.post("/api/auth/sign-in/email-otp", { email: "asha@alpha.example.test", otp: code })).status, 200);
+  for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: asha.cookieHeader() } });
+    const page = await ctx.newPage();
+    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`]]) {
+      await page.goto(BASE + url);
+      await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.ok(overflow <= 0, `${tag} ${name} overflows by ${overflow}px`);
+    }
+    await ctx.close();
+  }
 });

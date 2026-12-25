@@ -4,10 +4,13 @@ import { db } from "@/server/db";
 import { Logo } from "./ui";
 import { SignOutButton } from "./SignOutButton";
 import { NavLink } from "./NavLink";
+import { UnreadBadge } from "./UnreadBadge";
 
 const NAV = [
   { href: "/admin", label: "Overview", exact: true },
   { href: "/admin/clients", label: "Clients" },
+  { href: "/admin/projects", label: "Projects" },
+  { href: "/admin/services", label: "Services" },
   { href: "/admin/notifications", label: "Notifications" },
   { href: "/admin/security", label: "Security" },
 ];
@@ -25,7 +28,7 @@ export async function AdminShell({ userId, name, children }: { userId: string; n
           {NAV.map((n) => (
             <NavLink key={n.href} href={n.href} exact={n.exact} className="flex items-center justify-between gap-3 rounded-full px-4 py-2.5 text-[.95rem] font-medium text-mist transition-colors hover:bg-white/[.07] hover:text-white" activeClassName="!bg-white/[.1] !text-white">
               <span>{n.label}</span>
-              {n.href === "/admin/notifications" && unread > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-orange px-1.5 text-[.7rem] font-bold text-white" aria-label={`${unread} unread`}>{unread}</span> : null}
+              {n.href === "/admin/notifications" ? <UnreadBadge initial={unread} /> : null}
             </NavLink>
           ))}
         </nav>

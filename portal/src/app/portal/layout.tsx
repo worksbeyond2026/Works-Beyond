@@ -4,6 +4,9 @@ import { db } from "@/server/db";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const me = await requireClient();
-  const client = await db.client.findUnique({ where: { id: me.clientId }, select: { companyName: true } });
-  return <PortalShell companyName={client?.companyName ?? ""}>{children}</PortalShell>;
+  const [client, unread] = await Promise.all([
+    db.client.findUnique({ where: { id: me.clientId }, select: { companyName: true } }),
+    db.notification.count({ where: { userId: me.userId, readAt: null } }),
+  ]);
+  return <PortalShell companyName={client?.companyName ?? ""} unread={unread}>{children}</PortalShell>;
 }

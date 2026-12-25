@@ -20,6 +20,15 @@ const STATUS_STYLE: Record<string, string> = {
   DELIVERED: "bg-[#e9f6ef] text-[#1f7a4d]",
   BOUNCED: "bg-[#fdeceb] text-[#b42318]",
   FAILED: "bg-[#fdeceb] text-[#b42318]",
+  DRAFT: "bg-[#f1f1f3] text-[#606067]",
+  PLANNING: "bg-[#eef0ff] text-[#3b45b8]",
+  IN_PROGRESS: "bg-[#fff1ea] text-[#c4380c]",
+  IN_REVIEW: "bg-[#f3ecff] text-[#6b3fb8]",
+  ON_HOLD: "bg-[#fff8e1] text-[#8a6100]",
+  COMPLETED: "bg-[#e9f6ef] text-[#1f7a4d]",
+  CANCELLED: "bg-[#f1f1f3] text-[#7b7b82]",
+  PENDING: "bg-[#f1f1f3] text-[#606067]",
+  DONE: "bg-[#e9f6ef] text-[#1f7a4d]",
 };
 
 export const statusLabel = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
@@ -66,6 +75,21 @@ export function Stat({ label, value, note, href, dark }: { label: string; value:
   return href ? <Link href={href} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>;
 }
 
+/** Milestone progress. `null` means no milestones yet: shown as such, never as a made up number. */
+export function ProgressBar({ value, dark }: { value: number | null; dark?: boolean }) {
+  if (value === null) return <span className={`text-sm ${dark ? "text-mist" : "text-slate"}`}>No milestones yet</span>;
+  return (
+    <span className="flex items-center gap-3" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label="Milestones done">
+      {/* SVG width attribute, not an inline style: the Content-Security-Policy blocks style attributes. */}
+      <svg className="h-2 w-0 min-w-0 flex-1 overflow-hidden rounded-full" aria-hidden preserveAspectRatio="none">
+        <rect width="100%" height="100%" rx="4" className={dark ? "fill-white/10" : "fill-panel"} />
+        {value > 0 ? <rect width={`${value}%`} height="100%" rx="4" className="fill-orange" /> : null}
+      </svg>
+      <span className="w-10 text-right text-sm font-semibold tabular-nums">{value}%</span>
+    </span>
+  );
+}
+
 export const formatDate = (d: Date | string, withTime = false) =>
   new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", ...(withTime ? { timeStyle: "short" } : {}) }).format(new Date(d));
 
@@ -79,4 +103,11 @@ export const ACTION_LABEL: Record<string, string> = {
   "client.contact.added": "Contact added",
   "client.contact.enabled": "Contact access turned on",
   "client.contact.disabled": "Contact access turned off",
+  "project.created": "Project created",
+  "project.updated": "Project details updated",
+  "project.status.changed": "Project status changed",
+  "project.milestone.added": "Milestone added",
+  "project.milestone.status": "Milestone updated",
+  "project.milestone.removed": "Milestone removed",
+  "project.update.posted": "Update posted",
 };

@@ -1,6 +1,6 @@
 # Works Beyond Client Portal: architecture and phased plan
 
-Status: Phase 1 (Foundation) complete and tested locally on branch `feature/client-portal` (18 end to end tests passing). Nothing is deployed. Phase 2 is next. See docs/DEVELOPMENT.md for setup, tests and the security model.
+Status: Phases 1 (Foundation) and 2 (Services and projects) complete and tested locally on branch `feature/client-portal` (21 end to end tests passing). Nothing is deployed. Phase 3 (meetings and documents) is next. See docs/DEVELOPMENT.md for setup, tests and the security model.
 
 ## 1. What exists today (review findings)
 
@@ -62,6 +62,10 @@ Each phase ends working end to end with tests, and is committed on the feature b
 - Client contact persons each get their own sign-in for the same client company; all see the same company records.
 - Timezone Asia/Kolkata by default, stored in UTC.
 
-## 6. Hosting decision needed
+## 6. Hosting decision (25 Dec 2026)
 
-Vercel's Hobby plan is restricted to non-commercial personal use, so a business portal (and the business website) belongs on Vercel Pro or on another host that allows commercial use. Options are listed in the chat message that accompanies this plan. Development continues locally meanwhile.
+The owner decided to stay on Vercel's free Hobby plan for now, for both the website and the portal, and to revisit later.
+Known risk, accepted by the owner: Vercel's fair use guidelines limit Hobby to non-commercial use, and Vercel may pause
+projects that break them. Revisit before the portal takes live payments. Fallbacks that allow commercial use for free:
+Netlify's free plan, or upgrading to Vercel Pro. The portal stays host neutral (plain Next.js, PostgreSQL, a cron
+endpoint) so moving later is a configuration change, not a rewrite.
