@@ -2,10 +2,13 @@ import "server-only";
 import { processQueuedEmail } from "../email/send";
 import { renderDocumentVersion } from "../documents/service";
 import { sendReminder } from "../meetings/service";
+import { finalizeSignedPdf, remindSigners } from "../signatures/service";
 
 /** Every job type and its handler. Handlers must be idempotent: a job can run more than once. */
 export const handlers: Record<string, (payload: never) => Promise<void>> = {
   "email.send": async (p: { emailId: string }) => processQueuedEmail(p.emailId),
   "document.render": async (p: { versionId: string }) => renderDocumentVersion(p.versionId),
   "meeting.reminder": async (p: { meetingId: string; sequence: number }) => sendReminder(p.meetingId, p.sequence),
+  "signature.finalize": async (p: { requestId: string }) => finalizeSignedPdf(p.requestId),
+  "signature.remind": async (p: { requestId: string }) => remindSigners(p.requestId),
 };

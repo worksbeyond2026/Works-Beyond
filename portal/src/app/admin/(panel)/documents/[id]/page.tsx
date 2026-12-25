@@ -8,6 +8,7 @@ import { commonVariables, documentTypeLabel, meetingVariables } from "@/server/d
 import { AppError } from "@/server/errors";
 import { ACTION_LABEL, StatusBadge, formatDate } from "@/components/ui";
 import { saveDocumentAction } from "../actions";
+import { requestStatusLabel } from "@/server/signatures/shared";
 import { DocumentOps, EditDocumentForm, RefreshWhilePending, RetryRender } from "../DocumentForms";
 
 export const metadata: Metadata = { title: "Document" };
@@ -85,6 +86,20 @@ export default async function DocumentPage({ params, searchParams }: { params: P
             {latest.pdfStatus !== "READY" && !archived ? <p className="hint mt-2">Sharing unlocks when the PDF for version {latest.version} is ready.</p> : null}
             <DocumentOps id={d.id} canShare={canShare} shareLabel={shareLabel} archived={archived} />
           </section>
+
+          {!d.offer ? (
+            <section className="card p-6" aria-labelledby="sig-h">
+              <h2 id="sig-h" className="text-lg font-semibold">Signatures</h2>
+              {d.signatureRequests.length ? (
+                <ul className="mt-3 grid gap-2 text-sm">
+                  {d.signatureRequests.map((r) => <li key={r.id}><Link href={`/admin/signatures/${r.id}`} className="flex items-center justify-between gap-2 rounded-xl bg-panel px-3 py-2 font-semibold hover:text-orange"><span>{r.reference}</span><span className="text-slate">{requestStatusLabel[r.status]}</span></Link></li>)}
+                </ul>
+              ) : <p className="mt-2 text-sm text-slate">Ask the client to sign this version in their portal.</p>}
+              {!archived && d.status === "ISSUED" && d.sharedVersion === latest.version && latest.pdfStatus === "READY" && !d.signatureRequests.some((r) => r.status === "PENDING" || r.status === "COMPLETED")
+                ? <Link href={`/admin/signatures/new?documentId=${d.id}`} className="btn btn-orange btn-sm mt-3 w-full">Request signatures</Link>
+                : d.signatureRequests.some((r) => r.status === "PENDING" || r.status === "COMPLETED") ? <p className="hint mt-3">Locked while out for signature or signed.</p> : <p className="hint mt-3">Share the latest version first.</p>}
+            </section>
+          ) : null}
 
           <section className="card p-6" aria-labelledby="v-h">
             <h2 id="v-h" className="text-lg font-semibold">Versions</h2>

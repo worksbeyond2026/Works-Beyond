@@ -85,6 +85,12 @@ type Templates = {
   "document.shared": { name: string; title: string; reference: string; url: string };
   "offer.sent": { name: string; kind: string; title: string; reference: string; revised: boolean; validUntil: string; url: string };
   "admin.offer-response": { kind: string; reference: string; title: string; companyName: string; what: string; by: string; note: string | null; url: string };
+  "signature.request": { name: string; title: string; kind: string; reference: string; message: string | null; due: string | null; url: string };
+  "signature.code": { name: string; code: string; title: string; minutes: number };
+  "signature.reminder": { name: string; title: string; reference: string; url: string };
+  "signature.cancelled": { name: string; title: string; reference: string; reason: string };
+  "signature.completed": { name: string; title: string; reference: string; url: string };
+  "admin.signature-response": { reference: string; title: string; what: string; by: string; note: string | null; url: string };
 };
 type MeetingMail = { name: string; title: string; reference: string; when: string; joinUrl: string | null; where: string; agenda: string | null; url: string };
 
@@ -197,6 +203,65 @@ const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
       cta: { label: "Open it", url: d.url },
     }),
     text: `${d.by} from ${d.companyName} ${d.what} ${d.reference} (${d.title}).${d.note ? `\n\n${d.note}` : ""}\n\n${d.url}`,
+  }),
+  "signature.request": (d) => ({
+    subject: `Please sign: ${d.title}`,
+    html: layout({
+      preheader: `${d.reference} is waiting for your signature`,
+      heading: "Your signature is needed",
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, please review and sign <strong>${esc(d.title)}</strong> (${esc(d.kind.toLowerCase())}).</p>${d.message ? `<p style="margin:0 0 14px;white-space:pre-line;">${esc(d.message)}</p>` : ""}<p style="margin:0;">Sign in to your client portal to read the complete document and sign it. It takes about two minutes.${d.due ? ` Please sign by <strong>${esc(d.due)}</strong>.` : ""}</p>`,
+      cta: { label: "Review and sign", url: d.url },
+      footnote: "For your security we never send documents to sign as links that work without signing in.",
+    }),
+    text: `Hi ${first(d.name)},\n\nPlease review and sign ${d.title} (${d.reference}) in your client portal: ${d.url}${d.due ? `\n\nPlease sign by ${d.due}.` : ""}`,
+  }),
+  "signature.code": (d) => ({
+    subject: `${d.code} is your signing code`,
+    html: layout({
+      preheader: "Use this code to confirm your signature",
+      heading: "Confirm your signature",
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, enter this code to sign <strong>${esc(d.title)}</strong>:</p><p style="margin:0 0 14px;font-size:32px;font-weight:700;letter-spacing:8px;">${esc(d.code)}</p><p style="margin:0;">It expires in ${d.minutes} minutes and works once. If you did not try to sign anything, ignore this email.</p>`,
+    }),
+    text: `Your signing code for ${d.title} is ${d.code}. It expires in ${d.minutes} minutes and works once.`,
+  }),
+  "signature.reminder": (d) => ({
+    subject: `Reminder: please sign ${d.title}`,
+    html: layout({
+      preheader: `${d.reference} is still waiting for your signature`,
+      heading: "A gentle reminder",
+      body: `<p style="margin:0;">Hi ${esc(first(d.name))}, <strong>${esc(d.title)}</strong> is still waiting for your signature.</p>`,
+      cta: { label: "Review and sign", url: d.url },
+    }),
+    text: `Hi ${first(d.name)}, ${d.title} (${d.reference}) is still waiting for your signature: ${d.url}`,
+  }),
+  "signature.cancelled": (d) => ({
+    subject: `No signature needed: ${d.title}`,
+    html: layout({
+      preheader: `${d.reference} was cancelled`,
+      heading: "Signature request cancelled",
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, you no longer need to sign <strong>${esc(d.title)}</strong>.</p><p style="margin:0;white-space:pre-line;">${esc(d.reason)}</p>`,
+    }),
+    text: `Hi ${first(d.name)}, you no longer need to sign ${d.title} (${d.reference}). ${d.reason}`,
+  }),
+  "signature.completed": (d) => ({
+    subject: `Signed: ${d.title}`,
+    html: layout({
+      preheader: `${d.reference} is complete`,
+      heading: "Everyone has signed",
+      body: `<p style="margin:0;">Hi ${esc(first(d.name))}, <strong>${esc(d.title)}</strong> has been signed by everyone. The signed copy, with its signature certificate, is in your portal.</p>`,
+      cta: { label: "Download the signed copy", url: d.url },
+    }),
+    text: `Hi ${first(d.name)}, ${d.title} (${d.reference}) has been signed by everyone. Download the signed copy: ${d.url}`,
+  }),
+  "admin.signature-response": (d) => ({
+    subject: `${d.by} ${d.what} ${d.reference}`,
+    html: layout({
+      preheader: d.title,
+      heading: `${d.by} ${d.what} ${d.reference}`,
+      body: `<p style="margin:0 0 14px;">${esc(d.title)}</p>${d.note ? `<p style="margin:0;white-space:pre-line;">${esc(d.note)}</p>` : ""}`,
+      cta: { label: "Open it", url: d.url },
+    }),
+    text: `${d.by} ${d.what} ${d.reference} (${d.title}).${d.note ? `\n\n${d.note}` : ""}\n\n${d.url}`,
   }),
 };
 

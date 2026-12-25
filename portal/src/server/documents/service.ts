@@ -192,6 +192,8 @@ export async function createDocument(actor: Actor | null, raw: unknown, txIn?: T
 async function assertNotOfferDocument(tx: Tx, documentId: string) {
   const o = await tx.offer.findUnique({ where: { documentId }, select: { reference: true } });
   if (o) throw new AppError("CONFLICT", `This document belongs to ${o.reference}. Change it from the ${o.reference.startsWith("WB-Q") ? "quotation" : "proposal"} instead.`);
+  const sig = await tx.signatureRequest.findFirst({ where: { documentId, status: { in: ["PENDING", "COMPLETED"] } }, select: { reference: true, status: true } });
+  if (sig) throw new AppError("CONFLICT", sig.status === "PENDING" ? `This document is out for signature (${sig.reference}). Cancel that request before changing it.` : `This document is signed (${sig.reference}) and cannot change. Create a new document for changes.`);
 }
 
 /** Saves edited text as a new version (the old one stays, with its PDF). */
@@ -284,6 +286,8 @@ export async function getDocumentForAdmin(actor: Actor | null, id: string) {
       project: { select: { id: true, name: true, reference: true } },
       meeting: { select: { id: true, title: true, reference: true } },
       versions: { orderBy: { version: "desc" }, select: { id: true, version: true, body: true, data: true, pdfStatus: true, pdfError: true, pageCount: true, createdAt: true, file: { select: { sizeBytes: true, sha256: true } }, templateVersion: { select: { version: true, template: { select: { name: true } } } } } },
+      offer: { select: { id: true, reference: true } },
+      signatureRequests: { orderBy: { createdAt: "desc" }, select: { id: true, reference: true, status: true } },
     },
   });
   if (!d) throw notFound("Document");

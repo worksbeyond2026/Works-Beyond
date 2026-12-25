@@ -1,4 +1,4 @@
-// End to end tests of Phases 1 to 4 against the real built app and a real PostgreSQL test database.
+// End to end tests of Phases 1 to 5 against the real built app and a real PostgreSQL test database.
 // Covers: security headers, route guards, sign-up lockout, admin password + TOTP, rate limits,
 // client registration in the browser, invitations, client email OTP, tenant isolation,
 // access revocation, audit immutability and concurrent numbering.
@@ -853,6 +853,224 @@ test("proposals carry narrative scope, take client questions, expire, and stay p
   await ctx.close();
 });
 
+/* ─── Phase 5: electronic signatures ─────────────────────────────────────── */
+
+async function sharedWelcomeDoc(page, clientId) {
+  await page.goto(`${BASE}/admin/documents/new?clientId=${clientId}`);
+  await page.selectOption("#templateId", { label: "Client welcome: Client welcome" });
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/created=1/);
+  const id = new URL(page.url()).pathname.split("/").pop();
+  await pdfReady(page, 60_000);
+  await page.click("button:has-text('Share with the client')");
+  await page.waitForSelector("text=Shared with the client.");
+  return id;
+}
+async function signedPdfReady(requestId, timeout = 60_000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const [r] = await sql("SELECT pdf_status, pdf_error FROM signature_requests WHERE id = $1", [requestId]);
+    if (r.pdf_status === "READY") return;
+    if (r.pdf_status === "FAILED") throw new Error(`signed PDF failed: ${r.pdf_error}`);
+    await tick();
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  throw new Error("signed PDF was not ready in time");
+}
+async function drawOn(page, selector) {
+  const box = await page.locator(selector).boundingBox();
+  const at = (fx, fy) => [box.x + box.width * fx, box.y + box.height * fy];
+  for (const stroke of [[[0.1, 0.6], [0.2, 0.3], [0.3, 0.65], [0.4, 0.35], [0.5, 0.6]], [[0.55, 0.55], [0.7, 0.3], [0.85, 0.62]]]) {
+    await page.mouse.move(...at(...stroke[0]));
+    await page.mouse.down();
+    for (const p of stroke.slice(1)) await page.mouse.move(...at(...p), { steps: 8 });
+    await page.mouse.up();
+  }
+}
+
+test("agreements are signed with drawn and typed signatures, then sealed into a verifiable PDF", async () => {
+  const { ctx, page, errors } = await adminPage();
+  ids.sdoc = await sharedWelcomeDoc(page, ids.a);
+  await page.click("a:has-text('Request signatures')");
+  await page.waitForURL(/\/admin\/signatures\/new/);
+  assert.ok(await page.isChecked("input[name=contactIds]"), "the primary contact signs by default");
+  await page.check("input[name=askEffectiveDate]");
+  const since = new Date();
+  await page.click("button:has-text('Send for signature')");
+  await page.waitForURL(/\/admin\/signatures\/[^/?]+\?sent=1/);
+  ids.sr = new URL(page.url()).pathname.split("/").pop();
+  const ask = await waitForMail("asha@alpha.example.test", since, (m) => /^Please sign: /.test(m.subject));
+  assert.match(ask.text, /portal\/signatures\//);
+  const [req] = await sql("SELECT r.reference, r.document_sha256, f.sha256, r.verification_code FROM signature_requests r JOIN document_versions v ON v.id = r.document_version_id JOIN stored_files f ON f.id = v.file_id WHERE r.id = $1", [ids.sr]);
+  assert.equal(req.document_sha256, req.sha256, "the exact PDF is fixed when sent");
+
+  // While out for signature, the document cannot change.
+  await rejects("INSERT INTO document_versions (id, document_id, version, body, data) VALUES ('x1', $1, 9, 'changed', '{}')", [ids.sdoc], /out for signature or signed/);
+  await page.goto(`${BASE}/admin/documents/${ids.sdoc}`);
+  assert.ok(await page.isVisible("text=Locked while out for signature or signed."));
+
+  // The client signs by drawing, after a wrong code and the right one.
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal/signatures`);
+  assert.ok(await c.page.isVisible("text=Sign now"));
+  await c.page.goto(`${BASE}/portal/signatures/${ids.sr}`);
+  assert.ok(await c.page.isVisible("text=How we work together"), "the full document is shown for review");
+  await c.page.fill("#legalName", "आशा अल्फा");
+  assert.ok(await c.page.isVisible("text=Typed signatures support Latin letters only"));
+  await c.page.fill("#legalName", "Asha Alpha");
+  await c.page.click("button[role=tab]:has-text('Draw')");
+  await drawOn(c.page, "canvas.sig-pad");
+  await c.page.click("button:has-text('Undo')");
+  await c.page.click("button:has-text('Redo')");
+  await c.page.fill("#effectiveDate", istDate(7));
+  await c.page.click("button:has-text('Continue to sign')");
+  await c.page.waitForSelector("text=Tick the box to agree to sign electronically.");
+  await c.page.check("label:has-text('I agree to sign') input[type=checkbox]");
+  const codeSince = new Date();
+  await c.page.click("button:has-text('Continue to sign')");
+  await c.page.waitForSelector("#code");
+  const codeMail = await waitForMail("asha@alpha.example.test", codeSince, (m) => /is your signing code$/.test(m.subject));
+  const code = codeMail.subject.slice(0, 6);
+  await c.page.fill("#code", code === "000000" ? "111111" : "000000");
+  await c.page.click("button:has-text('Sign client welcome')");
+  await c.page.waitForSelector("text=That code is not right.");
+  await c.page.fill("#code", code);
+  await c.page.click("button:has-text('Sign client welcome')");
+  await c.page.waitForSelector("h2:has-text('You have signed')");
+  const [rec] = await sql("SELECT r.method, r.legal_name, r.effective_date::text AS eff, r.email_verified_at, r.document_sha256, r.signed_at, jsonb_array_length(r.strokes) AS strokes FROM signature_records r JOIN signatories s ON s.id = r.signatory_id WHERE s.request_id = $1", [ids.sr]);
+  assert.equal(rec.method, "DRAWN");
+  assert.equal(rec.strokes, 2, "undo then redo keeps both strokes");
+  assert.equal(rec.eff, istDate(7), "the chosen effective date is kept apart from the signing time");
+  assert.ok(rec.email_verified_at);
+  assert.equal(rec.document_sha256, req.sha256);
+  const [{ used }] = await sql("SELECT count(*)::int AS used FROM signing_challenges ch JOIN signatories s ON s.id = ch.signatory_id WHERE s.request_id = $1 AND ch.used_at IS NOT NULL", [ids.sr]);
+  assert.equal(used, 1, "the signing step was consumed once");
+
+  // Evidence cannot be changed, and the signing time always comes from the database clock.
+  await rejects("UPDATE signature_records SET legal_name = 'Someone else'", [], /cannot be changed/);
+  await rejects("DELETE FROM signature_records", [], /cannot be changed/);
+  const raw = db(); await raw.connect();
+  try {
+    await raw.query("BEGIN");
+    const [{ id: wbs }] = (await raw.query("SELECT id FROM signatories WHERE request_id = $1 AND kind = 'WORKS_BEYOND'", [ids.sr])).rows;
+    const { rows: [fake] } = await raw.query("INSERT INTO signature_records (id, signatory_id, method, legal_name, typed_style, consent_text, consent_version, verified_email, document_sha256, signed_at) VALUES ('fake', $1, 'TYPED', 'X', 'allison', 'c', 'v', 'e', $2, '2001-01-01') RETURNING signed_at", [wbs, req.sha256]);
+    assert.ok(new Date(fake.signed_at).getFullYear() >= 2026, "a backdated signing time is replaced by the server time");
+  } finally { await raw.query("ROLLBACK"); await raw.end(); }
+  await c.page.reload();
+  assert.ok(await c.page.isVisible("text=You have signed"));
+  assert.equal(await c.page.locator("button:has-text('Continue to sign')").count(), 0, "no second signature");
+
+  // Works Beyond countersigns with a typed signature, in the admin panel.
+  await page.goto(`${BASE}/admin/signatures/${ids.sr}`);
+  assert.ok(await page.isVisible("text=Countersign for Works Beyond"));
+  assert.equal(await page.locator("#effectiveDate").count(), 0, "the effective date is the client's to choose");
+  await page.click("label:has-text('Formal')");
+  await page.check("label:has-text('I agree to sign') input[type=checkbox]");
+  await page.click("button:has-text('Continue to sign')");
+  await page.click("button:has-text('Sign client welcome')");
+  await page.waitForSelector("text=Countersign for Works Beyond", { state: "detached" });
+  await signedPdfReady(ids.sr);
+  await page.reload();
+  assert.ok(await page.isVisible("text=Download signed PDF"));
+  assert.equal(await page.locator("text=2 of 2 signed").count(), 1);
+
+  // The sealed PDF: original pages stamped, plus the certificate, with a matching fingerprint.
+  const res = await fetch(`${BASE}/api/signatures/${ids.sr}/pdf`, { headers: { cookie: clientA.cookieHeader(), "x-forwarded-for": "203.0.113.20" } });
+  assert.equal(res.status, 200);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const [done] = await sql("SELECT signed_sha256, status FROM signature_requests WHERE id = $1", [ids.sr]);
+  assert.equal(done.status, "COMPLETED");
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), done.signed_sha256);
+  const signed = await PDFDocument.load(bytes);
+  assert.ok(signed.getPageCount() >= 2, "original page plus the certificate");
+  assert.match(signed.getTitle() ?? "", /\(signed\)$/);
+  if (process.env.SCREENSHOTS) { const fs = await import("node:fs/promises"); await fs.writeFile("test-results/signed.pdf", bytes); }
+  await waitForMail("asha@alpha.example.test", since, (m) => /^Signed: /.test(m.subject));
+  await rejects("UPDATE signature_requests SET status = 'CANCELLED' WHERE id = $1", [ids.sr], /cannot change status/);
+  await rejects("UPDATE signature_requests SET signed_sha256 = repeat('a', 64) WHERE id = $1", [ids.sr], /cannot be replaced/);
+
+  // Anyone can verify, but sees no names, company or contents.
+  const anon = agent("203.0.113.77");
+  const v = await anon.get(`/verify/${req.verification_code}`);
+  assert.equal(v.status, 200);
+  assert.match(v.text, /genuine signed record/);
+  assert.ok(v.text.includes(done.signed_sha256));
+  for (const secret of ["Asha", "Alpha Test Studio", "asha@", "How we work together"]) assert.ok(!v.text.includes(secret), `verification hides ${secret}`);
+  assert.match((await anon.get("/verify/AAAAAAAAAAAAAAAAAAAA")).text, /No signed record found/);
+  assert.equal((await anon.get(`/api/signatures/${ids.sr}/pdf`)).status, 401);
+  assert.deepEqual(c.errors, []);
+  await c.ctx.close();
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+});
+
+test("declining stops a request, and uploaded signatures are cleaned and checked", async () => {
+  const { ctx, page, errors } = await adminPage();
+  const doc = await sharedWelcomeDoc(page, ids.a);
+  const request = async (opts = {}) => {
+    await page.goto(`${BASE}/admin/signatures/new?documentId=${doc}`);
+    await page.uncheck("input[name=includeWorksBeyond]");
+    if (opts.noCode) await page.uncheck("input[name=requireEmailCode]");
+    await page.click("button:has-text('Send for signature')");
+    await page.waitForURL(/sent=1/);
+    return new URL(page.url()).pathname.split("/").pop();
+  };
+  const first = await request();
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal/signatures/${first}`);
+  await c.page.click("button:has-text('I cannot sign this')");
+  await c.page.fill("#reason", "Our legal name is spelled differently.");
+  const since = new Date();
+  await c.page.click("button:has-text('Decline to sign')");
+  await c.page.waitForSelector("text=You declined to sign this.");
+  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, since, (m) => /declined to sign/.test(m.subject));
+  const [d1] = await sql("SELECT status FROM signature_requests WHERE id = $1", [first]);
+  assert.equal(d1.status, "DECLINED");
+
+  // A declined request no longer locks the document, so a fresh request can go out.
+  ids.sr2 = await request({ noCode: true });
+  await c.page.goto(`${BASE}/portal/signatures/${ids.sr2}`);
+  await c.page.click("button[role=tab]:has-text('Upload')");
+  await c.page.setInputFiles("#sig-file", { name: "fake.png", mimeType: "image/png", buffer: Buffer.from("not really an image at all, just text") });
+  await c.page.waitForSelector("text=That file is not a PNG or JPEG image.");
+  // A real photo of a signature: dark ink on an off white page, as a JPEG.
+  const maker = await browser.newPage();
+  const jpeg = await maker.evaluate(() => {
+    const cv = document.createElement("canvas"); cv.width = 900; cv.height = 500;
+    const x = cv.getContext("2d"); x.fillStyle = "#f6f4ef"; x.fillRect(0, 0, 900, 500);
+    x.strokeStyle = "#1a1f4a"; x.lineWidth = 7; x.lineCap = "round"; x.beginPath();
+    x.moveTo(150, 300); x.bezierCurveTo(220, 120, 300, 380, 380, 220); x.bezierCurveTo(450, 100, 520, 360, 600, 240); x.lineTo(760, 260); x.stroke();
+    return cv.toDataURL("image/jpeg", 0.92);
+  });
+  await maker.close();
+  await c.page.setInputFiles("#sig-file", { name: "signature.jpg", mimeType: "image/jpeg", buffer: Buffer.from(jpeg.split(",")[1], "base64") });
+  await c.page.waitForSelector("img[alt='Preview of your uploaded signature']");
+  await c.page.check("label:has-text('I agree to sign') input[type=checkbox]");
+  await c.page.click("button:has-text('Continue to sign')");
+  await c.page.waitForSelector("text=Ready. Your signature will be applied");
+  await c.page.click("button:has-text('Sign client welcome')");
+  await c.page.waitForSelector("h2:has-text('Signed by everyone')");
+  const [img] = await sql("SELECT f.content_type, f.size_bytes, r.method, r.email_verified_at FROM signature_records r JOIN signatories s ON s.id = r.signatory_id JOIN stored_files f ON f.id = r.image_file_id WHERE s.request_id = $1", [ids.sr2]);
+  assert.equal(img.method, "UPLOADED");
+  assert.equal(img.content_type, "image/png", "re-encoded as a clean PNG");
+  assert.ok(img.size_bytes < 700 * 1024);
+  assert.equal(img.email_verified_at, null, "no email code was required for this request");
+  await signedPdfReady(ids.sr2);
+  if (process.env.SCREENSHOTS) {
+    const r = await fetch(`${BASE}/api/signatures/${ids.sr2}/pdf`, { headers: { cookie: admin.cookieHeader(), "x-forwarded-for": "203.0.113.1" } });
+    const fs = await import("node:fs/promises"); await fs.writeFile("test-results/signed-upload.pdf", Buffer.from(await r.arrayBuffer()));
+  }
+  // The evidence view shows the stored image only to the people involved.
+  await page.goto(`${BASE}/admin/signatures/${ids.sr2}`);
+  const src = await page.getAttribute("img[alt='Signature of Asha Alpha']", "src");
+  assert.equal((await agent().get(src)).status, 401);
+  assert.equal((await clientA.get(src)).status, 200);
+  assert.deepEqual(c.errors, []);
+  await c.ctx.close();
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+});
+
 test("uninvited or inactive contacts never get a code, and wrong codes are limited", async () => {
   const since = new Date();
   const r = await agent("203.0.113.30").post("/api/auth/email-otp/send-verification-otp", { email: "bala@beta.example.test", type: "sign-in" });
@@ -918,7 +1136,7 @@ test("queued emails were all delivered", async () => {
   const c = db(); await c.connect();
   const { rows } = await c.query("SELECT status, count(*)::int AS n, max(last_error) AS err FROM email_messages GROUP BY status");
   // Meeting reminders scheduled for later are expected to be waiting.
-  const { rows: jobs } = await c.query("SELECT type, status, count(*)::int AS n FROM jobs WHERE status <> 'SUCCEEDED' AND NOT (type = 'meeting.reminder' AND run_at > now()) GROUP BY type, status");
+  const { rows: jobs } = await c.query("SELECT type, status, count(*)::int AS n FROM jobs WHERE status <> 'SUCCEEDED' AND NOT (type IN ('meeting.reminder', 'signature.remind') AND run_at > now()) GROUP BY type, status");
   await c.end();
   assert.deepEqual(rows.map((r) => r.status), ["SENT"], JSON.stringify(rows));
   assert.deepEqual(jobs, []);
@@ -929,7 +1147,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: admin.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"]]) {
+    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"], ["admin-signatures", "/admin/signatures"], ["admin-signature", `/admin/signatures/${ids.sr}`], ["admin-signature-upload", `/admin/signatures/${ids.sr2}`], ["admin-signature-new", `/admin/signatures/new?documentId=${ids.dl}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -958,7 +1176,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: asha.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`]]) {
+    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`], ["portal-signatures", "/portal/signatures"], ["portal-signature", `/portal/signatures/${ids.sr}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

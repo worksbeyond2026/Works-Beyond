@@ -10,6 +10,7 @@ const NAV = [
   { href: "/portal/projects", label: "Projects" },
   { href: "/portal/offers", label: "Proposals" },
   { href: "/portal/meetings", label: "Meetings" },
+  { href: "/portal/signatures", label: "Signatures" },
   { href: "/portal/documents", label: "Documents" },
   { href: "/portal/notifications", label: "Notifications" },
   { href: "/portal/company", label: "Company" },

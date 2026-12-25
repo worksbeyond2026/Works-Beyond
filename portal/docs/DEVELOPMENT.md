@@ -169,3 +169,27 @@ already made, hostile markup (`<script>`, remote images) staying plain text, and
   then change the password.
 * Schedule `GET /api/jobs/tick` with `Authorization: Bearer <CRON_SECRET>` every 5 minutes.
 * Point `app.worksbeyond.com` at the host. Do not link the portal from the public site until this checklist is done.
+
+## Phase 5 notes
+
+* **What it is, and is not.** Our own electronic signature: typed, drawn or uploaded, with an evidence record. It is
+  not a certificate based digital signature or Aadhaar eSign, and the consent wording says so. A licensed provider can
+  be added later as another `SignatureMethod` without changing requests or signatories.
+* **Flow.** An issued document whose latest version is shared and rendered can be sent for signature from its admin
+  page (`/admin/signatures/new?documentId=`). The SHA-256 of that exact PDF is fixed on the request. Client contacts
+  sign at `/portal/signatures/{id}`; Works Beyond can countersign from the admin request page. Each signer passes an
+  email code (on by default), with 5 tries and a 10 minute expiry, and the code is consumed once.
+* **Dates.** `signed_at` is always the database clock (a trigger overwrites any value given). The optional effective
+  date is the client's choice and is stored and shown separately.
+* **Locking.** Triggers in `20261225090000_signatures_rules` make signature records append only, freeze request
+  fields, allow the signed PDF to be written once, and refuse new document versions while a request is pending or
+  complete. A declined or cancelled request unlocks the document for a fresh round.
+* **Signed PDF.** When the last signer signs, the `signature.finalize` job checks the original hash, stamps every
+  original page with the reference and verify link, appends a certificate (signatures, evidence, consent, activity)
+  and stores it. Retry from the admin request page if it fails. `signature.remind` emails pending signers after 3 days.
+* **Verification.** `/verify/{code}` shows only status, dates, document type, signer count and fingerprints. Anyone can
+  check a copy locally in the browser against the fingerprint; no names or contents are shown.
+* **Fonts.** The four handwriting styles are OFL licensed and bundled in `public/fonts/signature` (licences beside
+  them). The PDF embeds the same files with no fallback, so typed signatures look identical on screen and on paper.
+* **Uploads.** PNG or JPEG only. The browser removes the paper background, trims and re-encodes to a PNG of at most
+  700 KB; the server accepts only that PNG and checks its structure and size. SVG is never accepted.

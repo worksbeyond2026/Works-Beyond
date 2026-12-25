@@ -107,3 +107,21 @@
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+
+/* Signature styles: bundled OFL fonts, self hosted. No fallback family, so a missing glyph is
+   never silently drawn in another font (names are limited to the characters these fonts cover). */
+@font-face { font-family: "Sig Mrs Saint Delafield"; src: url("/fonts/signature/mrs-saint-delafield-latin-400-normal.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Sig Allison"; src: url("/fonts/signature/allison-latin-400-normal.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Sig Herr Von Muellerhoff"; src: url("/fonts/signature/herr-von-muellerhoff-latin-400-normal.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "Sig The Nautigal"; src: url("/fonts/signature/the-nautigal-latin-400-normal.woff2") format("woff2"); font-display: block; }
+@layer components {
+  .sig-delafield { font-family: "Sig Mrs Saint Delafield"; font-size: 2.6rem; }
+  .sig-allison { font-family: "Sig Allison"; font-size: 2.45rem; }
+  .sig-muellerhoff { font-family: "Sig Herr Von Muellerhoff"; font-size: 2.55rem; }
+  .sig-nautigal { font-family: "Sig The Nautigal"; font-size: 2.85rem; }
+  .sig-ink { color: #14143c; line-height: 1.15; }
+  .sig-long { font-size: 1.9rem; }
+  .sig-pad { touch-action: none; aspect-ratio: 10 / 3; }
+  .sig-checker { background-color: #fff; background-image: linear-gradient(45deg, #f1f1f3 25%, transparent 25%), linear-gradient(-45deg, #f1f1f3 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f1f1f3 75%), linear-gradient(-45deg, transparent 75%, #f1f1f3 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+  .sig-svg svg { width: 100%; height: auto; display: block; }
+}

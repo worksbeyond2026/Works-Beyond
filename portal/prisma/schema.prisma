@@ -42,6 +42,7 @@ model User {
   twoFactors    TwoFactor[]
   contact       ClientContact?
   notifications Notification[]
+  signatories   Signatory[]
 
   @@map("users")
 }
@@ -204,6 +205,7 @@ model ClientContact {
   user        User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   invitations ClientInvitation[]
   meetings    MeetingAttendee[]
+  signatories Signatory[]
 
   @@index([clientId])
   @@map("client_contacts")
@@ -661,28 +663,29 @@ enum DocumentStatus {
 }
 
 model Document {
-  id            String            @id @default(cuid())
+  id                String             @id @default(cuid())
   /// Human reference, e.g. WB-D-0019.
-  reference     String            @unique
-  type          DocumentType
-  title         String
-  clientId      String            @map("client_id")
-  projectId     String?           @map("project_id")
-  meetingId     String?           @map("meeting_id")
-  status        DocumentStatus    @default(DRAFT)
+  reference         String             @unique
+  type              DocumentType
+  title             String
+  clientId          String             @map("client_id")
+  projectId         String?            @map("project_id")
+  meetingId         String?            @map("meeting_id")
+  status            DocumentStatus     @default(DRAFT)
   /// Set when the client can see it in the portal.
-  sharedAt      DateTime?         @map("shared_at")
+  sharedAt          DateTime?          @map("shared_at")
   /// The version the client sees. Later drafts stay internal until shared again.
-  sharedVersion Int?              @map("shared_version")
-  archivedAt    DateTime?         @map("archived_at")
-  createdById   String?           @map("created_by_id")
-  createdAt     DateTime          @default(now()) @map("created_at")
-  updatedAt     DateTime          @updatedAt @map("updated_at")
-  client        Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  project       Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  meeting       Meeting?          @relation(fields: [meetingId], references: [id], onDelete: SetNull)
-  versions      DocumentVersion[]
-  offer         Offer?
+  sharedVersion     Int?               @map("shared_version")
+  archivedAt        DateTime?          @map("archived_at")
+  createdById       String?            @map("created_by_id")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+  client            Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project           Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  meeting           Meeting?           @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  versions          DocumentVersion[]
+  offer             Offer?
+  signatureRequests SignatureRequest[]
 
   @@index([clientId, createdAt])
   @@index([type, status])
@@ -716,6 +719,7 @@ model DocumentVersion {
   templateVersion   DocumentTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
   file              StoredFile?              @relation(fields: [fileId], references: [id], onDelete: Restrict)
   offerVersion      OfferVersion?
+  signatureRequests SignatureRequest[]
 
   @@unique([documentId, version])
   @@map("document_versions")
@@ -725,17 +729,19 @@ model DocumentVersion {
 
 /// File metadata. Bytes live in the configured driver: "db" (file_blobs), "local" (development) or "r2" (Phase 7).
 model StoredFile {
-  id              String           @id @default(cuid())
+  id              String            @id @default(cuid())
   driver          String
-  key             String           @unique
+  key             String            @unique
   filename        String
-  contentType     String           @map("content_type")
-  sizeBytes       Int              @map("size_bytes")
+  contentType     String            @map("content_type")
+  sizeBytes       Int               @map("size_bytes")
   sha256          String
-  clientId        String?          @map("client_id")
-  createdAt       DateTime         @default(now()) @map("created_at")
+  clientId        String?           @map("client_id")
+  createdAt       DateTime          @default(now()) @map("created_at")
   blob            FileBlob?
   documentVersion DocumentVersion?
+  signedRequest   SignatureRequest? @relation("SignedPdf")
+  signatureImage  SignatureRecord?
 
   @@index([clientId])
   @@map("stored_files")
@@ -937,4 +943,151 @@ model OfferTemplate {
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
   @@map("offer_templates")
+}
+
+// ─── Electronic signatures ───────────────────────────────────────────────────
+// Our own typed, drawn or uploaded signatures with an evidence trail. These are electronic
+// signatures, not certificate based digital signatures or Aadhaar eSign.
+
+enum SignatureRequestStatus {
+  PENDING
+  COMPLETED
+  DECLINED
+  CANCELLED
+}
+
+enum SignatoryKind {
+  CLIENT
+  WORKS_BEYOND
+}
+
+enum SignatoryStatus {
+  PENDING
+  SIGNED
+  DECLINED
+}
+
+enum SignatureMethod {
+  TYPED
+  DRAWN
+  UPLOADED
+}
+
+enum SignedPdfStatus {
+  WAITING
+  RENDERING
+  READY
+  FAILED
+}
+
+model SignatureRequest {
+  id                String                 @id @default(cuid())
+  /// Human reference, e.g. WB-S-0003.
+  reference         String                 @unique
+  documentId        String                 @map("document_id")
+  documentVersionId String                 @map("document_version_id")
+  /// SHA-256 of the exact PDF being signed, fixed when the request is created.
+  documentSha256    String                 @map("document_sha256")
+  clientId          String                 @map("client_id")
+  status            SignatureRequestStatus @default(PENDING)
+  message           String?
+  /// Each signer confirms a one time code sent to their verified email before signing.
+  requireEmailCode  Boolean                @default(true) @map("require_email_code")
+  /// The signer chooses the agreement's effective date (recorded separately from the signing time).
+  askEffectiveDate  Boolean                @default(false) @map("ask_effective_date")
+  dueDate           DateTime?              @map("due_date") @db.Date
+  /// Random public code for the verification page. Reveals no contents or personal data.
+  verificationCode  String                 @unique @map("verification_code")
+  pdfStatus         SignedPdfStatus        @default(WAITING) @map("pdf_status")
+  pdfError          String?                @map("pdf_error")
+  signedFileId      String?                @unique @map("signed_file_id")
+  signedSha256      String?                @map("signed_sha256")
+  completedAt       DateTime?              @map("completed_at")
+  cancelledAt       DateTime?              @map("cancelled_at")
+  cancelReason      String?                @map("cancel_reason")
+  createdById       String?                @map("created_by_id")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  document          Document               @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  documentVersion   DocumentVersion        @relation(fields: [documentVersionId], references: [id], onDelete: Restrict)
+  signedFile        StoredFile?            @relation("SignedPdf", fields: [signedFileId], references: [id], onDelete: Restrict)
+  signatories       Signatory[]
+
+  @@index([clientId, createdAt])
+  @@index([documentId])
+  @@map("signature_requests")
+}
+
+model Signatory {
+  id            String             @id @default(cuid())
+  requestId     String             @map("request_id")
+  sortOrder     Int                @default(0) @map("sort_order")
+  kind          SignatoryKind
+  /// For client signers. Only active portal contacts of the request's client.
+  contactId     String?            @map("contact_id")
+  /// The account that must sign (the contact's account, or a Works Beyond admin).
+  userId        String             @map("user_id")
+  name          String
+  email         String
+  designation   String?
+  status        SignatoryStatus    @default(PENDING)
+  declineReason String?            @map("decline_reason")
+  viewedAt      DateTime?          @map("viewed_at")
+  respondedAt   DateTime?          @map("responded_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  request       SignatureRequest   @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  contact       ClientContact?     @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  user          User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  record        SignatureRecord?
+  challenges    SigningChallenge[]
+
+  @@unique([requestId, userId])
+  @@index([userId, status])
+  @@map("signatories")
+}
+
+/// One time code and nonce for a single signing attempt. Consumed on use, so a signing request cannot be replayed.
+model SigningChallenge {
+  id          String    @id @default(cuid())
+  signatoryId String    @map("signatory_id")
+  /// SHA-256 of the 6 digit code; null when the request does not need an email code.
+  codeHash    String?   @map("code_hash")
+  attempts    Int       @default(0)
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  signatory   Signatory @relation(fields: [signatoryId], references: [id], onDelete: Cascade)
+
+  @@index([signatoryId, createdAt])
+  @@map("signing_challenges")
+}
+
+/// The evidence for one signature. Written once, never changed (database trigger).
+model SignatureRecord {
+  id              String          @id @default(cuid())
+  signatoryId     String          @unique @map("signatory_id")
+  method          SignatureMethod
+  legalName       String          @map("legal_name")
+  designation     String?
+  /// Typed: the chosen style key.
+  typedStyle      String?         @map("typed_style")
+  /// Drawn: normalised strokes (points and pressure), rendered as vector paths in the PDF.
+  strokes         Json?
+  /// Uploaded: the cleaned PNG.
+  imageFileId     String?         @unique @map("image_file_id")
+  consentText     String          @map("consent_text")
+  consentVersion  String          @map("consent_version")
+  /// Chosen by the signer, if the request asks for it. Not the signing time.
+  effectiveDate   DateTime?       @map("effective_date") @db.Date
+  /// Set by the database clock. Cannot be supplied or changed by anyone.
+  signedAt        DateTime        @default(now()) @map("signed_at")
+  emailVerifiedAt DateTime?       @map("email_verified_at")
+  verifiedEmail   String          @map("verified_email")
+  documentSha256  String          @map("document_sha256")
+  ip              String?
+  userAgent       String?         @map("user_agent")
+  signatory       Signatory       @relation(fields: [signatoryId], references: [id], onDelete: Restrict)
+  imageFile       StoredFile?     @relation(fields: [imageFileId], references: [id], onDelete: Restrict)
+
+  @@map("signature_records")
 }
