@@ -83,6 +83,8 @@ type Templates = {
   "meeting.cancelled": MeetingMail & { reason: string | null; ics: string };
   "meeting.reminder": MeetingMail;
   "document.shared": { name: string; title: string; reference: string; url: string };
+  "offer.sent": { name: string; kind: string; title: string; reference: string; revised: boolean; validUntil: string; url: string };
+  "admin.offer-response": { kind: string; reference: string; title: string; companyName: string; what: string; by: string; note: string | null; url: string };
 };
 type MeetingMail = { name: string; title: string; reference: string; when: string; joinUrl: string | null; where: string; agenda: string | null; url: string };
 
@@ -173,6 +175,28 @@ const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
       cta: { label: "View the document", url: d.url },
     }),
     text: `Hi ${first(d.name)},\n\n${d.title} (${d.reference}) is ready in your client portal: ${d.url}`,
+  }),
+  "offer.sent": (d) => ({
+    subject: `${d.revised ? "Updated " + d.kind.toLowerCase() : d.kind}: ${d.title} (${d.reference})`,
+    html: layout({
+      preheader: `${d.reference} is ready for your review`,
+      heading: d.revised ? `An updated ${d.kind.toLowerCase()} is ready` : `Your ${d.kind.toLowerCase()} is ready`,
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, ${d.revised ? "we have updated" : "we have prepared"} <strong>${esc(d.title)}</strong> (${esc(d.reference)}) for you.</p>
+        <p style="margin:0;">Review it in your client portal, where you can accept it, decline it or ask us for changes. It is valid until <strong>${esc(d.validUntil)}</strong>.</p>`,
+      cta: { label: `Review the ${d.kind.toLowerCase()}`, url: d.url },
+      footnote: d.revised ? "This replaces the earlier version, which can no longer be accepted." : undefined,
+    }),
+    text: `Hi ${first(d.name)},\n\n${d.revised ? "We have updated" : "We have prepared"} ${d.title} (${d.reference}). Review it in your client portal: ${d.url}\n\nValid until ${d.validUntil}.`,
+  }),
+  "admin.offer-response": (d) => ({
+    subject: `${d.companyName} ${d.what} ${d.reference}`,
+    html: layout({
+      preheader: `${d.kind} ${d.reference}: ${d.title}`,
+      heading: `${d.kind} ${d.what}`,
+      body: `<p style="margin:0 0 14px;"><strong>${esc(d.by)}</strong> from <strong>${esc(d.companyName)}</strong> ${esc(d.what)} ${esc(d.reference)}, ${esc(d.title)}.</p>${d.note ? `<p style="margin:0;white-space:pre-line;">${esc(d.note)}</p>` : ""}`,
+      cta: { label: "Open it", url: d.url },
+    }),
+    text: `${d.by} from ${d.companyName} ${d.what} ${d.reference} (${d.title}).${d.note ? `\n\n${d.note}` : ""}\n\n${d.url}`,
   }),
 };
 

@@ -1,6 +1,6 @@
 # Works Beyond Client Portal: architecture and phased plan
 
-Status: Phases 1 (Foundation), 2 (Services and projects) and 3 (Meetings, documents and PDFs) complete and tested locally on branch `feature/client-portal` (24 end to end tests passing). Nothing is deployed. Phase 4 (proposals and quotations) is next. See docs/DEVELOPMENT.md for setup, tests and the security model.
+Status: Phases 1 (Foundation), 2 (Services and projects), 3 (Meetings, documents and PDFs) and 4 (Proposals and quotations) complete and tested locally on branch `feature/client-portal` (27 end to end tests passing). Nothing is deployed. Phase 5 (signatures) is next. See docs/DEVELOPMENT.md for setup, tests and the security model.
 
 ## 1. What exists today (review findings)
 

@@ -33,6 +33,11 @@ const STATUS_STYLE: Record<string, string> = {
   ISSUED: "bg-[#e9f6ef] text-[#1f7a4d]",
   RENDERING: "bg-[#eef0ff] text-[#3b45b8]",
   READY: "bg-[#e9f6ef] text-[#1f7a4d]",
+  VIEWED: "bg-[#fff3e6] text-[#a4520a]",
+  ACCEPTED: "bg-[#e9f6ef] text-[#1f7a4d]",
+  REJECTED: "bg-[#fdecec] text-[#b42318]",
+  EXPIRED: "bg-[#f1f1f3] text-[#606067]",
+  WITHDRAWN: "bg-[#f1f1f3] text-[#606067]",
 };
 
 export const statusLabel = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
@@ -127,4 +132,17 @@ export const ACTION_LABEL: Record<string, string> = {
   "document.shared": "Shared with the client",
   "document.archived": "Archived",
   "document.downloaded": "PDF downloaded",
+  "offer.created": "Draft created",
+  "offer.draft.saved": "Draft saved",
+  "offer.sent": "Sent to the client",
+  "offer.viewed": "Viewed by the client",
+  "offer.accepted": "Accepted by the client",
+  "offer.rejected": "Declined by the client",
+  "offer.feedback": "Client asked for changes",
+  "offer.reply": "Reply posted",
+  "offer.withdrawn": "Withdrawn",
+  "offer.duplicated": "Created as a copy",
+  "offer.converted": "Added to a project",
+  "offer.template.saved": "Saved as a template",
+  "settings.updated": "Settings updated",
 };

@@ -67,6 +67,9 @@ thead{display:table-header-group;}
 tr{break-inside:avoid;}
 th{text-align:left;font-size:7.5pt;letter-spacing:.1em;text-transform:uppercase;color:#606067;background:#f4f4f6;padding:2.4mm 3mm;border-bottom:1px solid #e4e4e8;}
 td{padding:2.4mm 3mm;border-bottom:1px solid #ececef;vertical-align:top;overflow-wrap:anywhere;}
+th,td:not(:first-child){white-space:nowrap;overflow-wrap:normal;}
+tr{break-inside:avoid;}
+table:has(tbody > tr:nth-child(-n+8):last-child){break-inside:avoid;}
 td:first-child{font-weight:600;color:#0d0d0f;}
 .page-break{break-after:page;}
 .end{margin-top:8mm;break-inside:avoid;padding-top:4mm;border-top:1px solid #ececef;font-size:8pt;color:#8a8a92;}

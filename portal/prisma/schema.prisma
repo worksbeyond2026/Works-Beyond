@@ -172,6 +172,7 @@ model Client {
   projects  Project[]
   meetings  Meeting[]
   documents Document[]
+  offers    Offer[]
 
   @@index([status, createdAt])
   @@index([companyKey])
@@ -433,6 +434,7 @@ model Project {
   updates       ProjectUpdate[]
   meetings      Meeting[]
   documents     Document[]
+  offers        Offer[]
 
   @@index([clientId, status])
   @@index([status, updatedAt])
@@ -680,6 +682,7 @@ model Document {
   project       Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
   meeting       Meeting?          @relation(fields: [meetingId], references: [id], onDelete: SetNull)
   versions      DocumentVersion[]
+  offer         Offer?
 
   @@index([clientId, createdAt])
   @@index([type, status])
@@ -712,6 +715,7 @@ model DocumentVersion {
   document          Document                 @relation(fields: [documentId], references: [id], onDelete: Restrict)
   templateVersion   DocumentTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
   file              StoredFile?              @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  offerVersion      OfferVersion?
 
   @@unique([documentId, version])
   @@map("document_versions")
@@ -743,4 +747,194 @@ model FileBlob {
   file   StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
   @@map("file_blobs")
+}
+
+// ─── Settings ─────────────────────────────────────────────────────────────────
+
+/// Business details used on commercial documents. One row (id "default"). Nothing is assumed:
+/// tax is applied only after the owner records a GST registration and a rate here.
+model BusinessProfile {
+  id                  String   @id @default("default")
+  legalName           String?  @map("legal_name")
+  gstin               String?
+  /// State of registration, compared with the client's state to split GST (CGST + SGST or IGST).
+  state               String?
+  taxRegistered       Boolean  @default(false) @map("tax_registered")
+  /// Default GST rate in basis points (1800 = 18%). Null until configured.
+  defaultTaxRateBps   Int?     @map("default_tax_rate_bps")
+  /// Default validity of a proposal or quotation, in days.
+  offerValidityDays   Int      @default(30) @map("offer_validity_days")
+  defaultTerms        String?  @map("default_terms")
+  defaultPaymentTerms String?  @map("default_payment_terms")
+  version             Int      @default(1)
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("business_profile")
+}
+
+// ─── Proposals and quotations ─────────────────────────────────────────────────
+
+enum OfferKind {
+  PROPOSAL
+  QUOTATION
+}
+
+enum OfferStatus {
+  DRAFT
+  SENT
+  VIEWED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  WITHDRAWN
+}
+
+enum OfferVersionStatus {
+  SENT
+  VIEWED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  SUPERSEDED
+  WITHDRAWN
+}
+
+enum TaxMode {
+  NONE
+  GST_INTRA
+  GST_INTER
+}
+
+/// A proposal or a quotation. The draft fields are editable; each send freezes an OfferVersion.
+model Offer {
+  id                String          @id @default(cuid())
+  /// WB-PR-0001 for proposals, WB-Q-0001 for quotations.
+  reference         String          @unique
+  kind              OfferKind
+  clientId          String          @map("client_id")
+  projectId         String?         @map("project_id")
+  status            OfferStatus     @default(DRAFT)
+  title             String
+  /// Proposal sections (overview, objectives, scope...). Empty for quotations.
+  sections          Json            @default("{}")
+  currency          String          @default("INR")
+  /// Discount on the whole offer, in paise, after line discounts.
+  discountMinor     BigInt          @default(0) @map("discount_minor")
+  taxMode           TaxMode         @default(NONE) @map("tax_mode")
+  taxRateBps        Int             @default(0) @map("tax_rate_bps")
+  validUntil        DateTime        @map("valid_until") @db.Date
+  /// [{ label, percentBps }] summing to 10000, applied to the one time total.
+  paymentSchedule   Json            @default("[]") @map("payment_schedule")
+  terms             String?
+  paymentTerms      String?         @map("payment_terms")
+  internalNotes     String?         @map("internal_notes")
+  /// True when the draft differs from the last sent version.
+  draftChanged      Boolean         @default(true) @map("draft_changed")
+  sentVersion       Int?            @map("sent_version")
+  acceptedVersionId String?         @unique @map("accepted_version_id")
+  documentId        String?         @unique @map("document_id")
+  /// Set once the accepted offer has been turned into project scope (prevents doing it twice).
+  convertedAt       DateTime?       @map("converted_at")
+  /// The offer this one was duplicated from (for example a change to accepted work).
+  parentOfferId     String?         @map("parent_offer_id")
+  version           Int             @default(1)
+  createdById       String?         @map("created_by_id")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+  client            Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project           Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  items             OfferItem[]
+  versions          OfferVersion[]  @relation("OfferVersions")
+  acceptedVersion   OfferVersion?   @relation("AcceptedVersion", fields: [acceptedVersionId], references: [id], onDelete: Restrict)
+  document          Document?       @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  parent            Offer?          @relation("OfferParent", fields: [parentOfferId], references: [id], onDelete: SetNull)
+  children          Offer[]         @relation("OfferParent")
+  feedback          OfferFeedback[]
+
+  @@index([clientId, createdAt])
+  @@index([kind, status])
+  @@map("offers")
+}
+
+/// A draft line. Copied by value into the version snapshot when sent, so catalogue changes never alter it.
+model OfferItem {
+  id            String      @id @default(cuid())
+  offerId       String      @map("offer_id")
+  serviceId     String?     @map("service_id")
+  packageId     String?     @map("package_id")
+  name          String
+  description   String?
+  /// Quantity in thousandths (1500 = 1.5).
+  quantityMilli Int         @default(1000) @map("quantity_milli")
+  unitMinor     BigInt      @map("unit_minor")
+  /// Line discount in basis points (1000 = 10%).
+  discountBps   Int         @default(0) @map("discount_bps")
+  billingType   BillingType @default(ONE_TIME) @map("billing_type")
+  optional      Boolean     @default(false)
+  sortOrder     Int         @default(0) @map("sort_order")
+  offer         Offer       @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, sortOrder])
+  @@map("offer_items")
+}
+
+/// An immutable sent version: the exact content, totals and PDF the client saw (enforced by trigger;
+/// only its status and view, response fields may change).
+model OfferVersion {
+  id                String             @id @default(cuid())
+  offerId           String             @map("offer_id")
+  version           Int
+  status            OfferVersionStatus @default(SENT)
+  /// Full snapshot: title, sections, lines with computed amounts, totals, schedule, terms, tax details.
+  snapshot          Json
+  /// SHA-256 of the canonical snapshot: what the client accepts is provably this content.
+  contentHash       String             @map("content_hash")
+  oneTimeTotalMinor BigInt             @map("one_time_total_minor")
+  monthlyTotalMinor BigInt             @default(0) @map("monthly_total_minor")
+  validUntil        DateTime           @map("valid_until") @db.Date
+  documentVersionId String?            @unique @map("document_version_id")
+  sentAt            DateTime           @default(now()) @map("sent_at")
+  sentById          String?            @map("sent_by_id")
+  viewedAt          DateTime?          @map("viewed_at")
+  respondedAt       DateTime?          @map("responded_at")
+  respondedById     String?            @map("responded_by_id")
+  /// Acceptance evidence: typed name, designation, IP, browser. Rejection: reason.
+  response          Json?
+  offer             Offer              @relation("OfferVersions", fields: [offerId], references: [id], onDelete: Restrict)
+  acceptedOf        Offer?             @relation("AcceptedVersion")
+  documentVersion   DocumentVersion?   @relation(fields: [documentVersionId], references: [id], onDelete: Restrict)
+
+  @@unique([offerId, version])
+  @@map("offer_versions")
+}
+
+model OfferFeedback {
+  id         String   @id @default(cuid())
+  offerId    String   @map("offer_id")
+  version    Int?
+  authorId   String?  @map("author_id")
+  authorName String   @map("author_name")
+  fromClient Boolean  @map("from_client")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at")
+  offer      Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, createdAt])
+  @@map("offer_feedback")
+}
+
+/// Reusable starting points for proposals and quotations.
+model OfferTemplate {
+  id              String    @id @default(cuid())
+  kind            OfferKind
+  name            String
+  sections        Json      @default("{}")
+  items           Json      @default("[]")
+  terms           String?
+  paymentTerms    String?   @map("payment_terms")
+  paymentSchedule Json      @default("[]") @map("payment_schedule")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@map("offer_templates")
 }

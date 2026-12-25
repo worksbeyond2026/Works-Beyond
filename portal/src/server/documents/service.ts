@@ -187,6 +187,13 @@ export async function createDocument(actor: Actor | null, raw: unknown, txIn?: T
   return txIn ? run(txIn) : db.$transaction(run);
 }
 
+
+/** Proposals and quotations own their documents: their text comes from the frozen offer, never edited here. */
+async function assertNotOfferDocument(tx: Tx, documentId: string) {
+  const o = await tx.offer.findUnique({ where: { documentId }, select: { reference: true } });
+  if (o) throw new AppError("CONFLICT", `This document belongs to ${o.reference}. Change it from the ${o.reference.startsWith("WB-Q") ? "quotation" : "proposal"} instead.`);
+}
+
 /** Saves edited text as a new version (the old one stays, with its PDF). */
 export async function saveDocumentVersion(actor: Actor | null, documentId: string, raw: unknown) {
   assertAdmin(actor);
@@ -196,6 +203,7 @@ export async function saveDocumentVersion(actor: Actor | null, documentId: strin
     const d = rows[0];
     if (!d) throw notFound("Document");
     if (d.status === "ARCHIVED") throw new AppError("CONFLICT", "This document is archived.");
+    await assertNotOfferDocument(tx, documentId);
     const latest = await tx.documentVersion.findFirstOrThrow({ where: { documentId }, orderBy: { version: "desc" }, select: { version: true, body: true, data: true, templateVersionId: true } });
     if (latest.body === body) throw new AppError("INVALID", "Nothing changed since the current version.");
     const v = await tx.documentVersion.create({
@@ -213,6 +221,7 @@ export async function shareDocument(actor: Actor | null, documentId: string) {
   await db.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM documents WHERE id = ${documentId} FOR UPDATE`;
     if (!rows[0]) throw notFound("Document");
+    await assertNotOfferDocument(tx, documentId);
     const d = await tx.document.findUniqueOrThrow({ where: { id: documentId }, select: { id: true, reference: true, title: true, status: true, clientId: true, sharedVersion: true } });
     if (d.status === "ARCHIVED") throw new AppError("CONFLICT", "This document is archived.");
     const latest = await tx.documentVersion.findFirstOrThrow({ where: { documentId }, orderBy: { version: "desc" }, select: { version: true, pdfStatus: true } });
@@ -235,6 +244,7 @@ export async function archiveDocument(actor: Actor | null, documentId: string) {
     const d = await tx.document.findUnique({ where: { id: documentId }, select: { clientId: true, status: true } });
     if (!d) throw notFound("Document");
     if (d.status === "ARCHIVED") return;
+    await assertNotOfferDocument(tx, documentId);
     await tx.document.update({ where: { id: documentId }, data: { status: "ARCHIVED", archivedAt: new Date() } });
     await audit(actor, { action: "document.archived", entityType: "Document", entityId: documentId, clientId: d.clientId }, tx);
   });
@@ -299,7 +309,7 @@ export async function getPdfForDownload(actor: Actor | null, versionId: string) 
   if (!actor) throw new AppError("UNAUTHENTICATED", "Please sign in.");
   const v = await db.documentVersion.findUnique({
     where: { id: versionId },
-    select: { version: true, fileId: true, document: { select: { id: true, reference: true, clientId: true, status: true, sharedVersion: true } } },
+    select: { version: true, fileId: true, data: true, document: { select: { id: true, reference: true, clientId: true, status: true, sharedVersion: true } } },
   });
   if (!v || !v.fileId) throw notFound("Document");
   if (actor.role === "CLIENT") {
@@ -309,7 +319,8 @@ export async function getPdfForDownload(actor: Actor | null, versionId: string) 
   const f = await readFile(v.fileId);
   if (!f) throw notFound("Document");
   await audit(actor, { action: "document.downloaded", entityType: "Document", entityId: v.document.id, clientId: v.document.clientId, details: { version: v.version } });
-  return { ...f, filename: `${v.document.reference}-v${v.version}.pdf` };
+  const offer = (v.data ?? {}) as { offer?: string; version?: number };
+  return { ...f, filename: offer.offer ? `${offer.offer}-v${offer.version ?? v.version}.pdf` : `${v.document.reference}-v${v.version}.pdf` };
 }
 
 /* ─── Rendering job ───────────────────────────────────────────────────────── */
@@ -326,17 +337,24 @@ export async function renderDocumentVersion(versionId: string) {
     const { renderPdf } = await import("../pdf/render");
     const { documentHtml } = await import("../pdf/layout");
     const { putFile } = await import("../storage");
-    const issued = (v.data as { issuedOn?: string } | null)?.issuedOn;
+    const data = (v.data ?? {}) as { issuedOn?: string; offer?: string; version?: number; validUntil?: string; total?: string };
+    const issued = data.issuedOn;
+    // Proposals and quotations carry their own reference and version, which the client knows them by.
+    const ref = data.offer ?? d.reference;
+    const ver = data.offer && data.version ? data.version : v.version;
+    const typeLabel = documentTypeLabel[d.type as DocumentTypeValue];
     const html = documentHtml({
-      typeLabel: documentTypeLabel[d.type as DocumentTypeValue],
+      typeLabel,
       title: d.title,
-      reference: d.reference,
-      meta: [["Reference", `${d.reference} · v${v.version}`], ["Client", d.client.companyName], ["Project", d.project?.name ?? "General"], ["Date", fmtDate(issued ? new Date(issued) : new Date())]],
+      reference: ref,
+      meta: data.offer
+        ? [["Reference", `${ref} · v${ver}`], ["Client", d.client.companyName], ["Date", fmtDate(issued ? new Date(issued) : new Date())], ["Valid until", data.validUntil ? fmtDate(new Date(data.validUntil)) : "As stated"], ...(data.total ? [["Total", data.total] as [string, string]] : [])]
+        : [["Reference", `${ref} · v${ver}`], ["Client", d.client.companyName], ["Project", d.project?.name ?? "General"], ["Date", fmtDate(issued ? new Date(issued) : new Date())]],
       bodyHtml: renderMarkup(v.body),
     });
-    const pdf = await renderPdf(html, { title: d.title, subject: `${documentTypeLabel[d.type as DocumentTypeValue]} ${d.reference}`, keywords: [d.reference, "Works Beyond"], footer: `Works Beyond · ${d.reference} v${v.version} · Confidential` });
+    const pdf = await renderPdf(html, { title: d.title, subject: `${typeLabel} ${ref}`, keywords: [ref, "Works Beyond"], footer: `Works Beyond · ${ref} v${ver} · Confidential` });
     await db.$transaction(async (tx) => {
-      const f = await putFile(tx, { bytes: pdf.bytes, filename: `${d.reference}-v${v.version}.pdf`, contentType: "application/pdf", clientId: d.clientId, prefix: `documents/${d.id}` });
+      const f = await putFile(tx, { bytes: pdf.bytes, filename: `${ref}-v${ver}.pdf`, contentType: "application/pdf", clientId: d.clientId, prefix: `documents/${d.id}` });
       await tx.documentVersion.update({ where: { id: versionId }, data: { pdfStatus: "READY", fileId: f.id, pageCount: pdf.pages } });
     });
   } catch (err) {
@@ -354,4 +372,28 @@ export async function retryRender(actor: Actor | null, versionId: string) {
     if (v.pdfStatus !== "FAILED") return;
     await enqueueJob(tx, { type: "document.render", payload: { versionId }, dedupeKey: `document.render:${versionId}:retry:${Date.now()}` });
   });
+}
+
+/**
+ * For records that generate their own document (proposals, quotations): adds a version with the
+ * given text, shares it with the client at once, and queues its PDF. Call inside the caller's transaction.
+ */
+export async function appendSystemDocumentVersion(
+  tx: Tx,
+  input: { documentId: string | null; type: DocumentTypeValue; title: string; clientId: string; projectId: string | null; body: string; data: Prisma.InputJsonValue; actorId: string },
+) {
+  let documentId = input.documentId;
+  let version = 1;
+  if (documentId) {
+    await tx.$queryRaw`SELECT id FROM documents WHERE id = ${documentId} FOR UPDATE`;
+    const latest = await tx.documentVersion.findFirst({ where: { documentId }, orderBy: { version: "desc" }, select: { version: true } });
+    version = (latest?.version ?? 0) + 1;
+  } else {
+    const reference = formatRef("WB-D", await nextNumber(tx, "document"));
+    documentId = (await tx.document.create({ data: { reference, type: input.type, title: input.title, clientId: input.clientId, projectId: input.projectId, createdById: input.actorId }, select: { id: true } })).id;
+  }
+  const v = await tx.documentVersion.create({ data: { documentId, version, body: input.body, data: input.data, createdById: input.actorId }, select: { id: true } });
+  await tx.document.update({ where: { id: documentId }, data: { title: input.title, status: "ISSUED", sharedAt: new Date(), sharedVersion: version } });
+  await enqueueJob(tx, { type: "document.render", payload: { versionId: v.id }, dedupeKey: `document.render:${v.id}` });
+  return { documentId, documentVersionId: v.id };
 }

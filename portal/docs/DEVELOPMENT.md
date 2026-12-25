@@ -116,6 +116,27 @@ already made, hostile markup (`<script>`, remote images) staying plain text, and
 * **Time zone:** Prisma stores UTC without a zone. A migration sets the database default to UTC, and the job worker
   compares with `now() AT TIME ZONE 'UTC'` explicitly, so jobs run on time whatever the server's zone.
 
+## Phase 4 notes
+
+* **One model, two kinds.** Proposals (`WB-PR-`) carry narrative sections plus pricing; quotations (`WB-Q-`) carry
+  pricing and terms. Both live in `offers`, with lines in `offer_items` and editing on a private draft.
+* **Money is exact.** `src/server/offers/pricing.ts` uses BigInt paise, basis points and thousandths of a unit, rounds
+  half up once per step, and gives the last instalment the remainder so the schedule always sums to the total. The
+  editor shows a browser estimate, but the browser never submits totals: the server recalculates on save and on send.
+* **Tax is opt in.** No GST is added until Settings records a GSTIN, the state and a rate (check these with your
+  accountant). Clients in the same state get CGST + SGST, others IGST.
+* **Sending freezes a version.** Each send stores a snapshot, its SHA-256, the totals and a PDF (made by the Phase 3
+  engine), and replaces any open earlier version. A database trigger makes sent content, totals, validity and
+  answers immutable. Accepting needs the exact version number and content hash the client is looking at, so a
+  stale tab cannot accept an older price.
+* **Acceptance evidence**: typed full name, role, consent text, contact, IP, user agent, time and content hash. This is
+  an online acceptance record, not a certificate based digital signature (that is Phase 5's scope, and those limits
+  stay).
+* **After acceptance** the offer is locked. Changes go through Duplicate, which makes a linked draft
+  ("Change to WB-Q-..."). "Turn into project scope" runs once: it creates or updates the project with the accepted
+  services and budget. Invoices (Phase 6) will read the accepted version, so nothing is copied twice.
+* **Expiry**: `/api/jobs/tick` expires versions past their date (India time); acceptance checks the date as well.
+
 ## Security model
 
 * **Authorization is on the server, every time.** Pages call `requireAdmin()` or `requireClient()`; services call

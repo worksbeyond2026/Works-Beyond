@@ -98,6 +98,11 @@
   .doc-prose table { width: 100%; margin: .3rem 0 1.1rem; border-collapse: collapse; font-size: .92rem; display: block; overflow-x: auto; }
   .doc-prose th { text-align: left; padding: .55rem .75rem; background: var(--color-panel); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--color-slate); }
   .doc-prose td { padding: .55rem .75rem; border-bottom: 1px solid var(--color-line); vertical-align: top; }
+  /* Figures and headings never break mid number; the first column (the description) wraps. */
+  @media (min-width: 640px) {
+    .doc-prose th, .doc-prose td:not(:first-child) { white-space: nowrap; }
+    .doc-prose td:first-child { min-width: 12rem; }
+  }
   .doc-prose .page-break { margin: 1.5rem 0; border-top: 2px dashed var(--color-line); }
 }
 

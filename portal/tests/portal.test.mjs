@@ -1,4 +1,4 @@
-// End to end tests of Phases 1 to 3 against the real built app and a real PostgreSQL test database.
+// End to end tests of Phases 1 to 4 against the real built app and a real PostgreSQL test database.
 // Covers: security headers, route guards, sign-up lockout, admin password + TOTP, rate limits,
 // client registration in the browser, invitations, client email OTP, tenant isolation,
 // access revocation, audit immutability and concurrent numbering.
@@ -600,6 +600,259 @@ test("templates version safely, and PDFs handle long, incomplete and hostile con
   await ctx.close();
 });
 
+/* ─── Phase 4: proposals and quotations ──────────────────────────────────── */
+
+async function clientPage() {
+  const ctx = await browser.newContext({ extraHTTPHeaders: { cookie: clientA.cookieHeader() } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  return { ctx, page, errors };
+}
+const confirmDialogs = (page) => page.on("dialog", (d) => d.accept());
+const rejects = async (q, params, re) => { await assert.rejects(sql(q, params), re); };
+
+test("GST is only charged after the registration is recorded in settings", async () => {
+  const { ctx, page, errors } = await adminPage();
+  await page.goto(`${BASE}/admin/settings`);
+  assert.ok(await page.isVisible("text=No tax is added to documents"));
+  await page.check("input[name=taxRegistered]");
+  await page.fill("#gstin", "12345");
+  await page.click("button:has-text('Save settings')");
+  await page.waitForSelector("text=Enter a valid 15 character GSTIN.");
+  assert.ok(await page.isChecked("input[name=taxRegistered]"), "the form keeps what was typed");
+  await page.fill("#gstin", "36ABCDE1234F1Z5");
+  await page.fill("#state", "Telangana");
+  await page.fill("#taxRate", "18");
+  await page.fill("#defaultPaymentTerms", "Invoices are due within 7 days.");
+  await page.click("button:has-text('Save settings')");
+  await page.waitForSelector("text=Settings saved.");
+  const [p] = await sql("SELECT tax_registered, default_tax_rate_bps, gstin FROM business_profile");
+  assert.deepEqual([p.tax_registered, p.default_tax_rate_bps, p.gstin], [true, 1800, "36ABCDE1234F1Z5"]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("quotations are priced on the server, sent as frozen versions and accepted exactly once", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await page.goto(`${BASE}/admin/offers/new?kind=QUOTATION&clientId=${ids.a}`);
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/offers\/[^/?]+\?tab=edit&created=1/);
+  ids.qa = new URL(page.url()).pathname.split("/").pop();
+  const [{ reference }] = await sql("SELECT reference FROM offers WHERE id = $1", [ids.qa]);
+  assert.match(reference, /^WB-Q-\d+/);
+  assert.equal((await clientA.get(`/portal/offers/${ids.qa}`)).status, 404, "a draft is invisible to the client");
+
+  // A catalogue package is copied in by value, then a custom line with awkward numbers.
+  await page.selectOption("#add-package", { label: "Starter website · ₹25,000" });
+  assert.equal(await page.inputValue("#item-unit-0"), "25000");
+  await page.click("button:has-text('Add a line')");
+  await page.fill("#item-name-1", "Extra page");
+  await page.fill("#item-qty-1", "1.5");
+  await page.fill("#item-unit-1", "1333.33");
+  await page.fill("#item-disc-1", "10");
+  await page.click("button:has-text('Add a line')");
+  await page.fill("#item-name-2", "Logo refresh");
+  await page.fill("#item-unit-2", "8000");
+  await page.click("li:has(#item-name-2) >> text=Optional extra");
+  await page.fill("#discount", "500");
+  await page.fill("#schedule", "Advance | 40");
+  await page.fill("#internalNotes", "Margin note for the team only");
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector("text=adds up to 40%. It must be 100%", { timeout: 8000 }).catch(async (e) => { await page.screenshot({ path: "test-results/offer-failure.png", fullPage: true }); throw e; });
+  await page.fill("#schedule", "Advance | 50\nOn launch | 50");
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector("text=Draft saved.");
+  assert.equal(await page.locator("input[name*=total i]").count(), 0, "the browser never submits totals");
+
+  // 25,000 + (1,333.33 × 1.5 = 1,999.995 → 2,000.00, less 10%) − 500 = 26,300; GST 18% = 4,734; total 31,034.
+  await page.goto(`${BASE}/admin/offers/${ids.qa}`);
+  const preview = await page.textContent("main");
+  for (const s of ["₹25,000", "₹1,800", "minus ₹500", "₹31,034", "Optional extras", "Logo refresh", "Advance", "₹15,517"]) assert.ok(preview.includes(s), `preview shows ${s}`);
+  const since = new Date();
+  await page.click("button:has-text('Send quotation')");
+  await page.waitForSelector("text=Sent. The client has been emailed.");
+  const mail = await waitForMail("asha@alpha.example.test", since, (m) => m.subject.includes(reference));
+  assert.match(mail.subject, /^Quotation: /);
+  let [v1] = await sql("SELECT status, one_time_total_minor::text AS total, content_hash, snapshot FROM offer_versions WHERE offer_id = $1 AND version = 1", [ids.qa]);
+  assert.equal(v1.total, "3103400", "total stored in paise, computed on the server");
+  const tax = v1.snapshot.oneTime.tax.reduce((a, t) => a + Number(t.amountMinor), 0);
+  assert.equal(tax, 473400);
+  assert.ok(!JSON.stringify(v1.snapshot).includes("Margin note"), "internal notes never enter what is sent");
+
+  // What was sent cannot be changed, even directly in the database.
+  await rejects("UPDATE offer_versions SET snapshot = '{}' WHERE offer_id = $1", [ids.qa], /immutable/);
+  await rejects("UPDATE offer_versions SET one_time_total_minor = 1 WHERE offer_id = $1", [ids.qa], /immutable/);
+  await rejects("DELETE FROM offer_versions WHERE offer_id = $1", [ids.qa], /cannot be deleted/);
+
+  // The client opens it (marking it viewed) and keeps that tab open.
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal/offers/${ids.qa}`);
+  const seen = await c.page.textContent("main");
+  for (const s of ["₹31,034", "Starter website", "Version 1".toLowerCase()]) assert.ok(seen.toLowerCase().includes(s.toLowerCase()), `client sees ${s}`);
+  assert.ok(!seen.includes("Margin note"));
+  [v1] = await sql("SELECT status, viewed_at FROM offer_versions WHERE offer_id = $1 AND version = 1", [ids.qa]);
+  assert.equal(v1.status, "VIEWED");
+
+  // We revise it: no overall discount. Version 1 is replaced.
+  await page.goto(`${BASE}/admin/offers/${ids.qa}?tab=edit`);
+  await page.fill("#discount", "");
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector("text=Draft saved.");
+  await page.click("button:has-text('Send version 2')");
+  await page.waitForSelector("text=Sent. The client has been emailed.");
+  const rows = await sql("SELECT version, status, one_time_total_minor::text AS total FROM offer_versions WHERE offer_id = $1 ORDER BY version", [ids.qa]);
+  assert.deepEqual(rows.map((r) => [r.version, r.status, r.total]), [[1, "SUPERSEDED", "3103400"], [2, "SENT", "3162400"]]);
+
+  // Accepting from the stale tab is refused: they must accept what they actually see.
+  await c.page.click("button:text-is('Accept')");
+  await c.page.click("button:has-text('Accept quotation')");
+  await c.page.waitForSelector("text=Confirm that you accept on behalf of your company.");
+  await c.page.check("input[name=consent]");
+  await c.page.fill("#designation", "Founder");
+  await c.page.click("button:has-text('Accept quotation')");
+  await c.page.waitForSelector("text=A newer version has been sent.");
+  await c.page.reload();
+  assert.ok((await c.page.textContent("main")).includes("₹31,624"));
+  const adminSince = new Date();
+  await c.page.click("button:text-is('Accept')");
+  await c.page.check("input[name=consent]");
+  await c.page.click("button:has-text('Accept quotation')");
+  await c.page.waitForSelector("text=Your acceptance is recorded");
+  const [acc] = await sql("SELECT o.status, o.accepted_version_id = v.id AS same, v.response FROM offers o JOIN offer_versions v ON v.offer_id = o.id AND v.version = 2 WHERE o.id = $1", [ids.qa]);
+  assert.equal(acc.status, "ACCEPTED");
+  assert.ok(acc.same);
+  assert.equal(acc.response.fullName, "Asha Alpha");
+  assert.equal(acc.response.consent, "I accept this on behalf of my company.");
+  assert.match(acc.response.contentHash, /^[0-9a-f]{64}$/);
+  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, adminSince, (m) => m.subject.includes(`accepted ${reference}`));
+  // A second answer, or changing the agreed record, is impossible.
+  await c.page.reload();
+  assert.equal(await c.page.locator("button:text-is('Accept')").count(), 0);
+  assert.ok(await c.page.isVisible("text=Accepted by Asha Alpha"));
+  await rejects("UPDATE offer_versions SET status = 'REJECTED' WHERE offer_id = $1 AND version = 2", [ids.qa], /cannot change status/);
+  await rejects("UPDATE offers SET status = 'DRAFT' WHERE id = $1", [ids.qa], /cannot change status/);
+  assert.deepEqual(c.errors, []);
+  await c.ctx.close();
+
+  // The PDFs: one per version, the client may download only the current one.
+  await page.goto(`${BASE}/admin/offers/${ids.qa}`);
+  assert.equal(await page.locator("a:has-text('Edit')").count(), 0, "an accepted quotation cannot be edited");
+  await pdfReady(page, 60_000, 2);
+  const dv = await sql("SELECT version, document_version_id AS id FROM offer_versions WHERE offer_id = $1 ORDER BY version", [ids.qa]);
+  const pdf = await fetch(`${BASE}/api/documents/${dv[1].id}/pdf`, { headers: { cookie: clientA.cookieHeader(), "x-forwarded-for": "203.0.113.20" } });
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.headers.get("content-disposition"), new RegExp(`${reference}-v2\\.pdf`));
+  const bytes = Buffer.from(await pdf.arrayBuffer());
+  assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
+  assert.equal(pdf.headers.get("x-content-sha256"), createHash("sha256").update(bytes).digest("hex"));
+  const doc = await PDFDocument.load(bytes);
+  assert.match(doc.getTitle() ?? "", /Quotation for Alpha Test Studio/);
+  assert.equal((await clientA.get(`/api/documents/${dv[0].id}/pdf`)).status, 404, "a replaced version is not served to the client");
+  if (process.env.SCREENSHOTS) { const fs = await import("node:fs/promises"); await fs.writeFile("test-results/quotation.pdf", bytes); }
+
+  // Turning it into project scope happens once, with the agreed budget.
+  await page.click("button:has-text('Turn into project scope')");
+  await page.waitForURL(/\/admin\/projects\/[^/?]+$/);
+  const [proj] = await sql("SELECT p.budget_minor::text AS budget, o.converted_at FROM offers o JOIN projects p ON p.id = o.project_id WHERE o.id = $1", [ids.qa]);
+  assert.equal(proj.budget, "3162400");
+  assert.ok(proj.converted_at);
+  await page.goto(`${BASE}/admin/offers/${ids.qa}`);
+  assert.equal(await page.locator("button:has-text('Turn into project scope')").count(), 0);
+
+  // Changes after acceptance start a new linked draft; the accepted one stays as it was.
+  await page.click("button:has-text('Duplicate')");
+  await page.waitForURL(/created=1/);
+  ids.qa2 = new URL(page.url()).pathname.split("/").pop();
+  const [dup] = await sql("SELECT title, parent_offer_id, status, (SELECT count(*)::int FROM offer_items WHERE offer_id = $1) AS items FROM offers WHERE id = $1", [ids.qa2]);
+  assert.match(dup.title, new RegExp(`^Change to ${reference}`));
+  assert.equal(dup.parent_offer_id, ids.qa);
+  assert.equal(dup.items, 3);
+  assert.equal((await clientA.get(`/portal/offers/${ids.qa2}`)).status, 404);
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+});
+
+test("proposals carry narrative scope, take client questions, expire, and stay private to their client", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await page.goto(`${BASE}/admin/offers/new?kind=PROPOSAL&clientId=${ids.a}`);
+  await page.fill("#title", "Website redesign proposal");
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/created=1/);
+  ids.pr = new URL(page.url()).pathname.split("/").pop();
+  await page.click("button:has-text('Save draft')"); // nothing written yet: saving is fine, sending is not
+  await page.waitForSelector("text=Draft saved.");
+  await page.goto(`${BASE}/admin/offers/${ids.pr}`);
+  await page.click("button:has-text('Send proposal')");
+  await page.waitForSelector("text=Write at least one section before sending.");
+  await page.goto(`${BASE}/admin/offers/${ids.pr}?tab=edit`);
+  await page.fill("#section_overview", "A faster, clearer website for Alpha.");
+  await page.fill("#section_deliverables", "- Homepage\n- Five inner pages\n- <script>alert(1)</script>");
+  await page.fill("#item-name-0", "Design and build");
+  await page.fill("#item-unit-0", "60000");
+  await page.fill("#validUntil", istDate(10));
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector("text=Draft saved.");
+  await page.goto(`${BASE}/admin/offers/${ids.pr}`);
+  await page.click("button:has-text('Send proposal')");
+  await page.waitForSelector("text=Sent. The client has been emailed.");
+
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal/offers/${ids.pr}`);
+  for (const s of ["Website redesign proposal", "Project overview", "A faster, clearer website", "Five inner pages", "<script>alert(1)</script>"]) assert.ok(await c.page.isVisible(`text=${s}`), `client sees ${s}`);
+  assert.equal(await c.page.locator("main script").count(), 0, "hostile text is shown, never run");
+  await c.page.fill("#fb", "Could you add a blog section?");
+  await c.page.click("button:has-text('Send to Works Beyond')");
+  await c.page.waitForSelector("text=Sent. We will reply here");
+  assert.match((await admin.get("/admin/notifications")).text, /Alpha Test Studio commented on WB-PR-/);
+  await page.reload();
+  assert.ok(await page.isVisible("text=Could you add a blog section?"));
+  await page.fill("#reply", "Yes, we will add it in the next version.");
+  await page.click("button:has-text('Post reply')");
+  await page.waitForSelector("text=Reply posted.");
+  await c.page.reload();
+  assert.ok(await c.page.isVisible("text=Yes, we will add it in the next version."));
+
+  // Past its validity date it expires on the next tick and can no longer be accepted.
+  await sql("ALTER TABLE offer_versions DISABLE TRIGGER offer_versions_guard");
+  await sql("UPDATE offer_versions SET valid_until = current_date - 1 WHERE offer_id = $1", [ids.pr]);
+  await sql("ALTER TABLE offer_versions ENABLE TRIGGER offer_versions_guard");
+  const t = (await tick()).json;
+  assert.ok(t.expiredOffers >= 1);
+  const [ex] = await sql("SELECT o.status, v.status AS vstatus FROM offers o JOIN offer_versions v ON v.offer_id = o.id WHERE o.id = $1", [ids.pr]);
+  assert.deepEqual([ex.status, ex.vstatus], ["EXPIRED", "EXPIRED"]);
+  await c.page.reload();
+  assert.ok(await c.page.isVisible("text=passed its validity date"));
+  assert.equal(await c.page.locator("button:text-is('Accept')").count(), 0);
+  assert.deepEqual(c.errors, []);
+  await c.ctx.close();
+
+  // Another company's quotation is invisible to Alpha, even with the exact id.
+  await page.goto(`${BASE}/admin/offers/new?kind=QUOTATION&clientId=${ids.b}`);
+  await page.fill("#title", "Beta menu app");
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/created=1/);
+  ids.qb = new URL(page.url()).pathname.split("/").pop();
+  await page.fill("#item-name-0", "App build");
+  await page.fill("#item-unit-0", "90000");
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector("text=Draft saved.");
+  await page.goto(`${BASE}/admin/offers/${ids.qb}`);
+  await page.click("button:has-text('Send quotation')");
+  await page.waitForSelector("text=No one at this client has activated the portal yet");
+  for (const id of [ids.qb]) {
+    assert.equal((await clientA.get(`/portal/offers/${id}`)).status, 404);
+  }
+  const list = (await clientA.get("/portal/offers")).text;
+  assert.doesNotMatch(list, /Beta menu app/);
+  assert.match(list, /Website redesign proposal/);
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+});
+
 test("uninvited or inactive contacts never get a code, and wrong codes are limited", async () => {
   const since = new Date();
   const r = await agent("203.0.113.30").post("/api/auth/email-otp/send-verification-otp", { email: "bala@beta.example.test", type: "sign-in" });
@@ -676,7 +929,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: admin.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`]]) {
+    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -705,7 +958,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: asha.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"]]) {
+    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
