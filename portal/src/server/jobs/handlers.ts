@@ -3,6 +3,7 @@ import { processQueuedEmail } from "../email/send";
 import { renderDocumentVersion } from "../documents/service";
 import { sendReminder } from "../meetings/service";
 import { finalizeSignedPdf, remindSigners } from "../signatures/service";
+import { verifyFile } from "../files/service";
 
 /** Every job type and its handler. Handlers must be idempotent: a job can run more than once. */
 export const handlers: Record<string, (payload: never) => Promise<void>> = {
@@ -11,4 +12,5 @@ export const handlers: Record<string, (payload: never) => Promise<void>> = {
   "meeting.reminder": async (p: { meetingId: string; sequence: number }) => sendReminder(p.meetingId, p.sequence),
   "signature.finalize": async (p: { requestId: string }) => finalizeSignedPdf(p.requestId),
   "signature.remind": async (p: { requestId: string }) => remindSigners(p.requestId),
+  "file.verify": async (p: { fileId: string }) => { await verifyFile(p.fileId); },
 };

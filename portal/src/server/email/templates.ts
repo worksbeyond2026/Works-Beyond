@@ -99,6 +99,10 @@ type Templates = {
   "payment.refunded": { name: string; invoice: string; amount: string; url: string };
   "admin.payment": { what: string; companyName: string; invoice: string; amount: string; note: string | null; url: string };
   "admin.signature-response": { reference: string; title: string; what: string; by: string; note: string | null; url: string };
+  /** General portal notice for clients (deliverables, change requests, support, retainers). Every value is escaped. */
+  "portal.notice": { name: string; subject: string; heading: string; intro: string; rows?: [string, string][]; quote?: string | null; cta: string; url: string };
+  /** General alert for the owner. */
+  "admin.notice": { subject: string; heading: string; intro: string; rows?: [string, string][]; quote?: string | null; url: string };
 };
 type MeetingMail = { name: string; title: string; reference: string; when: string; joinUrl: string | null; where: string; agenda: string | null; url: string };
 
@@ -342,6 +346,26 @@ const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
       cta: { label: "Open the invoice", url: d.url },
     }),
     text: `Hi ${first(d.name)}, we have refunded ${d.amount} against invoice ${d.invoice}. ${d.url}`,
+  }),
+  "portal.notice": (d) => ({
+    subject: d.subject,
+    html: layout({
+      preheader: d.intro.slice(0, 120),
+      heading: d.heading,
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, ${esc(d.intro)}</p>${d.rows?.length ? moneyRows(d.rows) : ""}${d.quote ? `<p style="margin:16px 0 0;padding:14px 16px;background:#F6F6F7;border-radius:14px;white-space:pre-line;">${esc(d.quote)}</p>` : ""}`,
+      cta: { label: d.cta, url: d.url },
+    }),
+    text: `Hi ${first(d.name)}, ${d.intro}${d.rows?.length ? `\n${d.rows.map(([k, v]) => `${k}: ${v}`).join("\n")}` : ""}${d.quote ? `\n\n${d.quote}` : ""}\n\n${d.url}`,
+  }),
+  "admin.notice": (d) => ({
+    subject: d.subject,
+    html: layout({
+      preheader: d.intro.slice(0, 120),
+      heading: d.heading,
+      body: `<p style="margin:0 0 14px;">${esc(d.intro)}</p>${d.rows?.length ? moneyRows(d.rows) : ""}${d.quote ? `<p style="margin:16px 0 0;padding:14px 16px;background:#F6F6F7;border-radius:14px;white-space:pre-line;">${esc(d.quote)}</p>` : ""}`,
+      cta: { label: "Open in the admin panel", url: d.url },
+    }),
+    text: `${d.intro}${d.rows?.length ? `\n${d.rows.map(([k, v]) => `${k}: ${v}`).join("\n")}` : ""}${d.quote ? `\n\n${d.quote}` : ""}\n\n${d.url}`,
   }),
   "admin.payment": (d) => ({
     subject: `${d.what}: ${d.amount} from ${d.companyName} (${d.invoice})`,

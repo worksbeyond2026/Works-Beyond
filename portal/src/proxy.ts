@@ -22,13 +22,17 @@ export function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
   // Razorpay Checkout runs in its own frames, and only on a client's invoice page.
   const pay = pathname.startsWith("/portal/invoices/") ? razorpayOrigins() : null;
+  // Uploads and previews go straight to the private R2 bucket with short lived signed links.
+  const r2 = storageOrigin();
+  const files = r2 ? ` ${r2}` : "";
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'nonce-${nonce}'`,
-    `img-src 'self' blob: data:${pay ? ` ${pay.img}` : ""}`,
+    `img-src 'self' blob: data:${files}${pay ? ` ${pay.img}` : ""}`,
+    `media-src 'self' blob:${files}`,
     "font-src 'self'",
-    `connect-src 'self'${pay ? ` ${pay.connect}` : ""}`,
+    `connect-src 'self'${files}${pay ? ` ${pay.connect}` : ""}`,
     ...(pay ? [`frame-src ${pay.frame}`] : []),
     "object-src 'none'",
     "base-uri 'self'",
@@ -63,3 +67,13 @@ function razorpayOrigins() {
 export const config = {
   matcher: [{ source: "/((?!api|_next/static|_next/image|favicon.ico).*)", missing: [{ type: "header", key: "next-router-prefetch" }] }],
 };
+
+/** The R2 endpoint origin, read from the same variables as the storage driver. */
+function storageOrigin() {
+  const e = process.env;
+  if (!e.R2_ACCESS_KEY_ID || !e.R2_SECRET_ACCESS_KEY || !e.R2_BUCKET) return null;
+  try {
+    if (e.R2_ENDPOINT) { const u = new URL(e.R2_ENDPOINT); return u.protocol === "https:" ? u.origin : null; }
+    return e.R2_ACCOUNT_ID && /^[a-f0-9]{32}$/i.test(e.R2_ACCOUNT_ID) ? `https://${e.R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : null;
+  } catch { return null; }
+}

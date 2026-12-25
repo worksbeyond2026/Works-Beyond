@@ -1,4 +1,4 @@
-// End to end tests of Phases 1 to 6 against the real built app and a real PostgreSQL test database.
+// End to end tests of Phases 1 to 7 against the real built app and a real PostgreSQL test database.
 // Covers: security headers, route guards, sign-up lockout, admin password + TOTP, rate limits,
 // client registration in the browser, invitations, client email OTP, tenant isolation,
 // access revocation, audit immutability and concurrent numbering.
@@ -1454,6 +1454,297 @@ test("invoices stay private to their client, and cancelling keeps the number", a
   await ctx.close();
 });
 
+/* ─── Phase 7: files, deliverables, change requests, support and retainers ── */
+
+const PNG1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const pngNamed = (name) => ({ name, mimeType: "image/png", buffer: PNG1 });
+async function upload(page, files, expect = "Ready") {
+  await page.setInputFiles("input[type=file]", files);
+  for (const f of files) await page.waitForSelector(`li:has-text("${f.name}") >> text=${expect}`, { timeout: 20_000 });
+}
+const idFromUrl = (page) => new URL(page.url()).pathname.split("/").pop();
+
+test("uploads are checked by their content, and files open only for the people they belong to", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await page.goto(`${BASE}/admin/projects/${ids.pa}`);
+  await page.fill("#ms-title", "Homepage signed off");
+  await page.click("button:has-text('Add')");
+  await page.waitForSelector("text=Homepage signed off");
+  await page.click("button:has-text('New deliverable')");
+  await page.fill("#nd-title", "Homepage design");
+  await page.selectOption("#nd-kind", "DESIGN");
+  const [ms] = await sql("SELECT id FROM milestones WHERE project_id = $1 AND title = 'Homepage signed off'", [ids.pa]);
+  ids.msDel = ms.id;
+  await page.selectOption("#nd-milestoneId", ms.id);
+  await page.fill("#nd-includedRevisions", "1");
+  await page.check("#nd-completeMilestone");
+  await page.click("button:has-text('Create deliverable')");
+  await page.waitForURL(/\/admin\/deliverables\/[^/?]+\?created=1/);
+  ids.del = idFromUrl(page);
+  const [d] = await sql("SELECT reference, status FROM deliverables WHERE id = $1", [ids.del]);
+  assert.match(d.reference, /^WB-DL-\d{4}$/);
+
+  // A real image is accepted; a program renamed to .png and a mislabelled file are refused.
+  await upload(page, [pngNamed("homepage.png")]);
+  await page.waitForSelector("a:has-text('homepage.png')");
+  await page.setInputFiles("input[type=file]", [{ name: "setup.png", mimeType: "image/png", buffer: Buffer.concat([Buffer.from("MZ"), Buffer.alloc(200)]) }]);
+  await page.waitForSelector("li:has-text('setup.png') >> text=Not accepted");
+  assert.ok(await page.isVisible("text=Programs and unknown formats are refused"));
+  await page.setInputFiles("input[type=file]", [{ name: "brief.pdf", mimeType: "application/pdf", buffer: PNG1 }]);
+  await page.waitForSelector("li:has-text('brief.pdf') >> text=Not accepted");
+  assert.ok(await page.isVisible("text=which does not match its name"));
+  const files = await sql("SELECT filename, status, sha256 IS NOT NULL AS hashed, (SELECT count(*) FROM file_blobs b WHERE b.file_id = f.id)::int AS blobs FROM stored_files f WHERE purpose LIKE 'deliverable:%' ORDER BY created_at");
+  assert.deepEqual(files.map((f) => [f.filename, f.status, f.hashed, f.blobs]), [["homepage.png", "READY", true, 1], ["setup.png", "REJECTED", false, 0], ["brief.pdf", "REJECTED", false, 0]]);
+  const [good] = await sql("SELECT id FROM stored_files WHERE filename = 'homepage.png'");
+  ids.fileV1 = good.id;
+
+  // Unsent work stays private: the client sees neither the deliverable nor its files.
+  assert.equal((await clientA.get(`/portal/deliverables/${ids.del}`)).status, 404);
+  assert.equal((await clientA.get(`/api/files/${ids.fileV1}`)).status, 404);
+  assert.equal((await agent().get(`/api/files/${ids.fileV1}`)).status, 401);
+
+  // An upload link cannot be reused or forged.
+  const forged = await clientA.post(`/api/uploads/${ids.fileV1}?exp=9999999999&sig=${"0".repeat(64)}`);
+  assert.ok([403, 404, 405].includes(forged.status));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("clients approve one exact version, and approving an old screen never approves newer work", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  const since = new Date();
+  await page.goto(`${BASE}/admin/deliverables/${ids.del}`);
+  await page.fill("#dv-note", "First direction for the homepage.");
+  await page.click("button:has-text('Save note and link')");
+  await page.waitForSelector("text=Draft saved.");
+  await page.click("button:has-text('Send version 1 for review')");
+  await page.waitForSelector("text=Sent for review. The client has been emailed.");
+  await waitForMail("asha@alpha.example.test", since, (m) => /Ready for your review: Homepage design/.test(m.subject));
+  const [v1] = await sql("SELECT id, status, content_hash FROM deliverable_versions WHERE deliverable_id = $1 AND version = 1", [ids.del]);
+  assert.equal(v1.status, "IN_REVIEW");
+  assert.match(v1.content_hash, /^[0-9a-f]{64}$/);
+
+  // A sent version is frozen in the database itself.
+  await rejects("UPDATE deliverable_versions SET note = 'changed' WHERE id = $1", [v1.id], /cannot be changed/);
+  await rejects("DELETE FROM deliverable_files WHERE version_id = $1", [v1.id], /cannot be changed/);
+
+  // The client sees the version and its file, and asks for changes (a note is required).
+  const r = await clientA.get(`/api/files/${ids.fileV1}?inline=1`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("content-type"), "image/png");
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal/deliverables/${ids.del}`);
+  assert.ok(await c.page.isVisible("img[alt='homepage.png']"));
+  await c.page.click("button[role=radio]:has-text('Ask for changes')");
+  await c.page.click("button:has-text('Send change request')");
+  await c.page.waitForSelector(".field-error");
+  await c.page.fill("#dc-note", "Make the hero image larger.");
+  await c.page.click("button:has-text('Send change request')");
+  await c.page.waitForURL(/done=changes/);
+  const [afterChanges] = await sql("SELECT status, revision_count FROM deliverables WHERE id = $1", [ids.del]);
+  assert.deepEqual([afterChanges.status, afterChanges.revision_count], ["CHANGES_REQUESTED", 1]);
+
+  // Version 2 goes out; the client opens it, but version 3 replaces it before they decide.
+  for (const n of [2, 3]) {
+    await page.goto(`${BASE}/admin/deliverables/${ids.del}`);
+    await page.click(`button:has-text('Start version ${n}')`);
+    await page.waitForSelector(`text=Version ${n}, draft`);
+    await upload(page, [pngNamed(`homepage-v${n}.png`)]);
+    await page.waitForSelector(`a:has-text('homepage-v${n}.png')`);
+    await page.click(`button:has-text('Send version ${n} for review')`);
+    await page.waitForSelector("text=Sent for review.");
+    if (n === 2) {
+      await c.page.goto(`${BASE}/portal/deliverables/${ids.del}`);
+      await c.page.waitForSelector("text=Approve version 2");
+    }
+  }
+  await c.page.check("input[name=confirm]");
+  await c.page.click("button:has-text('Approve version 2')");
+  await c.page.waitForSelector("text=A newer version has been sent. Review the latest version.");
+  const versions = await sql("SELECT version, status FROM deliverable_versions WHERE deliverable_id = $1 ORDER BY version", [ids.del]);
+  assert.deepEqual(versions.map((v) => v.status), ["CHANGES_REQUESTED", "SUPERSEDED", "IN_REVIEW"]);
+
+  // Approving the latest needs the confirmation, then records it, completes the milestone and files a record.
+  await c.page.goto(`${BASE}/portal/deliverables/${ids.del}`);
+  await c.page.click("button:has-text('Approve version 3')");
+  await c.page.waitForSelector("text=Tick to confirm.");
+  await c.page.check("input[name=confirm]");
+  await c.page.click("button:has-text('Approve version 3')");
+  await c.page.waitForURL(/done=approved/);
+  const [del] = await sql("SELECT d.status, v.version, d.revision_count FROM deliverables d JOIN deliverable_versions v ON v.id = d.approved_version_id WHERE d.id = $1", [ids.del]);
+  assert.deepEqual([del.status, del.version, del.revision_count], ["APPROVED", 3, 1]);
+  assert.equal((await sql("SELECT status FROM milestones WHERE id = $1", [ids.msDel]))[0].status, "DONE");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM documents WHERE type = 'DELIVERABLE_APPROVAL' AND client_id = $1", [ids.a]))[0].n, 1);
+  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, since, (m) => /approved WB-DL-/.test(m.subject));
+  const [v2] = await sql("SELECT id FROM deliverable_versions WHERE deliverable_id = $1 AND version = 2", [ids.del]);
+  await rejects("UPDATE deliverables SET approved_version_id = $2 WHERE id = $1", [ids.del, v2.id], /approved|cannot/i);
+  await rejects("DELETE FROM deliverable_comments", [], /kept as history/);
+
+  // Delivery and the client's confirmation.
+  await page.goto(`${BASE}/admin/deliverables/${ids.del}`);
+  await page.click("button:has-text('Mark final files delivered')");
+  await page.waitForSelector("text=Marked as delivered.");
+  await c.page.goto(`${BASE}/portal/deliverables/${ids.del}`);
+  await c.page.click("button:has-text('I have received the files')");
+  await c.page.waitForSelector("text=We have recorded that you received the files.");
+  assert.ok((await sql("SELECT received_at FROM deliverables WHERE id = $1", [ids.del]))[0].received_at);
+  assert.deepEqual([...errors, ...c.errors], []);
+  await c.ctx.close();
+  await ctx.close();
+});
+
+test("change requests change the budget, timeline and billing only after the client approves", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  const [before] = await sql("SELECT budget_minor, due_date FROM projects WHERE id = $1", [ids.pa]);
+  await page.goto(`${BASE}/admin/projects/${ids.pa}`);
+  await page.click("button:has-text('New change request')");
+  await page.fill("#nc-title", "Two extra landing pages");
+  await page.fill("#nc-description", "Design and build two campaign landing pages.");
+  await page.click("button:has-text('Create draft')");
+  await page.waitForSelector("text=A change request needs a price, a change to the timeline, or both.");
+  await page.fill("#nc-amount", "20000");
+  await page.fill("#nc-extraDays", "7");
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/changes\/[^/?]+\?created=1/);
+  ids.cr = idFromUrl(page);
+  assert.equal((await clientA.get(`/portal/changes/${ids.cr}`)).status, 404, "drafts are private");
+  await page.click("button:has-text('Send for approval')");
+  await page.waitForSelector("text=Sent. The client has been emailed");
+  const [cr] = await sql("SELECT status, snapshot->>'totalMinor' AS total, document_id FROM change_requests WHERE id = $1", [ids.cr]);
+  assert.deepEqual([cr.status, cr.total], ["SENT", "2360000"], "GST at 18% is added");
+  assert.ok(cr.document_id);
+  await rejects("UPDATE change_requests SET amount_minor = 1 WHERE id = $1", [ids.cr], /cannot be changed/);
+  const [unchanged] = await sql("SELECT budget_minor, due_date FROM projects WHERE id = $1", [ids.pa]);
+  assert.deepEqual(unchanged, before, "nothing changes before approval");
+
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal/changes/${ids.cr}`);
+  assert.ok(await c.page.isVisible("text=₹23,600"));
+  await c.page.click("button:has-text('Approve the change')");
+  await c.page.waitForSelector("text=Tick to confirm.");
+  await c.page.check("input[name=confirm]");
+  await c.page.click("button:has-text('Approve the change')");
+  await c.page.waitForURL(/done=accepted/);
+  const [after] = await sql("SELECT budget_minor, due_date FROM projects WHERE id = $1", [ids.pa]);
+  if (before.budget_minor !== null) assert.equal(BigInt(after.budget_minor) - BigInt(before.budget_minor), 2000000n);
+  if (before.due_date) assert.equal((after.due_date - before.due_date) / 86_400_000, 7);
+
+  // One invoice draft, however many times the owner asks.
+  for (let i = 0; i < 2; i++) {
+    await page.goto(`${BASE}/admin/changes/${ids.cr}`);
+    await page.click("button:has-text('Create invoice draft'), a:has-text('Open invoice')");
+    await page.waitForURL(/\/admin\/invoices\//);
+  }
+  const inv = await sql("SELECT i.status, it.unit_minor FROM change_requests c JOIN invoices i ON i.id = c.invoice_id JOIN invoice_items it ON it.invoice_id = i.id WHERE c.id = $1", [ids.cr]);
+  assert.deepEqual(inv.map((x) => [x.status, String(x.unit_minor)]), [["DRAFT", "2000000"]]);
+  assert.deepEqual([...errors, ...c.errors], []);
+  await c.ctx.close();
+  await ctx.close();
+});
+
+test("support keeps one conversation with checked attachments, private to each client", async () => {
+  const since = new Date();
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal/support/new`);
+  await c.page.selectOption("#sr-category", "ISSUE");
+  await c.page.fill("#sr-subject", "Contact form not sending");
+  await c.page.fill("#sr-body", "The contact form shows an error after pressing send.");
+  await upload(c.page, [{ name: "steps.txt", mimeType: "text/plain", buffer: Buffer.from("1. Open contact\n2. Press send\n") }]);
+  await c.page.click("button:has-text('Send request')");
+  await c.page.waitForURL(/\/portal\/support\/[^/?]+\?opened=1/);
+  ids.sup = idFromUrl(c.page);
+  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, since, (m) => /Contact form not sending/.test(m.subject));
+  const [att] = await sql("SELECT f.id FROM support_attachments a JOIN stored_files f ON f.id = a.file_id");
+  assert.equal((await clientA.get(`/api/files/${att.id}`)).status, 200);
+
+  const { ctx, page, errors } = await adminPage();
+  await page.goto(`${BASE}/admin/support/${ids.sup}`);
+  assert.ok(await page.isVisible("a:has-text('steps.txt')"));
+  await page.fill("#rp-body", "Fixed: the mail key was missing. Please try again.");
+  await page.selectOption("#rp-status", "RESOLVED");
+  await page.click("button:has-text('Send reply')");
+  await page.waitForSelector("text=Reply sent.");
+  await waitForMail("asha@alpha.example.test", since, (m) => /Re: WB-S-\d+ Contact form/.test(m.subject));
+
+  // A reply from the client opens a resolved request again; history cannot be edited.
+  await c.page.goto(`${BASE}/portal/support/${ids.sup}`);
+  await c.page.fill("#rp-body", "Still failing on mobile.");
+  await c.page.click("button:has-text('Send reply')");
+  await c.page.waitForSelector("text=Sent. We will reply here and by email.");
+  assert.equal((await sql("SELECT status FROM support_requests WHERE id = $1", [ids.sup]))[0].status, "OPEN");
+  await rejects("UPDATE support_messages SET body = 'edited'", [], /kept as history/);
+  await rejects("DELETE FROM support_requests", [], /cannot be deleted|kept/i);
+
+  await page.goto(`${BASE}/admin/support/${ids.sup}`);
+  await page.selectOption("#st-status", "CLOSED");
+  await page.click("button:has-text('Update')");
+  await page.waitForSelector("text=Updated.");
+  await c.page.goto(`${BASE}/portal/support/${ids.sup}`);
+  assert.ok(await c.page.isVisible("text=This request is closed."));
+  assert.deepEqual([...errors, ...c.errors], []);
+  await c.ctx.close();
+  await ctx.close();
+});
+
+test("retainers draft exactly one invoice per period, even when billing runs twice at once", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  const ist = new Date(Date.now() + 5.5 * 3600_000);
+  const start = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() - 1, Math.min(ist.getUTCDate(), 28) - 3)).toISOString().slice(0, 10);
+  await page.goto(`${BASE}/admin/retainers/new?clientId=${ids.a}`);
+  await page.fill("#rt-title", "Monthly video editing");
+  await page.fill("#rt-amount", "15000");
+  await page.fill("#rt-startDate", start);
+  await page.fill("#rt-unitsIncluded", "4");
+  await page.fill("#rt-unitLabel", "videos");
+  await page.fill("#rt-scope", "Up to four edited reels each month.");
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/retainers\/[^/?]+\?created=1/);
+  ids.rt = idFromUrl(page);
+  assert.equal((await clientA.get(`/portal/retainers/${ids.rt}`)).status, 404, "drafts are private");
+  await page.click("button:has-text('Start retainer')");
+  await page.waitForSelector("text=Started.");
+
+  // Two ticks at the same moment, then a third: two periods have begun, so two drafts.
+  await Promise.all([tick(), tick()]);
+  await tick();
+  const periods = await sql("SELECT p.period_start, i.status, i.kind FROM retainer_periods p JOIN invoices i ON i.id = p.invoice_id WHERE p.retainer_id = $1 ORDER BY p.period_start", [ids.rt]);
+  assert.equal(periods.length, 2);
+  assert.ok(periods.every((p) => p.status === "DRAFT" && p.kind === "RECURRING"), "drafted for the owner, never issued or charged");
+  await rejects("INSERT INTO retainer_periods (id, retainer_id, period_start, period_end) SELECT 'dup', retainer_id, period_start, period_end FROM retainer_periods WHERE retainer_id = $1 LIMIT 1", [ids.rt], /unique|duplicate/i);
+  await rejects("DELETE FROM retainer_periods WHERE retainer_id = $1", [ids.rt], /cannot be deleted|kept/i);
+
+  await page.goto(`${BASE}/admin/retainers/${ids.rt}`);
+  await page.fill("#us-description", "Launch reel");
+  await page.fill("#us-units", "2");
+  await page.click("button:has-text('Record')");
+  await page.waitForSelector("text=Recorded.");
+  await page.reload();
+  assert.ok(await page.isVisible("text=2 of 4 videos"));
+  await rejects("UPDATE retainer_usage SET units = 9", [], /kept as history/);
+
+  const portal = await clientA.get(`/portal/retainers/${ids.rt}`);
+  assert.equal(portal.status, 200);
+  assert.match(portal.text, /Up to four edited reels/);
+  assert.match(portal.text, /Invoices appear here once issued/, "drafts are not shown to the client");
+
+  await page.click("button:has-text('Cancel retainer')");
+  await page.click("form button:has-text('Cancel retainer')");
+  await page.waitForSelector(".field-error");
+  await page.fill("#cx-reason", "Client paused video work.");
+  await page.click("form button:has-text('Cancel retainer')");
+  await page.waitForSelector("text=Cancelled. It will not be billed again.");
+  await rejects("UPDATE retainers SET status = 'ACTIVE' WHERE id = $1", [ids.rt], /cannot restart/);
+  await tick();
+  assert.equal((await sql("SELECT count(*)::int AS n FROM retainer_periods WHERE retainer_id = $1", [ids.rt]))[0].n, 2);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("uninvited or inactive contacts never get a code, and wrong codes are limited", async () => {
   const since = new Date();
   const r = await agent("203.0.113.30").post("/api/auth/email-otp/send-verification-otp", { email: "bala@beta.example.test", type: "sign-in" });
@@ -1530,7 +1821,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: admin.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"], ["admin-signatures", "/admin/signatures"], ["admin-signature", `/admin/signatures/${ids.sr}`], ["admin-signature-upload", `/admin/signatures/${ids.sr2}`], ["admin-signature-new", `/admin/signatures/new?documentId=${ids.dl}`], ["admin-invoices", "/admin/invoices"], ["admin-invoice", `/admin/invoices/${ids.inv1}`], ["admin-invoice-edit", `/admin/invoices/${ids.invDraft}`], ["admin-invoice-new", `/admin/invoices/new?offerId=${ids.qa}`], ["admin-invoice-cancelled", `/admin/invoices/${ids.invB}`]]) {
+    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"], ["admin-signatures", "/admin/signatures"], ["admin-signature", `/admin/signatures/${ids.sr}`], ["admin-signature-upload", `/admin/signatures/${ids.sr2}`], ["admin-signature-new", `/admin/signatures/new?documentId=${ids.dl}`], ["admin-invoices", "/admin/invoices"], ["admin-invoice", `/admin/invoices/${ids.inv1}`], ["admin-invoice-edit", `/admin/invoices/${ids.invDraft}`], ["admin-invoice-new", `/admin/invoices/new?offerId=${ids.qa}`], ["admin-invoice-cancelled", `/admin/invoices/${ids.invB}`], ["admin-deliverables", "/admin/deliverables"], ["admin-deliverable", `/admin/deliverables/${ids.del}`], ["admin-change", `/admin/changes/${ids.cr}`], ["admin-support", "/admin/support?view=all"], ["admin-support-request", `/admin/support/${ids.sup}`], ["admin-retainers", "/admin/retainers?view=all"], ["admin-retainer", `/admin/retainers/${ids.rt}`], ["admin-retainer-new", `/admin/retainers/new?clientId=${ids.a}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -1546,6 +1837,15 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
     }
     await anon.close();
   }
+  // The Phase 7 PDFs: a change request and a client's approval record.
+  for (const type of ["SCOPE_CHANGE_REQUEST", "DELIVERABLE_APPROVAL"]) {
+    const [v] = await sql("SELECT v.id FROM document_versions v JOIN documents d ON d.id = v.document_id WHERE d.type = $1 ORDER BY v.created_at DESC LIMIT 1", [type]);
+    for (let i = 0; i < 60; i++) { const [r] = await sql("SELECT pdf_status FROM document_versions WHERE id = $1", [v.id]); if (r.pdf_status === "READY") break; await tick(); await new Promise((r2) => setTimeout(r2, 500)); }
+    const res = await fetch(`${BASE}/api/documents/${v.id}/pdf`, { headers: { cookie: admin.cookieHeader() } });
+    assert.equal(res.status, 200);
+    const fs = await import("node:fs/promises");
+    await fs.writeFile(`test-results/${type.toLowerCase()}.pdf`, Buffer.from(await res.arrayBuffer()));
+  }
   // Client portal screens, as Alpha's contact (access is turned back on for this).
   const c = db(); await c.connect();
   await c.query("UPDATE client_contacts SET status = 'ACTIVE' WHERE email_key = 'asha@alpha.example.test'");
@@ -1559,10 +1859,11 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: asha.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`], ["portal-signatures", "/portal/signatures"], ["portal-signature", `/portal/signatures/${ids.sr}`], ["portal-invoices", "/portal/invoices"], ["portal-invoice", `/portal/invoices/${ids.inv1}`], ["portal-invoice-paid", `/portal/invoices/${ids.inv2}`]]) {
+    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`], ["portal-signatures", "/portal/signatures"], ["portal-signature", `/portal/signatures/${ids.sr}`], ["portal-invoices", "/portal/invoices"], ["portal-invoice", `/portal/invoices/${ids.inv1}`], ["portal-invoice-paid", `/portal/invoices/${ids.inv2}`], ["portal-deliverables", "/portal/deliverables"], ["portal-deliverable", `/portal/deliverables/${ids.del}`], ["portal-change", `/portal/changes/${ids.cr}`], ["portal-support", "/portal/support"], ["portal-support-request", `/portal/support/${ids.sup}`], ["portal-support-new", "/portal/support/new"], ["portal-retainers", "/portal/retainers"], ["portal-retainer", `/portal/retainers/${ids.rt}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (overflow > 0) console.log("overflow culprits", name, await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(-4).map((e) => `${e.tagName}.${String(e.className).slice(0, 60)} → ${Math.round(e.getBoundingClientRect().right)}`)));
       assert.ok(overflow <= 0, `${tag} ${name} overflows by ${overflow}px`);
     }
     await ctx.close();

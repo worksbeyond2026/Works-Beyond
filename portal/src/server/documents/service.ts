@@ -202,6 +202,9 @@ async function assertNotOfferDocument(tx: Tx, documentId: string) {
   ]);
   const owner = inv?.number ?? rcpt?.number ?? cn?.number;
   if (owner) throw new AppError("CONFLICT", `This document is the financial record ${owner} and cannot be edited, shared again or archived here.`);
+  const [cr, doc] = await Promise.all([tx.changeRequest.findUnique({ where: { documentId }, select: { reference: true } }), tx.document.findUnique({ where: { id: documentId }, select: { type: true } })]);
+  if (cr) throw new AppError("CONFLICT", `This document belongs to change request ${cr.reference} and cannot be edited here.`);
+  if (doc?.type === "DELIVERABLE_APPROVAL") throw new AppError("CONFLICT", "This is a client approval record and cannot be edited, shared again or archived.");
   const sig = await tx.signatureRequest.findFirst({ where: { documentId, status: { in: ["PENDING", "COMPLETED"] } }, select: { reference: true, status: true } });
   if (sig) throw new AppError("CONFLICT", sig.status === "PENDING" ? `This document is out for signature (${sig.reference}). Cancel that request before changing it.` : `This document is signed (${sig.reference}) and cannot change. Create a new document for changes.`);
 }

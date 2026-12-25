@@ -4,6 +4,9 @@ import { runDueJobs } from "@/server/jobs/worker";
 import { expireOffers } from "@/server/offers/service";
 import { remindInvoices, repeatInvoices } from "@/server/billing/service";
 import { reconcileRazorpay } from "@/server/payments/service";
+import { cleanupFiles } from "@/server/files/service";
+import { remindDeliverables } from "@/server/deliverables/service";
+import { billRetainers, retainerHousekeeping } from "@/server/retainers/service";
 
 export const maxDuration = 60;
 
@@ -16,6 +19,9 @@ export async function GET(request: Request) {
   }
   const expired = await expireOffers();
   const [reminded, repeated, reconciled] = [await remindInvoices(), await repeatInvoices(), await reconcileRazorpay()];
+  // Retainer invoices are drafted for the owner to issue; nothing is charged automatically.
+  const [retainerInvoices, renewalNotices, deliverableReminders] = [await billRetainers(), await retainerHousekeeping(), await remindDeliverables()];
+  const files = await cleanupFiles();
   const result = await runDueJobs({ limit: 50, deadlineMs: 40_000 });
-  return Response.json({ ...result, expiredOffers: expired, invoiceReminders: reminded, repeatedInvoices: repeated, reconciled }, { headers: { "cache-control": "no-store" } });
+  return Response.json({ ...result, expiredOffers: expired, invoiceReminders: reminded, repeatedInvoices: repeated, reconciled, retainerInvoices, renewalNotices, deliverableReminders, files }, { headers: { "cache-control": "no-store" } });
 }

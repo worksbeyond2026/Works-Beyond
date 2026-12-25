@@ -8,11 +8,14 @@ import { UnreadBadge } from "./UnreadBadge";
 const NAV = [
   { href: "/portal", label: "Home", exact: true },
   { href: "/portal/projects", label: "Projects" },
+  { href: "/portal/deliverables", label: "Deliverables" },
   { href: "/portal/offers", label: "Proposals" },
   { href: "/portal/meetings", label: "Meetings" },
   { href: "/portal/signatures", label: "Signatures" },
   { href: "/portal/invoices", label: "Invoices" },
+  { href: "/portal/retainers", label: "Monthly services" },
   { href: "/portal/documents", label: "Documents" },
+  { href: "/portal/support", label: "Support" },
   { href: "/portal/notifications", label: "Notifications" },
   { href: "/portal/company", label: "Company" },
   { href: "/portal/account", label: "Account" },
@@ -26,7 +29,7 @@ export function PortalShell({ companyName, unread, children }: { companyName: st
           <Logo tone="dark" className="h-8 w-auto sm:h-9" />
           <span className="hidden border-l border-white/15 pl-4 text-sm text-mist md:block">{companyName}</span>
         </Link>
-        <nav aria-label="Portal" className="order-3 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
+        <nav aria-label="Portal" className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto">
           {NAV.map((n) => (
             <NavLink key={n.href} href={n.href} exact={n.exact} className="flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-mist transition-colors hover:text-white" activeClassName="!bg-white/[.1] !text-white">
               {n.label}

@@ -113,7 +113,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                   <p className="mt-1 text-xs text-slate">{formatDate(v.createdAt, true)}{v.templateVersion ? ` · ${v.templateVersion.template.name} v${v.templateVersion.version}` : ""}{v.pageCount ? ` · ${v.pageCount} page${v.pageCount === 1 ? "" : "s"}` : ""}{v.file ? ` · ${kb(v.file.sizeBytes)}` : ""}</p>
                   {v.pdfStatus === "READY" ? <a href={`/api/documents/${v.id}/pdf`} className="btn btn-dark btn-sm mt-3">Download PDF</a> : null}
                   {v.pdfStatus === "FAILED" ? <div className="mt-3 grid gap-2"><p className="text-xs text-danger">{v.pdfError}</p><div><RetryRender id={d.id} versionId={v.id} /></div></div> : null}
-                  {v.file ? <p className="mt-2 break-all font-mono text-[.7rem] text-mist" title="SHA-256 fingerprint of the PDF">SHA-256 {v.file.sha256.slice(0, 24)}…</p> : null}
+                  {v.file ? <p className="mt-2 break-all font-mono text-[.7rem] text-mist" title="SHA-256 fingerprint of the PDF">SHA-256 {(v.file.sha256 ?? "").slice(0, 24)}…</p> : null}
                 </li>
               ))}
             </ol>

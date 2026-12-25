@@ -57,7 +57,7 @@ export async function createSignatureRequest(actor: Actor | null, raw: unknown) 
     if (d.status !== "ISSUED" || !d.sharedVersion) throw new AppError("CONFLICT", "Share the document with the client before asking them to sign it.");
     const latest = await tx.documentVersion.findFirstOrThrow({ where: { documentId: d.id }, orderBy: { version: "desc" }, select: { id: true, version: true, pdfStatus: true, file: { select: { sha256: true } } } });
     if (latest.version !== d.sharedVersion) throw new AppError("CONFLICT", "The latest version is not shared yet. Share it, or remove the unshared draft, before requesting signatures.");
-    if (latest.pdfStatus !== "READY" || !latest.file) throw new AppError("CONFLICT", "The PDF is still being made. Try again in a moment.");
+    if (latest.pdfStatus !== "READY" || !latest.file || !latest.file.sha256) throw new AppError("CONFLICT", "The PDF is still being made. Try again in a moment.");
     const open = await tx.signatureRequest.findFirst({ where: { documentId: d.id, status: { in: ["PENDING", "COMPLETED"] } }, select: { reference: true, status: true } });
     if (open) throw new AppError("CONFLICT", open.status === "PENDING" ? `${open.reference} is already waiting for signatures on this document.` : `This document is already signed (${open.reference}). Create a new version for changes.`);
 

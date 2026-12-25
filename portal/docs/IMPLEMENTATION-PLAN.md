@@ -1,6 +1,6 @@
 # Works Beyond Client Portal: architecture and phased plan
 
-Status: Phases 1 (Foundation), 2 (Services and projects), 3 (Meetings, documents and PDFs), 4 (Proposals and quotations), 5 (Electronic signatures) and 6 (Invoices and payments, Razorpay test mode only) complete and tested locally on branch `feature/client-portal` (32 end to end tests passing). Nothing is deployed and live payments are off. Phase 7 (file storage, deliverables, change requests, support, retainers) is next. See docs/DEVELOPMENT.md for setup, tests and the security model.
+Status: Phases 1 (Foundation), 2 (Services and projects), 3 (Meetings, documents and PDFs), 4 (Proposals and quotations), 5 (Electronic signatures), 6 (Invoices and payments, Razorpay test mode only) and 7 (File storage, deliverables, change requests, support and retainers) complete and tested locally on branch `feature/client-portal` (39 tests passing). Nothing is deployed and live payments are off. Phase 8 (hardening, onboarding, reminders) is next. See docs/DEVELOPMENT.md for setup, tests and the security model.
 
 ## 1. What exists today (review findings)
 

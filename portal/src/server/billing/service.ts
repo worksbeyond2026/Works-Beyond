@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { db } from "../db";
+import { db, type Tx } from "../db";
 import { env } from "../env";
 import { audit } from "../audit";
 import { company } from "../company";
@@ -580,4 +580,35 @@ export async function invoiceableOffers(actor: Actor | null) {
     const s = o.acceptedVersion?.snapshot as unknown as OfferSnapshot | undefined;
     return { id: o.id, clientId: o.clientId, reference: o.reference, title: o.title, invoices: o._count.invoices, totalMinor: s?.oneTime.totalMinor ?? "0", schedule: (s?.schedule ?? []).map((x, i) => ({ index: i, label: x.label, percentBps: x.percentBps, amountMinor: x.amountMinor })) };
   });
+}
+
+/**
+ * A one line draft invoice inside the caller's transaction, for accepted change requests and retainer
+ * periods. Tax follows the GST setup (or the rate the client agreed to); nothing is issued here.
+ */
+export async function draftInvoiceWithLine(tx: Tx, actorId: string | null, d: { clientId: string; projectId: string | null; kind: "CUSTOM" | "RECURRING"; title: string; line: { name: string; description: string | null; unitMinor: bigint }; taxMode?: "NONE" | "GST_INTRA" | "GST_INTER"; taxRateBps?: number; notes?: string | null }) {
+  const profile = await getBusinessProfile();
+  const client = await tx.client.findUniqueOrThrow({ where: { id: d.clientId }, select: { state: true, allowManualPayment: true, allowRazorpay: true } });
+  const ready = taxReady(profile);
+  const sameState = !!client.state && !!profile.state && client.state.trim().toLowerCase() === profile.state.trim().toLowerCase();
+  const taxMode = !ready ? "NONE" : d.taxMode ?? (sameState ? "GST_INTRA" : "GST_INTER");
+  const taxRateBps = taxMode === "NONE" ? 0 : d.taxRateBps ?? profile.defaultTaxRateBps!;
+  return tx.invoice.create({
+    data: {
+      kind: d.kind, clientId: d.clientId, projectId: d.projectId, title: d.title.slice(0, 200), taxMode, taxRateBps, discountMinor: 0n, notes: d.notes ?? null,
+      dueDate: addDays(todayIST().date, profile.invoiceDueDays), paymentTerms: profile.defaultPaymentTerms,
+      allowManual: client.allowManualPayment, allowRazorpay: client.allowRazorpay, createdById: actorId,
+      items: { create: [{ name: d.line.name.slice(0, 200), description: d.line.description, sacCode: null, quantityMilli: 1000, unitMinor: d.line.unitMinor, discountBps: 0, sortOrder: 0 }] },
+    },
+    select: { id: true },
+  });
+}
+
+/** The GST that would apply to a client today, for showing prices before an invoice exists. */
+export async function taxFor(clientId: string) {
+  const profile = await getBusinessProfile();
+  const client = await db.client.findUniqueOrThrow({ where: { id: clientId }, select: { state: true } });
+  if (!taxReady(profile)) return { taxMode: "NONE" as const, taxRateBps: 0 };
+  const same = !!client.state && !!profile.state && client.state.trim().toLowerCase() === profile.state.trim().toLowerCase();
+  return { taxMode: same ? ("GST_INTRA" as const) : ("GST_INTER" as const), taxRateBps: profile.defaultTaxRateBps! };
 }

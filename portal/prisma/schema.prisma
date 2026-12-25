@@ -169,13 +169,17 @@ model Client {
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
 
-  contacts  ClientContact[]
-  projects  Project[]
-  meetings  Meeting[]
-  documents Document[]
-  offers    Offer[]
-  invoices  Invoice[]
-  payments  Payment[]
+  contacts        ClientContact[]
+  projects        Project[]
+  meetings        Meeting[]
+  documents       Document[]
+  offers          Offer[]
+  invoices        Invoice[]
+  payments        Payment[]
+  deliverables    Deliverable[]
+  changeRequests  ChangeRequest[]
+  supportRequests SupportRequest[]
+  retainers       Retainer[]
 
   /// Which ways this client may pay. Each invoice can narrow these further.
   allowManualPayment Boolean @default(true) @map("allow_manual_payment")
@@ -415,35 +419,39 @@ enum ProjectStatus {
 }
 
 model Project {
-  id            String           @id @default(cuid())
+  id              String           @id @default(cuid())
   /// Human reference, e.g. WB-P-0012.
-  reference     String           @unique
-  clientId      String           @map("client_id")
-  name          String
+  reference       String           @unique
+  clientId        String           @map("client_id")
+  name            String
   /// Shown to the client.
-  summary       String?
-  status        ProjectStatus    @default(DRAFT)
-  startDate     DateTime?        @map("start_date") @db.Date
-  dueDate       DateTime?        @map("due_date") @db.Date
+  summary         String?
+  status          ProjectStatus    @default(DRAFT)
+  startDate       DateTime?        @map("start_date") @db.Date
+  dueDate         DateTime?        @map("due_date") @db.Date
   /// Agreed budget in paise, for reference. Invoices (Phase 6) are the source of truth for billing.
-  budgetMinor   BigInt?          @map("budget_minor")
-  currency      String           @default("INR")
+  budgetMinor     BigInt?          @map("budget_minor")
+  currency        String           @default("INR")
   /// Internal only. Never returned to the client portal.
-  internalNotes String?          @map("internal_notes")
-  completedAt   DateTime?        @map("completed_at")
-  cancelledAt   DateTime?        @map("cancelled_at")
-  version       Int              @default(1)
-  createdById   String?          @map("created_by_id")
-  createdAt     DateTime         @default(now()) @map("created_at")
-  updatedAt     DateTime         @updatedAt @map("updated_at")
-  client        Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  services      ProjectService[]
-  milestones    Milestone[]
-  updates       ProjectUpdate[]
-  meetings      Meeting[]
-  documents     Document[]
-  offers        Offer[]
-  invoices      Invoice[]
+  internalNotes   String?          @map("internal_notes")
+  completedAt     DateTime?        @map("completed_at")
+  cancelledAt     DateTime?        @map("cancelled_at")
+  version         Int              @default(1)
+  createdById     String?          @map("created_by_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  services        ProjectService[]
+  milestones      Milestone[]
+  updates         ProjectUpdate[]
+  meetings        Meeting[]
+  documents       Document[]
+  offers          Offer[]
+  invoices        Invoice[]
+  deliverables    Deliverable[]
+  changeRequests  ChangeRequest[]
+  supportRequests SupportRequest[]
+  retainers       Retainer[]
 
   @@index([clientId, status])
   @@index([status, updatedAt])
@@ -467,17 +475,18 @@ enum MilestoneStatus {
 }
 
 model Milestone {
-  id          String          @id @default(cuid())
-  projectId   String          @map("project_id")
-  title       String
-  description String?
-  dueDate     DateTime?       @map("due_date") @db.Date
-  status      MilestoneStatus @default(PENDING)
-  sortOrder   Int             @default(0) @map("sort_order")
-  completedAt DateTime?       @map("completed_at")
-  createdAt   DateTime        @default(now()) @map("created_at")
-  updatedAt   DateTime        @updatedAt @map("updated_at")
-  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  id           String          @id @default(cuid())
+  projectId    String          @map("project_id")
+  title        String
+  description  String?
+  dueDate      DateTime?       @map("due_date") @db.Date
+  status       MilestoneStatus @default(PENDING)
+  sortOrder    Int             @default(0) @map("sort_order")
+  completedAt  DateTime?       @map("completed_at")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  project      Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deliverables Deliverable[]
 
   @@index([projectId, sortOrder])
   @@map("milestones")
@@ -697,6 +706,8 @@ model Document {
   invoice           Invoice?
   receipt           Receipt?
   creditNote        CreditNote?
+  changeRequest     ChangeRequest?     @relation("ChangeRequestDocument")
+  retainers         Retainer[]         @relation("RetainerAgreement")
 
   @@index([clientId, createdAt])
   @@index([type, status])
@@ -740,23 +751,36 @@ model DocumentVersion {
 
 /// File metadata. Bytes live in the configured driver: "db" (file_blobs), "local" (development) or "r2" (Phase 7).
 model StoredFile {
-  id              String            @id @default(cuid())
-  driver          String
-  key             String            @unique
-  filename        String
-  contentType     String            @map("content_type")
-  sizeBytes       Int               @map("size_bytes")
-  sha256          String
-  clientId        String?           @map("client_id")
-  createdAt       DateTime          @default(now()) @map("created_at")
-  blob            FileBlob?
-  documentVersion DocumentVersion?
-  signedRequest   SignatureRequest? @relation("SignedPdf")
-  signatureImage  SignatureRecord?
-  upiQrFor        BusinessProfile?  @relation("UpiQr")
-  paymentProof    Payment?          @relation("PaymentProof")
+  id                String             @id @default(cuid())
+  driver            String
+  key               String             @unique
+  filename          String
+  contentType       String             @map("content_type")
+  sizeBytes         Int                @map("size_bytes")
+  /// Null until the bytes have been read back and fingerprinted.
+  sha256            String?
+  clientId          String?            @map("client_id")
+  /// Direct uploads: UPLOADING until the bytes arrive, VERIFYING while checked, then READY or REJECTED.
+  status            FileStatus         @default(READY)
+  purpose           String?
+  projectId         String?            @map("project_id")
+  uploadedById      String?            @map("uploaded_by_id")
+  declaredSize      Int?               @map("declared_size")
+  rejectReason      String?            @map("reject_reason")
+  /// Upload slot expiry. Unfinished uploads are removed after it.
+  expiresAt         DateTime?          @map("expires_at")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  deliverableFile   DeliverableFile?
+  supportAttachment SupportAttachment?
+  blob              FileBlob?
+  documentVersion   DocumentVersion?
+  signedRequest     SignatureRequest?  @relation("SignedPdf")
+  signatureImage    SignatureRecord?
+  upiQrFor          BusinessProfile?   @relation("UpiQr")
+  paymentProof      Payment?           @relation("PaymentProof")
 
   @@index([clientId])
+  @@index([status, expiresAt])
   @@map("stored_files")
 }
 
@@ -773,33 +797,33 @@ model FileBlob {
 /// Business details used on commercial documents. One row (id "default"). Nothing is assumed:
 /// tax is applied only after the owner records a GST registration and a rate here.
 model BusinessProfile {
-  id                  String   @id @default("default")
-  legalName           String?  @map("legal_name")
+  id                  String      @id @default("default")
+  legalName           String?     @map("legal_name")
   gstin               String?
   /// State of registration, compared with the client's state to split GST (CGST + SGST or IGST).
   state               String?
-  taxRegistered       Boolean  @default(false) @map("tax_registered")
+  taxRegistered       Boolean     @default(false) @map("tax_registered")
   /// Default GST rate in basis points (1800 = 18%). Null until configured.
-  defaultTaxRateBps   Int?     @map("default_tax_rate_bps")
+  defaultTaxRateBps   Int?        @map("default_tax_rate_bps")
   /// Default validity of a proposal or quotation, in days.
-  offerValidityDays   Int      @default(30) @map("offer_validity_days")
-  defaultTerms        String?  @map("default_terms")
-  defaultPaymentTerms String?  @map("default_payment_terms")
+  offerValidityDays   Int         @default(30) @map("offer_validity_days")
+  defaultTerms        String?     @map("default_terms")
+  defaultPaymentTerms String?     @map("default_payment_terms")
   /// Days from the invoice date to the due date, by default.
-  invoiceDueDays      Int      @default(15) @map("invoice_due_days")
+  invoiceDueDays      Int         @default(15) @map("invoice_due_days")
   /// Shown to clients on every invoice that allows manual payment.
-  paymentInstructions String?  @map("payment_instructions")
-  upiId               String?  @map("upi_id")
-  upiQrFileId         String?  @unique @map("upi_qr_file_id")
-  bankAccountName     String?  @map("bank_account_name")
-  bankName            String?  @map("bank_name")
-  bankAccountNumber   String?  @map("bank_account_number")
-  bankIfsc            String?  @map("bank_ifsc")
+  paymentInstructions String?     @map("payment_instructions")
+  upiId               String?     @map("upi_id")
+  upiQrFileId         String?     @unique @map("upi_qr_file_id")
+  bankAccountName     String?     @map("bank_account_name")
+  bankName            String?     @map("bank_name")
+  bankAccountNumber   String?     @map("bank_account_number")
+  bankIfsc            String?     @map("bank_ifsc")
   /// Razorpay stays off until the owner turns it on, even when keys are configured.
-  razorpayEnabled     Boolean  @default(false) @map("razorpay_enabled")
+  razorpayEnabled     Boolean     @default(false) @map("razorpay_enabled")
   upiQr               StoredFile? @relation("UpiQr", fields: [upiQrFileId], references: [id], onDelete: SetNull)
-  version             Int      @default(1)
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  version             Int         @default(1)
+  updatedAt           DateTime    @updatedAt @map("updated_at")
 
   @@map("business_profile")
 }
@@ -1144,60 +1168,62 @@ enum InvoiceStatus {
 /// (snapshot plus hash, enforced by trigger) and makes the PDF. Corrections are credit notes or a
 /// cancellation and a new invoice, never an edit.
 model Invoice {
-  id                 String        @id @default(cuid())
+  id             String          @id @default(cuid())
   /// WB/2026-27/0001: allocated only when issued, one gap free series per financial year.
-  number             String?       @unique
-  kind               InvoiceKind   @default(CUSTOM)
-  status             InvoiceStatus @default(DRAFT)
-  clientId           String        @map("client_id")
-  projectId          String?       @map("project_id")
-  offerId            String?       @map("offer_id")
-  title              String
-  currency           String        @default("INR")
-  issueDate          DateTime?     @map("issue_date") @db.Date
-  dueDate            DateTime      @map("due_date") @db.Date
-  discountMinor      BigInt        @default(0) @map("discount_minor")
-  taxMode            TaxMode       @default(NONE) @map("tax_mode")
-  taxRateBps         Int           @default(0) @map("tax_rate_bps")
-  notes              String?
-  paymentTerms       String?       @map("payment_terms")
-  internalNotes      String?       @map("internal_notes")
-  allowManual        Boolean       @default(true) @map("allow_manual")
-  allowRazorpay      Boolean       @default(true) @map("allow_razorpay")
+  number         String?         @unique
+  kind           InvoiceKind     @default(CUSTOM)
+  status         InvoiceStatus   @default(DRAFT)
+  clientId       String          @map("client_id")
+  projectId      String?         @map("project_id")
+  offerId        String?         @map("offer_id")
+  title          String
+  currency       String          @default("INR")
+  issueDate      DateTime?       @map("issue_date") @db.Date
+  dueDate        DateTime        @map("due_date") @db.Date
+  discountMinor  BigInt          @default(0) @map("discount_minor")
+  taxMode        TaxMode         @default(NONE) @map("tax_mode")
+  taxRateBps     Int             @default(0) @map("tax_rate_bps")
+  notes          String?
+  paymentTerms   String?         @map("payment_terms")
+  internalNotes  String?         @map("internal_notes")
+  allowManual    Boolean         @default(true) @map("allow_manual")
+  allowRazorpay  Boolean         @default(true) @map("allow_razorpay")
   /// Clients may pay part of the balance at a time.
-  allowPartial       Boolean       @default(false) @map("allow_partial")
+  allowPartial   Boolean         @default(false) @map("allow_partial")
   /// Frozen at issue.
-  snapshot           Json?
-  contentHash        String?       @map("content_hash")
-  subtotalMinor      BigInt        @default(0) @map("subtotal_minor")
-  taxMinor           BigInt        @default(0) @map("tax_minor")
-  totalMinor         BigInt        @default(0) @map("total_minor")
+  snapshot       Json?
+  contentHash    String?         @map("content_hash")
+  subtotalMinor  BigInt          @default(0) @map("subtotal_minor")
+  taxMinor       BigInt          @default(0) @map("tax_minor")
+  totalMinor     BigInt          @default(0) @map("total_minor")
   /// Confirmed payments less refunds. Changed only by the payment service, inside the invoice lock.
-  paidMinor          BigInt        @default(0) @map("paid_minor")
-  creditedMinor      BigInt        @default(0) @map("credited_minor")
-  documentId         String?       @unique @map("document_id")
+  paidMinor      BigInt          @default(0) @map("paid_minor")
+  creditedMinor  BigInt          @default(0) @map("credited_minor")
+  documentId     String?         @unique @map("document_id")
   /// Repeat monthly: the tick makes the next draft on this date.
-  repeatMonthly      Boolean       @default(false) @map("repeat_monthly")
-  nextRepeatOn       DateTime?     @map("next_repeat_on") @db.Date
-  repeatedFromId     String?       @map("repeated_from_id")
-  remindedAt         DateTime?     @map("reminded_at")
-  cancelledAt        DateTime?     @map("cancelled_at")
-  cancelReason       String?       @map("cancel_reason")
-  archivedAt         DateTime?     @map("archived_at")
-  version            Int           @default(1)
-  createdById        String?       @map("created_by_id")
-  createdAt          DateTime      @default(now()) @map("created_at")
-  updatedAt          DateTime      @updatedAt @map("updated_at")
-  client             Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  project            Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  offer              Offer?        @relation(fields: [offerId], references: [id], onDelete: SetNull)
-  document           Document?     @relation(fields: [documentId], references: [id], onDelete: Restrict)
-  repeatedFrom       Invoice?      @relation("InvoiceRepeat", fields: [repeatedFromId], references: [id], onDelete: SetNull)
-  repeats            Invoice[]     @relation("InvoiceRepeat")
-  items              InvoiceItem[]
-  payments           Payment[]
-  creditNotes        CreditNote[]
-  orders             RazorpayOrder[]
+  repeatMonthly  Boolean         @default(false) @map("repeat_monthly")
+  nextRepeatOn   DateTime?       @map("next_repeat_on") @db.Date
+  repeatedFromId String?         @map("repeated_from_id")
+  remindedAt     DateTime?       @map("reminded_at")
+  cancelledAt    DateTime?       @map("cancelled_at")
+  cancelReason   String?         @map("cancel_reason")
+  archivedAt     DateTime?       @map("archived_at")
+  version        Int             @default(1)
+  createdById    String?         @map("created_by_id")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  client         Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project        Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  offer          Offer?          @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  document       Document?       @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  repeatedFrom   Invoice?        @relation("InvoiceRepeat", fields: [repeatedFromId], references: [id], onDelete: SetNull)
+  repeats        Invoice[]       @relation("InvoiceRepeat")
+  items          InvoiceItem[]
+  payments       Payment[]
+  creditNotes    CreditNote[]
+  orders         RazorpayOrder[]
+  changeRequest  ChangeRequest?
+  retainerPeriod RetainerPeriod?
 
   @@index([clientId, createdAt])
   @@index([status, dueDate])
@@ -1244,35 +1270,35 @@ enum PaymentStatus {
 }
 
 model Payment {
-  id               String        @id @default(cuid())
-  invoiceId        String        @map("invoice_id")
-  clientId         String        @map("client_id")
-  method           PaymentMethod
-  source           PaymentSource
-  status           PaymentStatus @default(SUBMITTED)
-  amountMinor      BigInt        @map("amount_minor")
-  currency         String        @default("INR")
+  id                String         @id @default(cuid())
+  invoiceId         String         @map("invoice_id")
+  clientId          String         @map("client_id")
+  method            PaymentMethod
+  source            PaymentSource
+  status            PaymentStatus  @default(SUBMITTED)
+  amountMinor       BigInt         @map("amount_minor")
+  currency          String         @default("INR")
   /// UTR, cheque number or transaction id as entered.
-  reference        String?
+  reference         String?
   /// Upper case letters and digits only, for duplicate detection.
-  referenceKey     String?       @map("reference_key")
-  paidOn           DateTime      @map("paid_on") @db.Date
-  proofFileId      String?       @unique @map("proof_file_id")
-  note             String?
-  providerPaymentId String?      @unique @map("provider_payment_id")
-  orderId          String?       @map("order_id")
-  submittedById    String?       @map("submitted_by_id")
-  reviewedById     String?       @map("reviewed_by_id")
-  reviewedAt       DateTime?     @map("reviewed_at")
-  rejectReason     String?       @map("reject_reason")
-  refundedMinor    BigInt        @default(0) @map("refunded_minor")
-  createdAt        DateTime      @default(now()) @map("created_at")
-  invoice          Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  client           Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  proof            StoredFile?   @relation("PaymentProof", fields: [proofFileId], references: [id], onDelete: Restrict)
-  order            RazorpayOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  receipt          Receipt?
-  refunds          Refund[]
+  referenceKey      String?        @map("reference_key")
+  paidOn            DateTime       @map("paid_on") @db.Date
+  proofFileId       String?        @unique @map("proof_file_id")
+  note              String?
+  providerPaymentId String?        @unique @map("provider_payment_id")
+  orderId           String?        @map("order_id")
+  submittedById     String?        @map("submitted_by_id")
+  reviewedById      String?        @map("reviewed_by_id")
+  reviewedAt        DateTime?      @map("reviewed_at")
+  rejectReason      String?        @map("reject_reason")
+  refundedMinor     BigInt         @default(0) @map("refunded_minor")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  invoice           Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  client            Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  proof             StoredFile?    @relation("PaymentProof", fields: [proofFileId], references: [id], onDelete: Restrict)
+  order             RazorpayOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  receipt           Receipt?
+  refunds           Refund[]
 
   @@index([invoiceId, createdAt])
   @@index([status, createdAt])
@@ -1281,17 +1307,17 @@ model Payment {
 
 /// One per confirmed payment (unique), so a webhook delivered twice can never make two.
 model Receipt {
-  id               String   @id @default(cuid())
+  id                String    @id @default(cuid())
   /// WB-R-0001
-  number           String   @unique
-  paymentId        String   @unique @map("payment_id")
-  invoiceId        String   @map("invoice_id")
-  amountMinor      BigInt   @map("amount_minor")
-  balanceAfterMinor BigInt  @map("balance_after_minor")
-  documentId       String?  @unique @map("document_id")
-  createdAt        DateTime @default(now()) @map("created_at")
-  payment          Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  document         Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  number            String    @unique
+  paymentId         String    @unique @map("payment_id")
+  invoiceId         String    @map("invoice_id")
+  amountMinor       BigInt    @map("amount_minor")
+  balanceAfterMinor BigInt    @map("balance_after_minor")
+  documentId        String?   @unique @map("document_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  payment           Payment   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  document          Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
 
   @@map("receipts")
 }
@@ -1320,19 +1346,19 @@ model Refund {
 
 /// Lowers what the client owes on an issued invoice, with its own number and PDF.
 model CreditNote {
-  id            String   @id @default(cuid())
+  id           String    @id @default(cuid())
   /// CN/2026-27/0001
-  number        String   @unique
-  invoiceId     String   @map("invoice_id")
-  amountMinor   BigInt   @map("amount_minor")
-  taxableMinor  BigInt   @map("taxable_minor")
-  taxMinor      BigInt   @map("tax_minor")
-  reason        String
-  documentId    String?  @unique @map("document_id")
-  createdById   String?  @map("created_by_id")
-  createdAt     DateTime @default(now()) @map("created_at")
-  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  document      Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  number       String    @unique
+  invoiceId    String    @map("invoice_id")
+  amountMinor  BigInt    @map("amount_minor")
+  taxableMinor BigInt    @map("taxable_minor")
+  taxMinor     BigInt    @map("tax_minor")
+  reason       String
+  documentId   String?   @unique @map("document_id")
+  createdById  String?   @map("created_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  invoice      Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  document     Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
 
   @@map("credit_notes")
 }
@@ -1346,20 +1372,20 @@ enum RazorpayOrderStatus {
 
 /// A Razorpay order for an exact amount the server chose. The provider id ties payments back to it.
 model RazorpayOrder {
-  id            String              @id @default(cuid())
-  providerOrderId String            @unique @map("provider_order_id")
-  invoiceId     String              @map("invoice_id")
-  amountMinor   BigInt              @map("amount_minor")
-  currency      String              @default("INR")
-  status        RazorpayOrderStatus @default(CREATED)
+  id              String              @id @default(cuid())
+  providerOrderId String              @unique @map("provider_order_id")
+  invoiceId       String              @map("invoice_id")
+  amountMinor     BigInt              @map("amount_minor")
+  currency        String              @default("INR")
+  status          RazorpayOrderStatus @default(CREATED)
   /// test or live, from the key in use when the order was made.
-  mode          String
-  lastError     String?             @map("last_error")
-  createdById   String?             @map("created_by_id")
-  createdAt     DateTime            @default(now()) @map("created_at")
-  updatedAt     DateTime            @updatedAt @map("updated_at")
-  invoice       Invoice             @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  payments      Payment[]
+  mode            String
+  lastError       String?             @map("last_error")
+  createdById     String?             @map("created_by_id")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+  invoice         Invoice             @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  payments        Payment[]
 
   @@index([status, createdAt])
   @@map("razorpay_orders")
@@ -1378,4 +1404,338 @@ model WebhookEvent {
 
   @@unique([provider, eventId])
   @@map("webhook_events")
+}
+
+// ─── Phase 7: files, deliverables, change requests, support, retainers ─────────
+
+enum FileStatus {
+  UPLOADING
+  VERIFYING
+  READY
+  REJECTED
+}
+
+enum DeliverableKind {
+  DOCUMENT
+  DESIGN
+  IMAGE
+  VIDEO
+  PREVIEW_LINK
+  ASSET
+  FINAL_FILES
+  SOURCE
+}
+
+enum DeliverableStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  DELIVERED
+}
+
+enum DeliverableVersionStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+/// Work sent to the client for review. Each submission is a numbered, frozen version.
+model Deliverable {
+  id                String               @id @default(cuid())
+  /// Human reference, e.g. WB-D-0003.
+  reference         String               @unique
+  clientId          String               @map("client_id")
+  projectId         String               @map("project_id")
+  milestoneId       String?              @map("milestone_id")
+  title             String
+  description       String?
+  kind              DeliverableKind      @default(DOCUMENT)
+  status            DeliverableStatus    @default(DRAFT)
+  /// Revision rounds included in the agreed scope, if any. Going past it is a prompt for a change request, never automatic.
+  includedRevisions Int?                 @map("included_revisions")
+  revisionCount     Int                  @default(0) @map("revision_count")
+  /// Mark the linked milestone done when the client approves.
+  completeMilestone Boolean              @default(false) @map("complete_milestone")
+  approvedVersionId String?              @unique @map("approved_version_id")
+  approvedAt        DateTime?            @map("approved_at")
+  deliveredAt       DateTime?            @map("delivered_at")
+  receivedAt        DateTime?            @map("received_at")
+  remindedAt        DateTime?            @map("reminded_at")
+  reminderCount     Int                  @default(0) @map("reminder_count")
+  internalNotes     String?              @map("internal_notes")
+  version           Int                  @default(1)
+  createdById       String?              @map("created_by_id")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+  client            Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project           Project              @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  milestone         Milestone?           @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  approvedVersion   DeliverableVersion?  @relation("ApprovedVersion", fields: [approvedVersionId], references: [id], onDelete: Restrict)
+  versions          DeliverableVersion[]
+  comments          DeliverableComment[]
+  changeRequests    ChangeRequest[]
+
+  @@index([clientId, status])
+  @@index([projectId])
+  @@index([status, updatedAt])
+  @@map("deliverables")
+}
+
+model DeliverableVersion {
+  id            String                   @id @default(cuid())
+  deliverableId String                   @map("deliverable_id")
+  version       Int
+  note          String?
+  previewUrl    String?                  @map("preview_url")
+  status        DeliverableVersionStatus @default(DRAFT)
+  /// SHA-256 over the note, link and file fingerprints at submission: what the client approves.
+  contentHash   String?                  @map("content_hash")
+  submittedAt   DateTime?                @map("submitted_at")
+  decidedAt     DateTime?                @map("decided_at")
+  decidedById   String?                  @map("decided_by_id")
+  decidedByName String?                  @map("decided_by_name")
+  decisionNote  String?                  @map("decision_note")
+  createdAt     DateTime                 @default(now()) @map("created_at")
+  deliverable   Deliverable              @relation(fields: [deliverableId], references: [id], onDelete: Restrict)
+  approvedOf    Deliverable?             @relation("ApprovedVersion")
+  files         DeliverableFile[]
+  comments      DeliverableComment[]
+
+  @@unique([deliverableId, version])
+  @@map("deliverable_versions")
+}
+
+model DeliverableFile {
+  id        String             @id @default(cuid())
+  versionId String             @map("version_id")
+  fileId    String             @unique @map("file_id")
+  sortOrder Int                @default(0) @map("sort_order")
+  version   DeliverableVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  file      StoredFile         @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([versionId])
+  @@map("deliverable_files")
+}
+
+/// Comments and decisions on a deliverable. Append only.
+model DeliverableComment {
+  id            String              @id @default(cuid())
+  deliverableId String              @map("deliverable_id")
+  versionId     String?             @map("version_id")
+  authorId      String?             @map("author_id")
+  authorRole    String              @map("author_role")
+  authorName    String              @map("author_name")
+  kind          String              @default("comment")
+  body          String
+  createdAt     DateTime            @default(now()) @map("created_at")
+  deliverable   Deliverable         @relation(fields: [deliverableId], references: [id], onDelete: Restrict)
+  version       DeliverableVersion? @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@index([deliverableId, createdAt])
+  @@map("deliverable_comments")
+}
+
+enum ChangeRequestStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+/// Work outside the accepted scope, with its own price and timeline, approved by the client.
+model ChangeRequest {
+  id            String              @id @default(cuid())
+  reference     String              @unique
+  clientId      String              @map("client_id")
+  projectId     String              @map("project_id")
+  deliverableId String?             @map("deliverable_id")
+  title         String
+  description   String
+  reason        String?
+  /// Price before tax, in paise. Zero is allowed for timeline only changes.
+  amountMinor   BigInt              @default(0) @map("amount_minor")
+  currency      String              @default("INR")
+  taxMode       TaxMode             @default(NONE) @map("tax_mode")
+  taxRateBps    Int                 @default(0) @map("tax_rate_bps")
+  extraDays     Int                 @default(0) @map("extra_days")
+  status        ChangeRequestStatus @default(DRAFT)
+  snapshot      Json?
+  contentHash   String?             @map("content_hash")
+  sentAt        DateTime?           @map("sent_at")
+  decidedAt     DateTime?           @map("decided_at")
+  decidedById   String?             @map("decided_by_id")
+  decidedByName String?             @map("decided_by_name")
+  decisionNote  String?             @map("decision_note")
+  appliedAt     DateTime?           @map("applied_at")
+  invoiceId     String?             @unique @map("invoice_id")
+  documentId    String?             @unique @map("document_id")
+  version       Int                 @default(1)
+  createdById   String?             @map("created_by_id")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+  client        Client              @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project       Project             @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  deliverable   Deliverable?        @relation(fields: [deliverableId], references: [id], onDelete: SetNull)
+  invoice       Invoice?            @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  document      Document?           @relation("ChangeRequestDocument", fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, status])
+  @@index([projectId])
+  @@map("change_requests")
+}
+
+enum SupportCategory {
+  QUESTION
+  SUPPORT
+  ISSUE
+  CLARIFICATION
+  OTHER
+}
+
+enum SupportStatus {
+  OPEN
+  WAITING_ON_CLIENT
+  RESOLVED
+  CLOSED
+}
+
+model SupportRequest {
+  id            String           @id @default(cuid())
+  reference     String           @unique
+  clientId      String           @map("client_id")
+  projectId     String?          @map("project_id")
+  category      SupportCategory  @default(QUESTION)
+  subject       String
+  status        SupportStatus    @default(OPEN)
+  createdById   String?          @map("created_by_id")
+  lastMessageAt DateTime         @default(now()) @map("last_message_at")
+  resolvedAt    DateTime?        @map("resolved_at")
+  closedAt      DateTime?        @map("closed_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  client        Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project       Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  messages      SupportMessage[]
+
+  @@index([clientId, status])
+  @@index([status, lastMessageAt])
+  @@map("support_requests")
+}
+
+/// Append only conversation history.
+model SupportMessage {
+  id          String              @id @default(cuid())
+  requestId   String              @map("request_id")
+  authorId    String?             @map("author_id")
+  authorRole  String              @map("author_role")
+  authorName  String              @map("author_name")
+  body        String
+  createdAt   DateTime            @default(now()) @map("created_at")
+  request     SupportRequest      @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  attachments SupportAttachment[]
+
+  @@index([requestId, createdAt])
+  @@map("support_messages")
+}
+
+model SupportAttachment {
+  id        String         @id @default(cuid())
+  messageId String         @map("message_id")
+  fileId    String         @unique @map("file_id")
+  message   SupportMessage @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  file      StoredFile     @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@map("support_attachments")
+}
+
+enum RetainerStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+enum BillingFrequency {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+/// An ongoing service billed every period with ordinary invoices. Never charges a card by itself.
+model Retainer {
+  id                  String           @id @default(cuid())
+  reference           String           @unique
+  clientId            String           @map("client_id")
+  projectId           String?          @map("project_id")
+  service             String
+  title               String
+  scope               String?
+  unitsIncluded       Int?             @map("units_included")
+  unitLabel           String?          @map("unit_label")
+  amountMinor         BigInt           @map("amount_minor")
+  currency            String           @default("INR")
+  taxMode             TaxMode          @default(NONE) @map("tax_mode")
+  taxRateBps          Int              @default(0) @map("tax_rate_bps")
+  frequency           BillingFrequency @default(MONTHLY)
+  startDate           DateTime         @map("start_date") @db.Date
+  endDate             DateTime?        @map("end_date") @db.Date
+  nextBillingOn       DateTime?        @map("next_billing_on") @db.Date
+  status              RetainerStatus   @default(DRAFT)
+  agreementDocumentId String?          @map("agreement_document_id")
+  renewalNoticeFor    DateTime?        @map("renewal_notice_for") @db.Date
+  cancelledAt         DateTime?        @map("cancelled_at")
+  cancelReason        String?          @map("cancel_reason")
+  internalNotes       String?          @map("internal_notes")
+  version             Int              @default(1)
+  createdById         String?          @map("created_by_id")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+  client              Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project             Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  agreement           Document?        @relation("RetainerAgreement", fields: [agreementDocumentId], references: [id], onDelete: SetNull)
+  periods             RetainerPeriod[]
+  usage               RetainerUsage[]
+
+  @@index([clientId, status])
+  @@index([status, nextBillingOn])
+  @@map("retainers")
+}
+
+/// One billing period. Unique per retainer and start date, so a billing job that runs twice bills once.
+model RetainerPeriod {
+  id          String          @id @default(cuid())
+  retainerId  String          @map("retainer_id")
+  periodStart DateTime        @map("period_start") @db.Date
+  periodEnd   DateTime        @map("period_end") @db.Date
+  invoiceId   String?         @unique @map("invoice_id")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  retainer    Retainer        @relation(fields: [retainerId], references: [id], onDelete: Restrict)
+  invoice     Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  usage       RetainerUsage[]
+
+  @@unique([retainerId, periodStart])
+  @@map("retainer_periods")
+}
+
+model RetainerUsage {
+  id          String          @id @default(cuid())
+  retainerId  String          @map("retainer_id")
+  periodId    String?         @map("period_id")
+  usedOn      DateTime        @map("used_on") @db.Date
+  description String
+  units       Int             @default(1)
+  createdById String?         @map("created_by_id")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  retainer    Retainer        @relation(fields: [retainerId], references: [id], onDelete: Restrict)
+  period      RetainerPeriod? @relation(fields: [periodId], references: [id], onDelete: Restrict)
+
+  @@index([retainerId, usedOn])
+  @@map("retainer_usage")
 }

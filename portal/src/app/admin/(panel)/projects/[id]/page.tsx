@@ -12,6 +12,11 @@ import { ACTION_LABEL, ProgressBar, StatusBadge, formatDate } from "@/components
 import { ProjectForm } from "../ProjectForm";
 import { addMilestoneAction, postUpdateAction, setProjectStatusAction, updateProjectAction } from "../actions";
 import { AddMilestoneForm, MilestoneControls, PostUpdateForm, ProjectStatusForm } from "./ProjectControls";
+import { listDeliverables } from "@/server/deliverables/service";
+import { listChanges } from "@/server/deliverables/changes";
+import { changeStatusLabel, changeStatusTone, deliverableKinds, deliverableStatusLabel, deliverableStatusTone } from "@/server/deliverables/types";
+import { Reveal, SimpleForm } from "@/components/delivery/Forms";
+import { createChangeAction, createDeliverableAction } from "../../deliverables/actions";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -31,6 +36,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const progress = progressOf(p.milestones);
   const closed = p.status === "CANCELLED";
   const services = editing ? await activeServices(admin) : [];
+  const [deliverables, changes] = editing ? [[], []] : await Promise.all([listDeliverables(admin, { projectId: p.id }), listChanges(admin, { projectId: p.id })]);
 
   return (
     <>
@@ -87,6 +93,54 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                   </ol>
                 ) : <p className="mt-4 text-slate">No milestones yet. Break the work into a few clear stages the client can follow.</p>}
                 {!closed ? <AddMilestoneForm action={addMilestoneAction.bind(null, p.id)} /> : null}
+              </section>
+
+              <section className="card p-6 md:p-8" aria-labelledby="dl-h">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 id="dl-h" className="text-xl font-semibold">Deliverables</h2>
+                  {!closed ? (
+                    <Reveal label="New deliverable" tone="btn-dark" className="w-full">
+                      <SimpleForm idPrefix="nd" action={createDeliverableAction.bind(null, p.id)} submit="Create deliverable" columns={2}
+                        fields={[
+                          { name: "title", label: "Title", maxLength: 200, required: true, wide: true, placeholder: "Homepage design" },
+                          { name: "kind", label: "Type", type: "select", options: deliverableKinds },
+                          { name: "milestoneId", label: "Milestone", type: "select", options: [["", "None"], ...p.milestones.map((m) => [m.id, m.title] as const)] },
+                          { name: "includedRevisions", label: "Included revisions", type: "number", hint: "From the agreed scope. Optional." },
+                          { name: "completeMilestone", label: "Mark the milestone done when the client approves", type: "checkbox" },
+                          { name: "description", label: "Description for the client", type: "textarea", maxLength: 4000, rows: 3 },
+                        ]} />
+                    </Reveal>
+                  ) : null}
+                </div>
+                {deliverables.length ? (
+                  <ul className="mt-5 grid gap-2">
+                    {deliverables.map((d) => <li key={d.id}><Link href={`/admin/deliverables/${d.id}`} className="flex flex-col gap-2 rounded-2xl bg-panel p-4 hover:bg-[#f1f1f3] sm:flex-row sm:items-center sm:justify-between"><span className="min-w-0"><span className="block truncate font-semibold">{d.title}</span><span className="text-sm text-slate">{d.reference}{d.versions[0] ? ` · version ${d.versions[0].version}` : ""}</span></span><StatusBadge status={deliverableStatusTone[d.status]!} label={deliverableStatusLabel[d.status]} /></Link></li>)}
+                  </ul>
+                ) : <p className="mt-4 text-slate">Nothing sent for review yet.</p>}
+              </section>
+
+              <section id="changes" className="card scroll-mt-6 p-6 md:p-8" aria-labelledby="ch-h">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 id="ch-h" className="text-xl font-semibold">Change requests</h2>
+                  {!closed ? (
+                    <Reveal label="New change request" className="w-full">
+                      <p className="mb-4 text-sm text-slate">For work outside the agreed scope. The client approves the price and timeline before anything changes.</p>
+                      <SimpleForm idPrefix="nc" action={createChangeAction.bind(null, p.id)} submit="Create draft" columns={2}
+                        fields={[
+                          { name: "title", label: "Title", maxLength: 200, required: true, wide: true, placeholder: "Two extra landing pages" },
+                          { name: "description", label: "What changes", type: "textarea", maxLength: 6000, required: true },
+                          { name: "amount", label: "Price before tax (₹)", type: "number" },
+                          { name: "extraDays", label: "Timeline change (days)", type: "number" },
+                          { name: "deliverableId", label: "Related deliverable", type: "select", options: [["", "None"], ...deliverables.map((d) => [d.id, `${d.reference} ${d.title}`] as const)], wide: true },
+                        ]} />
+                    </Reveal>
+                  ) : null}
+                </div>
+                {changes.length ? (
+                  <ul className="mt-5 grid gap-2">
+                    {changes.map((c) => <li key={c.id}><Link href={`/admin/changes/${c.id}`} className="flex flex-col gap-2 rounded-2xl bg-panel p-4 hover:bg-[#f1f1f3] sm:flex-row sm:items-center sm:justify-between"><span className="min-w-0"><span className="block truncate font-semibold">{c.title}</span><span className="text-sm text-slate">{c.reference} · {formatMoney(c.amountMinor, c.currency)} before tax</span></span><StatusBadge status={changeStatusTone[c.status]!} label={changeStatusLabel[c.status]} /></Link></li>)}
+                  </ul>
+                ) : <p className="mt-4 text-slate">No changes to the agreed scope.</p>}
               </section>
 
               <section className="card p-6 md:p-8" aria-labelledby="up-h">

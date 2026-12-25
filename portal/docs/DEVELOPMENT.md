@@ -220,3 +220,36 @@ already made, hostile markup (`<script>`, remote images) staying plain text, and
   in `.env.test`. The app honours `RAZORPAY_API_BASE` and `RAZORPAY_CHECKOUT_URL` only for localhost with a test key.
 * **Reminders and repeats.** The tick emails a reminder 3 days before the due date and weekly while overdue, and
   drafts next month's copy of repeating invoices for the owner to check and issue. Nothing is issued automatically.
+
+## Phase 7 notes
+
+* **File storage.** Without R2 settings, files live in PostgreSQL (`file_blobs`) and are limited to 4 MB each, because
+  serverless hosts cap request bodies. With the four `R2_*` variables set (see `.env.example`), files go to a private
+  Cloudflare R2 bucket: deliverables up to 500 MB, support files 25 MB. Presigned links are signed by hand
+  (`src/server/storage/sigv4.ts`, checked against the published AWS example), so there is no AWS SDK dependency.
+  The bucket's keys never reach the browser: uploads get a 15 minute PUT link for one random object key, and
+  downloads a 60 second GET link issued only after `/api/files/[id]` authorizes the signed in user.
+* **Upload checks.** A file is reserved (`UPLOADING`), received, then checked before anyone else can open it:
+  the size must match what was announced, the type is detected from the first bytes (magic bytes), the extension
+  must match the content, programs and scripts are refused, and the SHA-256 is recorded. Refused files are deleted.
+  Large R2 files are checked by a `file.verify` job. A database trigger freezes a file's size, fingerprint and status
+  once it is `READY` or `REJECTED`. Unfinished, refused and never attached uploads are removed by the job tick.
+  Per client quota: `STORAGE_CLIENT_QUOTA_MB` (default 5120).
+* **Known limit: no malware scanning.** There is no free virus scanner that runs on serverless hosting. The mitigations
+  are the type allowlist, executable refusal, content and extension matching, downloads served as attachments with
+  `nosniff` and a sandboxing CSP, and private storage. Add a scanning service before accepting files from the public.
+* **Deliverables.** Each deliverable has numbered versions (`WB-DL-NNNN`). A sent version is frozen by triggers (note,
+  link and files), and gets a content fingerprint. Clients approve one exact version: the form carries the version id
+  and fingerprint, and the server refuses it if a newer version was sent meanwhile. Approval can complete a milestone,
+  files a "Deliverable approval" PDF in the client's documents and notifies the owner. Asking for changes needs a
+  note and increases the revision count; past the included revisions the owner is prompted to send a change request.
+  Clients are reminded 3 days after a version is sent, then every 4 days, at most 3 times.
+* **Change requests** (`WB-CR-NNNN`) carry a price and a timeline change, are frozen when sent and filed as a PDF. Only
+  when the client approves (with a confirmation) do the project's budget and due date change. The owner then drafts
+  one invoice from it; revision requests never become paid work by themselves.
+* **Support** (`WB-S-NNNN`) is a plain conversation: messages and attachments are append only, statuses are Open,
+  Waiting on client, Resolved and Closed. A client's reply reopens a resolved request.
+* **Retainers** (`WB-RT-NNNN`) bill by period. A period row is unique per retainer and start date, so a tick that runs
+  twice, or two ticks at once, draft one invoice. Invoices are drafted for the owner to check and issue; nothing is
+  charged automatically. Pausing skips the periods missed; cancelled and ended retainers cannot restart. The tick sends
+  renewal notices 14 days before the end date and ends retainers whose last period is over.
