@@ -21,14 +21,16 @@ export async function runDueJobs({ limit = 10, deadlineMs = 25_000 } = {}) {
   let failed = 0;
 
   while (processed + failed < limit && Date.now() - started < deadlineMs) {
+    // Timestamps are stored as UTC without a zone (Prisma's convention), so compare against
+    // UTC explicitly: plain now() would follow the database's time zone setting.
     const batch = await db.$queryRaw<Claimed[]>`
       UPDATE jobs SET status = 'RUNNING', locked_by = ${workerId},
-             locked_until = now() + make_interval(secs => ${LEASE_SECONDS}),
-             attempts = attempts + 1, updated_at = now()
+             locked_until = (now() AT TIME ZONE 'UTC') + make_interval(secs => ${LEASE_SECONDS}),
+             attempts = attempts + 1, updated_at = (now() AT TIME ZONE 'UTC')
       WHERE id IN (
         SELECT id FROM jobs
-        WHERE (status IN ('PENDING','FAILED') AND run_at <= now())
-           OR (status = 'RUNNING' AND locked_until < now())
+        WHERE (status IN ('PENDING','FAILED') AND run_at <= (now() AT TIME ZONE 'UTC'))
+           OR (status = 'RUNNING' AND locked_until < (now() AT TIME ZONE 'UTC'))
         ORDER BY run_at
         FOR UPDATE SKIP LOCKED
         LIMIT 1

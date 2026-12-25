@@ -21,7 +21,10 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(import.meta.dirname),
   turbopack: { root: path.join(import.meta.dirname) },
   reactStrictMode: true,
-  serverExternalPackages: ["pg"],
+  // Headless Chromium for PDFs is loaded at runtime, never bundled.
+  serverExternalPackages: ["pg", "playwright-core", "@sparticuz/chromium"],
+  // PDF fonts and the logo are read from disk at render time; ship them with the server functions.
+  outputFileTracingIncludes: { "/**": ["./src/server/pdf/fonts/*", "./public/brand/logo-primary-dark.svg"] },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

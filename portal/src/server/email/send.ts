@@ -51,8 +51,8 @@ export async function processQueuedEmail(emailId: string) {
   if (claimed.count === 0) return; // already sent or being sent
   const msg = await db.emailMessage.findUniqueOrThrow({ where: { id: emailId } });
   try {
-    const { subject, html, text } = renderTemplate(msg.template as TemplateName, msg.payload as never);
-    const r = await deliver({ to: msg.toEmail, subject, html, text });
+    const { subject, html, text, calendar } = renderTemplate(msg.template as TemplateName, msg.payload as never);
+    const r = await deliver({ to: msg.toEmail, subject, html, text, calendar });
     // SENT means the provider accepted it. DELIVERED / BOUNCED come later from provider webhooks.
     await db.emailMessage.update({ where: { id: emailId }, data: { status: "SENT", sentAt: new Date(), providerMessageId: r.providerMessageId, lastError: null } });
   } catch (err) {

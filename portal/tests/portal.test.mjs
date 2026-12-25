@@ -1,10 +1,12 @@
-// End to end tests of Phase 1 against the real built app and a real PostgreSQL test database.
+// End to end tests of Phases 1 to 3 against the real built app and a real PostgreSQL test database.
 // Covers: security headers, route guards, sign-up lockout, admin password + TOTP, rate limits,
 // client registration in the browser, invitations, client email OTP, tenant isolation,
 // access revocation, audit immutability and concurrent numbering.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { chromium } from "playwright-core";
+import { PDFDocument } from "pdf-lib";
 import { ADMIN, BASE, agent, db, pool, createRunDatabase, dropRunDatabase, startServer, totp, waitForMail, mailsFor } from "./helpers.mjs";
 
 const CHROME = process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
@@ -370,6 +372,234 @@ test("projects follow their rules, and clients see only their own visible work",
   for (const a of ["project.created", "project.milestone.added", "project.status.changed", "project.update.posted", "project.milestone.status"]) assert.ok(actions.includes(a), `missing ${a}`);
 });
 
+/* ─── Phase 3: meetings, documents and PDFs ──────────────────────────────── */
+
+const istDate = (daysAhead) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() + daysAhead * 86400_000));
+const tick = () => agent().get("/api/jobs/tick", { authorization: `Bearer ${process.env.CRON_SECRET}` });
+async function sql(q, params) { const c = db(); await c.connect(); try { return (await c.query(q, params)).rows; } finally { await c.end(); } }
+async function pdfReady(page, timeout = 45_000, versions = 1) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if ((await page.locator("a:has-text('Download PDF')").count()) >= versions) return;
+    if (await page.locator("text=PDF failed").count()) throw new Error(`PDF failed: ${await page.locator(".text-danger").first().textContent()}`);
+    await tick();
+    await page.waitForTimeout(1500);
+    await page.reload();
+  }
+  throw new Error("PDF was not ready in time");
+}
+
+test("meetings send calendar invitations, and a reschedule updates the same event", async () => {
+  const { ctx, page, errors } = await adminPage();
+  const day = istDate(3);
+  await page.goto(`${BASE}/admin/meetings/new?clientId=${ids.a}`);
+  await page.fill("#title", "Discovery call");
+  await page.fill("#date", day);
+  await page.fill("#start", "11:00");
+  await page.fill("#end", "11:45");
+  await page.fill("#meetingUrl", "http://meet.example.test/abc");
+  await page.fill("#agenda", "Goals\nTimeline");
+  assert.ok(await page.isChecked("input[name=attendeeIds]"), "the primary contact is invited by default");
+  const since = new Date();
+  await page.click("button:has-text('Schedule and send invitations')");
+  await page.waitForSelector("text=Paste the full https:// meeting link.");
+  assert.equal(await page.inputValue("#title"), "Discovery call", "the form keeps what was typed");
+  await page.fill("#meetingUrl", "https://meet.google.com/abc-defg-hij");
+  await page.click("button:has-text('Schedule and send invitations')");
+  await page.waitForURL(/\/admin\/meetings\/[^/?]+\?scheduled=1/);
+  ids.ma = new URL(page.url()).pathname.split("/").pop();
+
+  const invite = await waitForMail("asha@alpha.example.test", since, (m) => /^Invitation: Discovery call/.test(m.subject));
+  assert.equal(invite.calendar.method, "REQUEST");
+  const ics = invite.calendar.content;
+  for (const line of ["BEGIN:VCALENDAR", "METHOD:REQUEST", "SEQUENCE:0", "DTSTART:", "mailto:asha@alpha.example.test", "https://meet.google.com/abc-defg-hij"]) assert.ok(ics.replace(/\r\n /g, "").includes(line), `invite has ${line}`);
+  const uid = ics.match(/UID:(\S+)/)[1];
+  // 11:00 in India is 05:30 UTC.
+  assert.match(ics, new RegExp(`DTSTART:${day.replace(/-/g, "")}T053000Z`));
+  const [rem] = await sql("SELECT run_at FROM jobs WHERE type = 'meeting.reminder' AND payload->>'meetingId' = $1", [ids.ma]);
+  assert.ok(rem, "a reminder is scheduled");
+
+  // Reschedule: same calendar UID, higher SEQUENCE, "Rescheduled" email.
+  await page.goto(`${BASE}/admin/meetings/${ids.ma}?tab=edit`);
+  await page.fill("#start", "15:00");
+  await page.fill("#end", "16:00");
+  const since2 = new Date();
+  await page.click("button:has-text('Save changes')");
+  await page.waitForURL(/saved=1/);
+  const moved = await waitForMail("asha@alpha.example.test", since2, (m) => /^Rescheduled: Discovery call/.test(m.subject));
+  assert.ok(moved.calendar.content.includes(`UID:${uid}`));
+  assert.match(moved.calendar.content, /SEQUENCE:1/);
+
+  // The client sees it, with the calendar file; Beta's meeting stays invisible to them.
+  assert.match((await clientA.get("/portal/meetings")).text, /Discovery call/);
+  const mine = await clientA.get(`/portal/meetings/${ids.ma}`);
+  assert.equal(mine.status, 200);
+  assert.match(mine.text, /Join the call/);
+  const cal = await clientA.get(`/api/meetings/${ids.ma}/ics`);
+  assert.equal(cal.status, 200);
+  assert.match(cal.headers.get("content-type"), /text\/calendar/);
+
+  await page.goto(`${BASE}/admin/meetings/new?clientId=${ids.b}`);
+  await page.fill("#title", "Beta kickoff");
+  await page.fill("#date", istDate(5));
+  await page.click("label:has-text('Phone call')");
+  await page.click("button:has-text('Schedule and send invitations')");
+  await page.waitForURL(/scheduled=1/);
+  ids.mb = new URL(page.url()).pathname.split("/").pop();
+  assert.equal((await clientA.get(`/portal/meetings/${ids.mb}`)).status, 404);
+  assert.equal((await clientA.get(`/api/meetings/${ids.mb}/ics`)).status, 404);
+  assert.doesNotMatch((await clientA.get("/portal/meetings")).text, /Beta kickoff/);
+
+  // Cancelling sends a calendar cancellation.
+  const since3 = new Date();
+  await page.click("button:has-text('Cancel meeting')");
+  await page.fill("#reason", "We will find a better time.");
+  await page.click("button:has-text('Cancel and notify')");
+  await page.waitForURL(/cancelled=1/);
+  const cancel = await waitForMail("bala@beta.example.test", since3, (m) => /^Cancelled: Beta kickoff/.test(m.subject));
+  assert.equal(cancel.calendar.method, "CANCEL");
+  assert.match(cancel.calendar.content, /STATUS:CANCELLED/);
+
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+});
+
+test("meeting notes become a summary PDF the client sees only after review", async () => {
+  // The meeting happened: move it into the past.
+  await sql("UPDATE meetings SET starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' WHERE id = $1", [ids.ma]);
+  const { ctx, page, errors } = await adminPage();
+  await page.goto(`${BASE}/admin/meetings/${ids.ma}?tab=notes`);
+  await page.waitForSelector("#n-summary", { timeout: 8000 }).catch(async (e) => { await page.screenshot({ path: "test-results/notes-failure.png", fullPage: true }); console.log(await page.locator("main").innerText()); throw e; });
+  await page.fill("#n-summary", "We agreed the goals for the new website and the launch window.");
+  await page.fill("#n-requirements", "- Five page website\n- Enquiry form with WhatsApp button");
+  await page.fill("#n-deliverables", "Homepage design\nResponsive website");
+  await page.fill("#n-decisions", "Launch before the end of March");
+  await page.fill("#n-actions", "Share brand assets | client | 2027-02-05\nSend proposal | works beyond");
+  await page.fill("#n-internalNotes", "Secret margin note");
+  await page.click("button:has-text('Complete meeting')");
+  await page.waitForURL(/notes=1/);
+  assert.ok(await page.isVisible("text=Share brand assets"));
+
+  await page.click("button:has-text('Create meeting summary')");
+  await page.waitForURL(/\/admin\/documents\/[^/?]+$/);
+  ids.da = new URL(page.url()).pathname.split("/").pop();
+  assert.ok(await page.isVisible("text=Five page website"));
+  assert.ok(await page.isVisible("text=Share brand assets"));
+  assert.equal(await page.locator("text=Secret margin note").count(), 0, "internal notes never reach documents");
+  await pdfReady(page);
+
+  // Not shared yet: the client cannot see or download it.
+  const [v1] = await sql("SELECT id, page_count, body FROM document_versions WHERE document_id = $1 AND version = 1", [ids.da]);
+  assert.doesNotMatch(v1.body, /Secret margin/);
+  assert.doesNotMatch((await clientA.get("/portal/documents")).text, /Meeting summary/);
+  assert.equal((await clientA.get(`/api/documents/${v1.id}/pdf`)).status, 404);
+
+  const since = new Date();
+  await page.click("button:has-text('Share with the client')");
+  await page.waitForSelector("text=Shared with the client.");
+  await waitForMail("asha@alpha.example.test", since, (m) => /Meeting summary: Discovery call/.test(m.subject));
+  assert.match((await clientA.get("/portal/documents")).text, /Meeting summary: Discovery call/);
+
+  const res = await fetch(`${BASE}/api/documents/${v1.id}/pdf`, { headers: { cookie: clientA.cookieHeader(), "x-forwarded-for": "203.0.113.20" } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "application/pdf");
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  assert.equal(Buffer.from(bytes.slice(0, 5)).toString(), "%PDF-");
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), res.headers.get("x-content-sha256"), "served bytes match the stored fingerprint");
+  if (process.env.SCREENSHOTS) { const fs = await import("node:fs/promises"); await fs.mkdir("test-results", { recursive: true }); await fs.writeFile("test-results/meeting-summary.pdf", bytes); }
+  const pdf = await PDFDocument.load(bytes);
+  assert.equal(pdf.getTitle(), "Meeting summary: Discovery call");
+  assert.equal(pdf.getPageCount(), v1.page_count);
+
+  // A new version stays internal until shared; the client keeps getting the shared one.
+  await page.goto(`${BASE}/admin/documents/${ids.da}?tab=edit`);
+  const body = await page.inputValue("#body");
+  await page.fill("#body", body.replace("## Next steps", "## Next steps\n\nWe will send the proposal by Friday."));
+  await page.click("button:has-text('Save as new version')");
+  await page.waitForURL(/saved=1/);
+  await pdfReady(page, 45_000, 2);
+  const [v2] = await sql("SELECT id FROM document_versions WHERE document_id = $1 AND version = 2", [ids.da]);
+  assert.equal((await clientA.get(`/api/documents/${v2.id}/pdf`)).status, 404, "unshared version is hidden");
+  assert.equal((await clientA.get(`/api/documents/${v1.id}/pdf`)).status, 200);
+  assert.equal((await admin.get(`/api/documents/${v2.id}/pdf`)).status, 200);
+
+  // The client's meeting page shows the outcome and action items, never internal notes.
+  const view = await clientA.get(`/portal/meetings/${ids.ma}`);
+  assert.match(view.text, /Share brand assets/);
+  assert.doesNotMatch(view.text, /Secret margin/);
+
+  // Issued records cannot be changed underneath: versions, template versions and file bytes are immutable.
+  await assert.rejects(sql("UPDATE document_versions SET body = 'x' WHERE id = $1", [v1.id]), /immutable/);
+  await assert.rejects(sql("DELETE FROM document_versions WHERE id = $1", [v1.id]), /cannot be deleted/);
+  await assert.rejects(sql("UPDATE document_template_versions SET body = 'x'"), /immutable/);
+  await assert.rejects(sql("UPDATE file_blobs SET bytes = 'x'"), /immutable/);
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+});
+
+test("templates version safely, and PDFs handle long, incomplete and hostile content", async () => {
+  const { ctx, page, errors } = await adminPage();
+  // A long custom template: 150 table rows, long names, international text and markup that must stay text.
+  const rows = Array.from({ length: 150 }, (_, i) => `| Item ${i + 1} with a deliberately long description that wraps across the cell | ₹${(i + 1) * 1250} |`).join("\n");
+  const body = `# Long test\n\nDear {{client.name}}, café, naïve, Zürich, São Paulo, ₹ and € prices.\n\n<script>alert(1)</script> <img src="http://127.0.0.1:9/probe">\n\n## Missing data\n\n{{project.name}}\n\n## Items\n\n| Item | Price |\n| --- | --- |\n${rows}\n\n[[page-break]]\n\n## Afterword\n\n${"A very long sentence that keeps going without a break ".repeat(40)}${"x".repeat(300)}`;
+  await page.goto(`${BASE}/admin/templates/new`);
+  await page.fill("#name", "Long test template");
+  await page.fill("#body", body);
+  await page.click("button:has-text('Create template')");
+  await page.waitForURL(/\/admin\/templates\/[^/?]+\?created=1/);
+  const tplId = new URL(page.url()).pathname.split("/").pop();
+  assert.equal(await page.locator(".doc-prose script, .doc-prose img").count(), 0, "markup is never rendered");
+  assert.ok(await page.isVisible("text=<script>alert(1)</script>"));
+
+  // Make a document from version 1, then change the template: the document keeps version 1 wording.
+  await page.goto(`${BASE}/admin/documents/new?clientId=${ids.a}`);
+  await page.selectOption("#templateId", tplId);
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/created=1/);
+  ids.dl = new URL(page.url()).pathname.split("/").pop();
+  assert.ok(await page.isVisible("text=Some details were not on record"));
+  await pdfReady(page, 60_000);
+
+  await page.goto(`${BASE}/admin/templates/${tplId}?tab=edit`);
+  await page.fill("#body", body.replace("Long test", "Long test, revised"));
+  await page.fill("#changeNote", "Retitled");
+  await page.click("button:has-text('Save as new version')");
+  await page.waitForURL(/saved=1/);
+  assert.ok(await page.isVisible("text=used by 1 document"));
+  const [doc] = await sql("SELECT dv.body, dv.page_count, tv.version FROM document_versions dv JOIN document_template_versions tv ON tv.id = dv.template_version_id WHERE dv.document_id = $1", [ids.dl]);
+  assert.equal(doc.version, 1);
+  assert.doesNotMatch(doc.body, /revised/);
+  assert.ok(doc.page_count >= 4, `long document spans pages (got ${doc.page_count})`);
+
+  const [v] = await sql("SELECT id FROM document_versions WHERE document_id = $1", [ids.dl]);
+  const res = await fetch(`${BASE}/api/documents/${v.id}/pdf`, { headers: { cookie: admin.cookieHeader(), "x-forwarded-for": "203.0.113.1" } });
+  const longBytes = new Uint8Array(await res.arrayBuffer());
+  if (process.env.SCREENSHOTS) { const fs = await import("node:fs/promises"); await fs.writeFile("test-results/long-document.pdf", longBytes); }
+  const pdf = await PDFDocument.load(longBytes);
+  assert.equal(pdf.getPageCount(), doc.page_count);
+  for (const p of pdf.getPages()) { const { width, height } = p.getSize(); assert.ok(Math.abs(width - 595.3) < 1 && Math.abs(height - 841.9) < 1, "A4 pages"); }
+
+  // A short document from the welcome template, for a client with no project.
+  await page.goto(`${BASE}/admin/documents/new?clientId=${ids.b}`);
+  await page.selectOption("#templateId", { label: "Client welcome: Client welcome" });
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/created=1/);
+  await pdfReady(page);
+  const [short] = await sql("SELECT dv.page_count, dv.body FROM documents d JOIN document_versions dv ON dv.document_id = d.id WHERE d.id = $1", [new URL(page.url()).pathname.split("/").pop()]);
+  if (process.env.SCREENSHOTS) {
+    const [sv] = await sql("SELECT id FROM document_versions WHERE document_id = $1", [new URL(page.url()).pathname.split("/").pop()]);
+    const r = await fetch(`${BASE}/api/documents/${sv.id}/pdf`, { headers: { cookie: admin.cookieHeader(), "x-forwarded-for": "203.0.113.1" } });
+    const fs = await import("node:fs/promises"); await fs.writeFile("test-results/welcome.pdf", new Uint8Array(await r.arrayBuffer()));
+  }
+  assert.equal(short.page_count, 1);
+  assert.match(short.body, /Beta Test Foods/);
+
+  // Archived documents disappear from the client's list; Beta's documents never reach Alpha.
+  assert.doesNotMatch((await clientA.get("/portal/documents")).text, /Beta Test Foods|Long test/);
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+});
+
 test("uninvited or inactive contacts never get a code, and wrong codes are limited", async () => {
   const since = new Date();
   const r = await agent("203.0.113.30").post("/api/auth/email-otp/send-verification-otp", { email: "bala@beta.example.test", type: "sign-in" });
@@ -434,7 +664,8 @@ test("numbering stays unique under concurrent requests", async () => {
 test("queued emails were all delivered", async () => {
   const c = db(); await c.connect();
   const { rows } = await c.query("SELECT status, count(*)::int AS n, max(last_error) AS err FROM email_messages GROUP BY status");
-  const { rows: jobs } = await c.query("SELECT status, count(*)::int AS n FROM jobs WHERE status <> 'SUCCEEDED' GROUP BY status");
+  // Meeting reminders scheduled for later are expected to be waiting.
+  const { rows: jobs } = await c.query("SELECT type, status, count(*)::int AS n FROM jobs WHERE status <> 'SUCCEEDED' AND NOT (type = 'meeting.reminder' AND run_at > now()) GROUP BY type, status");
   await c.end();
   assert.deepEqual(rows.map((r) => r.status), ["SENT"], JSON.stringify(rows));
   assert.deepEqual(jobs, []);
@@ -445,7 +676,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: admin.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`]]) {
+    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -474,7 +705,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: asha.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`]]) {
+    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

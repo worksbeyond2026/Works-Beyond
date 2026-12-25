@@ -168,8 +168,10 @@ model Client {
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
 
-  contacts ClientContact[]
-  projects Project[]
+  contacts  ClientContact[]
+  projects  Project[]
+  meetings  Meeting[]
+  documents Document[]
 
   @@index([status, createdAt])
   @@index([companyKey])
@@ -200,6 +202,7 @@ model ClientContact {
   client      Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
   user        User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   invitations ClientInvitation[]
+  meetings    MeetingAttendee[]
 
   @@index([clientId])
   @@map("client_contacts")
@@ -352,16 +355,16 @@ enum BillingType {
 
 /// A service Works Beyond offers (Branding, Websites...). The slug matches the public website.
 model Service {
-  id          String           @id @default(cuid())
-  slug        String           @unique
-  name        String
-  summary     String?
-  active      Boolean          @default(true)
-  sortOrder   Int              @default(0) @map("sort_order")
-  createdAt   DateTime         @default(now()) @map("created_at")
-  updatedAt   DateTime         @updatedAt @map("updated_at")
-  packages    ServicePackage[]
-  projects    ProjectService[]
+  id        String           @id @default(cuid())
+  slug      String           @unique
+  name      String
+  summary   String?
+  active    Boolean          @default(true)
+  sortOrder Int              @default(0) @map("sort_order")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+  packages  ServicePackage[]
+  projects  ProjectService[]
 
   @@map("services")
 }
@@ -428,6 +431,8 @@ model Project {
   services      ProjectService[]
   milestones    Milestone[]
   updates       ProjectUpdate[]
+  meetings      Meeting[]
+  documents     Document[]
 
   @@index([clientId, status])
   @@index([status, updatedAt])
@@ -486,4 +491,256 @@ model ProjectUpdate {
 
   @@index([projectId, createdAt])
   @@map("project_updates")
+}
+
+// ─── Meetings ─────────────────────────────────────────────────────────────────
+
+enum MeetingType {
+  DISCOVERY
+  REQUIREMENTS
+  KICKOFF
+  REVIEW
+  FEEDBACK
+  HANDOVER
+  FOLLOW_UP
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum MeetingMode {
+  VIDEO
+  PHONE
+  IN_PERSON
+}
+
+model Meeting {
+  id            String            @id @default(cuid())
+  /// Human reference, e.g. WB-M-0004.
+  reference     String            @unique
+  clientId      String            @map("client_id")
+  projectId     String?           @map("project_id")
+  type          MeetingType       @default(DISCOVERY)
+  title         String
+  purpose       String?
+  agenda        String?
+  startsAt      DateTime          @map("starts_at")
+  endsAt        DateTime          @map("ends_at")
+  /// IANA zone used to show times, e.g. Asia/Kolkata. Times are stored in UTC.
+  timezone      String            @default("Asia/Kolkata")
+  mode          MeetingMode       @default(VIDEO)
+  /// Google Meet, Zoom or Teams link pasted by the admin (no paid calendar integration needed).
+  meetingUrl    String?           @map("meeting_url")
+  location      String?
+  status        MeetingStatus     @default(SCHEDULED)
+  /// Stable calendar UID and SEQUENCE so reschedules and cancellations update the same calendar event.
+  icsUid        String            @unique @map("ics_uid")
+  icsSequence   Int               @default(0) @map("ics_sequence")
+  cancelReason  String?           @map("cancel_reason")
+  /// Structured notes (filled at completion). Kept structured so transcription or AI extraction can feed it later.
+  notes         Json?
+  internalNotes String?           @map("internal_notes")
+  completedAt   DateTime?         @map("completed_at")
+  cancelledAt   DateTime?         @map("cancelled_at")
+  version       Int               @default(1)
+  createdById   String?           @map("created_by_id")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  client        Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project       Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  attendees     MeetingAttendee[]
+  actionItems   ActionItem[]
+  documents     Document[]
+
+  @@index([clientId, startsAt])
+  @@index([status, startsAt])
+  @@map("meetings")
+}
+
+model MeetingAttendee {
+  meetingId String        @map("meeting_id")
+  contactId String        @map("contact_id")
+  meeting   Meeting       @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  contact   ClientContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([meetingId, contactId])
+  @@map("meeting_attendees")
+}
+
+enum ActionOwner {
+  WORKS_BEYOND
+  CLIENT
+}
+
+/// Follow-up actions agreed in a meeting.
+model ActionItem {
+  id        String      @id @default(cuid())
+  meetingId String      @map("meeting_id")
+  clientId  String      @map("client_id")
+  text      String
+  owner     ActionOwner @default(WORKS_BEYOND)
+  dueDate   DateTime?   @map("due_date") @db.Date
+  doneAt    DateTime?   @map("done_at")
+  sortOrder Int         @default(0) @map("sort_order")
+  createdAt DateTime    @default(now()) @map("created_at")
+  meeting   Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, doneAt])
+  @@index([meetingId, sortOrder])
+  @@map("action_items")
+}
+
+// ─── Documents ────────────────────────────────────────────────────────────────
+
+enum DocumentType {
+  CLIENT_WELCOME
+  CLIENT_ONBOARDING
+  MEETING_SUMMARY
+  PROJECT_REQUIREMENTS
+  SERVICE_PROPOSAL
+  QUOTATION
+  STATEMENT_OF_WORK
+  SERVICE_AGREEMENT
+  NDA
+  SLA
+  MAINTENANCE_AGREEMENT
+  RETAINER_AGREEMENT
+  SCOPE_CHANGE_REQUEST
+  DELIVERABLE_APPROVAL
+  INVOICE
+  PAYMENT_RECEIPT
+  PROJECT_HANDOVER
+  PROJECT_COMPLETION
+  CLIENT_FEEDBACK
+  CUSTOM
+}
+
+/// A reusable template. Its content lives in versions; editing creates a new version.
+model DocumentTemplate {
+  id              String                    @id @default(cuid())
+  type            DocumentType
+  name            String
+  description     String?
+  active          Boolean                   @default(true)
+  /// Agreements should be marked reviewed only after a lawyer has checked the wording.
+  legalReviewedAt DateTime?                 @map("legal_reviewed_at")
+  createdAt       DateTime                  @default(now()) @map("created_at")
+  updatedAt       DateTime                  @updatedAt @map("updated_at")
+  versions        DocumentTemplateVersion[]
+
+  @@index([type, active])
+  @@map("document_templates")
+}
+
+/// Immutable once created (enforced by a trigger): issued documents keep the exact wording they were made from.
+model DocumentTemplateVersion {
+  id          String            @id @default(cuid())
+  templateId  String            @map("template_id")
+  version     Int
+  /// Markdown-like text with {{variables}}. No raw HTML is accepted.
+  body        String
+  changeNote  String?           @map("change_note")
+  createdById String?           @map("created_by_id")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  template    DocumentTemplate  @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  documents   DocumentVersion[]
+
+  @@unique([templateId, version])
+  @@map("document_template_versions")
+}
+
+enum DocumentStatus {
+  DRAFT
+  ISSUED
+  ARCHIVED
+}
+
+model Document {
+  id            String            @id @default(cuid())
+  /// Human reference, e.g. WB-D-0019.
+  reference     String            @unique
+  type          DocumentType
+  title         String
+  clientId      String            @map("client_id")
+  projectId     String?           @map("project_id")
+  meetingId     String?           @map("meeting_id")
+  status        DocumentStatus    @default(DRAFT)
+  /// Set when the client can see it in the portal.
+  sharedAt      DateTime?         @map("shared_at")
+  /// The version the client sees. Later drafts stay internal until shared again.
+  sharedVersion Int?              @map("shared_version")
+  archivedAt    DateTime?         @map("archived_at")
+  createdById   String?           @map("created_by_id")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  client        Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project       Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  meeting       Meeting?          @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  versions      DocumentVersion[]
+
+  @@index([clientId, createdAt])
+  @@index([type, status])
+  @@map("documents")
+}
+
+enum PdfStatus {
+  PENDING
+  RENDERING
+  READY
+  FAILED
+}
+
+/// One version of a document: the resolved text and data are frozen, and the PDF is rendered once.
+model DocumentVersion {
+  id                String                   @id @default(cuid())
+  documentId        String                   @map("document_id")
+  version           Int
+  templateVersionId String?                  @map("template_version_id")
+  /// Resolved body (variables filled in), as edited by the admin.
+  body              String
+  /// Snapshot of the variables at creation, for the record.
+  data              Json
+  pdfStatus         PdfStatus                @default(PENDING) @map("pdf_status")
+  pdfError          String?                  @map("pdf_error")
+  fileId            String?                  @unique @map("file_id")
+  pageCount         Int?                     @map("page_count")
+  createdById       String?                  @map("created_by_id")
+  createdAt         DateTime                 @default(now()) @map("created_at")
+  document          Document                 @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  templateVersion   DocumentTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  file              StoredFile?              @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, version])
+  @@map("document_versions")
+}
+
+// ─── Files ────────────────────────────────────────────────────────────────────
+
+/// File metadata. Bytes live in the configured driver: "db" (file_blobs), "local" (development) or "r2" (Phase 7).
+model StoredFile {
+  id              String           @id @default(cuid())
+  driver          String
+  key             String           @unique
+  filename        String
+  contentType     String           @map("content_type")
+  sizeBytes       Int              @map("size_bytes")
+  sha256          String
+  clientId        String?          @map("client_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  blob            FileBlob?
+  documentVersion DocumentVersion?
+
+  @@index([clientId])
+  @@map("stored_files")
+}
+
+model FileBlob {
+  fileId String     @id @map("file_id")
+  bytes  Bytes
+  file   StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@map("file_blobs")
 }

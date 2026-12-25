@@ -19,7 +19,7 @@ export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const first = (name: string) => name.trim().split(/\s+/)[0] || name;
 
-type Rendered = { subject: string; html: string; text: string };
+type Rendered = { subject: string; html: string; text: string; calendar?: { method: "REQUEST" | "CANCEL"; content: string } };
 
 function layout(opts: { preheader: string; heading: string; body: string; cta?: { label: string; url: string }; footnote?: string }) {
   const button = opts.cta
@@ -79,7 +79,19 @@ type Templates = {
   "client.invitation": { name: string; companyName: string; reference: string; url: string; expiresOn: string };
   "admin.contact-activated": { contactName: string; companyName: string; reference: string; url: string };
   "project.update": { name: string; projectName: string; reference: string; title: string; body: string; url: string };
+  "meeting.invite": MeetingMail & { rescheduled: boolean; ics: string };
+  "meeting.cancelled": MeetingMail & { reason: string | null; ics: string };
+  "meeting.reminder": MeetingMail;
+  "document.shared": { name: string; title: string; reference: string; url: string };
 };
+type MeetingMail = { name: string; title: string; reference: string; when: string; joinUrl: string | null; where: string; agenda: string | null; url: string };
+
+const meetingRows = (d: MeetingMail) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 0;width:100%;font-size:15px;">
+  <tr><td style="padding:8px 0;color:${SLATE};width:96px;vertical-align:top;">When</td><td style="padding:8px 0;font-weight:600;">${esc(d.when)}</td></tr>
+  <tr><td style="padding:8px 0;color:${SLATE};vertical-align:top;border-top:1px solid ${LINE};">Where</td><td style="padding:8px 0;border-top:1px solid ${LINE};">${d.joinUrl ? `<a href="${esc(d.joinUrl)}" style="color:${INK};font-weight:600;">${esc(d.where)}</a>` : esc(d.where)}</td></tr>
+  ${d.agenda ? `<tr><td style="padding:8px 0;color:${SLATE};vertical-align:top;border-top:1px solid ${LINE};">Agenda</td><td style="padding:8px 0;border-top:1px solid ${LINE};white-space:pre-line;">${esc(d.agenda)}</td></tr>` : ""}
+</table>`;
+const meetingText = (d: MeetingMail) => `When: ${d.when}\nWhere: ${d.joinUrl ?? d.where}${d.agenda ? `\nAgenda: ${d.agenda}` : ""}`;
 export type TemplateName = keyof Templates;
 export type TemplateData<T extends TemplateName> = Templates[T];
 
@@ -117,6 +129,50 @@ const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
       cta: { label: "View the project", url: d.url },
     }),
     text: `Hi ${first(d.name)},\n\n${d.title}\n\n${d.body}\n\nView the project: ${d.url}`,
+  }),
+  "meeting.invite": (d) => ({
+    subject: `${d.rescheduled ? "Rescheduled" : "Invitation"}: ${d.title}`,
+    html: layout({
+      preheader: `${d.title}, ${d.when}`,
+      heading: d.rescheduled ? "Your meeting has a new time" : "You are invited to a meeting",
+      body: `<p style="margin:0 0 10px;">Hi ${esc(first(d.name))}, ${d.rescheduled ? "we have moved" : "we have scheduled"} <strong>${esc(d.title)}</strong> (${esc(d.reference)}).</p>${meetingRows(d)}`,
+      cta: d.joinUrl ? { label: "Join the meeting", url: d.joinUrl } : { label: "View in your portal", url: d.url },
+      footnote: "The attached calendar invitation adds this meeting to Google Calendar, Outlook or Apple Calendar. It updates automatically if the time changes.",
+    }),
+    text: `Hi ${first(d.name)},\n\n${d.rescheduled ? "We have moved" : "We have scheduled"} ${d.title} (${d.reference}).\n${meetingText(d)}\n\nPortal: ${d.url}`,
+    calendar: { method: "REQUEST", content: d.ics },
+  }),
+  "meeting.cancelled": (d) => ({
+    subject: `Cancelled: ${d.title}`,
+    html: layout({
+      preheader: `${d.title} on ${d.when} is cancelled`,
+      heading: "Meeting cancelled",
+      body: `<p style="margin:0 0 10px;">Hi ${esc(first(d.name))}, <strong>${esc(d.title)}</strong> on ${esc(d.when)} is cancelled.</p>${d.reason ? `<p style="margin:0;white-space:pre-line;">${esc(d.reason)}</p>` : ""}`,
+      cta: { label: "Open your portal", url: d.url },
+      footnote: "The attached update removes the event from your calendar.",
+    }),
+    text: `Hi ${first(d.name)},\n\n${d.title} on ${d.when} is cancelled.${d.reason ? `\n\n${d.reason}` : ""}\n\n${d.url}`,
+    calendar: { method: "CANCEL", content: d.ics },
+  }),
+  "meeting.reminder": (d) => ({
+    subject: `Reminder: ${d.title}, ${d.when}`,
+    html: layout({
+      preheader: `Starting soon: ${d.title}`,
+      heading: "Your meeting is coming up",
+      body: `<p style="margin:0 0 10px;">Hi ${esc(first(d.name))}, a reminder about <strong>${esc(d.title)}</strong>.</p>${meetingRows(d)}`,
+      cta: d.joinUrl ? { label: "Join the meeting", url: d.joinUrl } : { label: "View in your portal", url: d.url },
+    }),
+    text: `Hi ${first(d.name)},\n\nReminder: ${d.title}\n${meetingText(d)}\n\n${d.url}`,
+  }),
+  "document.shared": (d) => ({
+    subject: `${d.title} (${d.reference})`,
+    html: layout({
+      preheader: `${d.reference} is ready in your portal`,
+      heading: "A document is ready for you",
+      body: `<p style="margin:0;">Hi ${esc(first(d.name))}, <strong>${esc(d.title)}</strong> (${esc(d.reference)}) is ready to view and download in your client portal.</p>`,
+      cta: { label: "View the document", url: d.url },
+    }),
+    text: `Hi ${first(d.name)},\n\n${d.title} (${d.reference}) is ready in your client portal: ${d.url}`,
   }),
 };
 

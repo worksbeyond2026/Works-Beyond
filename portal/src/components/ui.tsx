@@ -29,6 +29,10 @@ const STATUS_STYLE: Record<string, string> = {
   CANCELLED: "bg-[#f1f1f3] text-[#7b7b82]",
   PENDING: "bg-[#f1f1f3] text-[#606067]",
   DONE: "bg-[#e9f6ef] text-[#1f7a4d]",
+  SCHEDULED: "bg-[#eef0ff] text-[#3b45b8]",
+  ISSUED: "bg-[#e9f6ef] text-[#1f7a4d]",
+  RENDERING: "bg-[#eef0ff] text-[#3b45b8]",
+  READY: "bg-[#e9f6ef] text-[#1f7a4d]",
 };
 
 export const statusLabel = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
@@ -110,4 +114,17 @@ export const ACTION_LABEL: Record<string, string> = {
   "project.milestone.status": "Milestone updated",
   "project.milestone.removed": "Milestone removed",
   "project.update.posted": "Update posted",
+  "meeting.scheduled": "Meeting scheduled",
+  "meeting.rescheduled": "Meeting rescheduled",
+  "meeting.updated": "Meeting details updated",
+  "meeting.cancelled": "Meeting cancelled",
+  "meeting.completed": "Meeting notes recorded",
+  "meeting.notes.updated": "Meeting notes corrected",
+  "meeting.action.done": "Action completed",
+  "meeting.action.reopened": "Action reopened",
+  "document.created": "Document created",
+  "document.version.created": "New version saved",
+  "document.shared": "Shared with the client",
+  "document.archived": "Archived",
+  "document.downloaded": "PDF downloaded",
 };

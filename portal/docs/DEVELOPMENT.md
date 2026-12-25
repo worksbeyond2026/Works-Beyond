@@ -70,6 +70,14 @@ refused, project creation with WB-P references and date checks, drafts hidden fr
 "all milestones done" check before completion, internal updates never reaching the client, shared updates emailing
 and notifying the client, and a client getting "not found" for another client's project even with its exact id.
 
+Phase 3 adds: meeting invitations with a real calendar file (UTC times, attendees, join link), reschedules updating
+the same calendar event (same UID, higher SEQUENCE), cancellations, the 24 hour reminder job, meetings of another
+client returning "not found", meeting notes becoming a summary document that excludes internal notes, documents
+hidden until shared, PDF downloads whose bytes match the stored SHA-256, later versions staying internal until
+shared, immutable document versions, template versions and file bytes, template edits not changing documents
+already made, hostile markup (`<script>`, remote images) staying plain text, and short, incomplete and long
+(150 row, multipage, A4) PDFs. With `SCREENSHOTS=1` the PDFs are also saved to `test-results/` for review.
+
 ## Phase 2 notes
 
 * **Services** are seeded by migration with the eight services published on worksbeyond.com (same slugs). Packages
@@ -82,6 +90,31 @@ and notifying the client, and a client getting "not found" for another client's 
 * **Updates** are either shared with the client (in-app notification plus email to every active contact) or internal.
 * **Notifications** poll `/api/notifications/unread` every 60 seconds while the tab is visible. No websockets.
 * **Inline styles are blocked** by the Content-Security-Policy. Use classes, or SVG attributes for dynamic sizes.
+
+## Phase 3 notes
+
+* **Meetings** store times in UTC with the meeting's IANA time zone for display (`src/server/meetings/time.ts`).
+  Invitations are iCalendar files (`ics.ts`): Gmail, Outlook and Apple Mail show them as events. The link is pasted
+  by the admin (Google Meet, Zoom, Teams), so no paid calendar integration is needed. A Google Calendar API
+  integration can be added later without changing the data model (each meeting already has a stable `ics_uid`).
+* **Meeting notes** are structured (summary, requirements, deliverables, decisions, timeline, next steps) plus action
+  items with owner and due date, so transcription or AI extraction can fill them later. Internal notes are separate
+  and never reach the client or a document.
+* **Documents** come from templates. Template text is a small Markdown subset with `{{variables}}`
+  (`src/server/documents/markup.ts`); every character is escaped, so no HTML ever reaches previews or PDFs.
+  Template versions and document versions are immutable (database triggers). Editing creates a new version.
+  A document is invisible to the client until shared; the client then sees exactly the shared version.
+* **PDFs** are rendered once per version by a job (`document.render`) with headless Chromium (`src/server/pdf`):
+  one reused browser, an isolated context per render with JavaScript off, every network request blocked (fonts and
+  logo are inlined), at most two renders at once and a time limit. The PDF is stored with its SHA-256, and every
+  download is served from storage (never regenerated) after an integrity check. Locally the installed Chrome is
+  used; on serverless hosts `@sparticuz/chromium` provides a compatible build.
+* **File storage** uses the `db` driver for now (bytes in `file_blobs`, 10 MB limit per file): private and free.
+  Phase 7 adds Cloudflare R2 for large uploads behind the same functions.
+* **Agreement templates** (service agreement, NDA, SLA, maintenance, retainer, statement of work) are not seeded.
+  The template editor flags them until an admin marks the wording as legally reviewed; editing clears that mark.
+* **Time zone:** Prisma stores UTC without a zone. A migration sets the database default to UTC, and the job worker
+  compares with `now() AT TIME ZONE 'UTC'` explicitly, so jobs run on time whatever the server's zone.
 
 ## Security model
 

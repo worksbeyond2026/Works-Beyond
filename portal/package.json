@@ -20,10 +20,13 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@sparticuz/chromium": "^158.0.1",
     "better-auth": "^1.7.32",
     "next": "^16.5.3",
     "nodemailer": "^11.1.0",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
+    "playwright-core": "^1.66.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -40,7 +43,6 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^10.17.0",
     "eslint-config-next": "^16.5.3",
-    "playwright-core": "^1.66.1",
     "prisma": "^7.10.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3"
