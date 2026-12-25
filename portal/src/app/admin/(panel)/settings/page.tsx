@@ -5,6 +5,9 @@ import { formatPercent } from "@/server/offers/pricing";
 import { company } from "@/server/company";
 import { PageHead } from "@/components/ui";
 import { SettingsForm } from "./SettingsForm";
+import { PaymentSettingsForm } from "./PaymentSettingsForm";
+import { paymentSettingsAction } from "../invoices/actions";
+import { razorpayStatus } from "@/server/payments/razorpay";
 import { saveSettingsAction } from "./actions";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -12,6 +15,10 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage() {
   await requireAdmin();
   const p = await getBusinessProfile();
+  const rz = razorpayStatus();
+  const razorpay = rz.ok
+    ? { ok: true, label: rz.config.mode === "test" ? "Test keys" : "Live keys", note: rz.config.mode === "test" ? `Test mode: no real money moves.${rz.config.webhookSecret ? "" : " Add RAZORPAY_WEBHOOK_SECRET so payments are confirmed even if a client closes the window."}` : `Live payments are approved on the server.${rz.config.webhookSecret ? "" : " Add RAZORPAY_WEBHOOK_SECRET before taking payments."}` }
+    : { ok: false, label: "Not set up", note: rz.reason === "live-not-approved" ? "Live keys are present but not approved. Set RAZORPAY_LIVE_APPROVED only after you have decided to take real payments." : rz.reason === "invalid" ? "The key on the server does not look like a Razorpay key." : "Add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET to the server environment. Clients can still pay by bank or UPI." };
   return (
     <>
       <PageHead eyebrow="Settings" title="Business settings" intro={taxReady(p) ? `GST is set up at ${formatPercent(p.defaultTaxRateBps!)}%.` : "No tax is added to documents until you record a GST registration below."} />
@@ -27,6 +34,7 @@ export default async function SettingsPage() {
           </dl>
           <p className="hint mt-4">No address or registration numbers are printed unless you add them here.</p>
         </aside>
+        <PaymentSettingsForm action={paymentSettingsAction} razorpay={razorpay} values={{ invoiceDueDays: String(p.invoiceDueDays), paymentInstructions: p.paymentInstructions ?? "", upiId: p.upiId ?? "", bankAccountName: p.bankAccountName ?? "", bankName: p.bankName ?? "", bankAccountNumber: p.bankAccountNumber ?? "", bankIfsc: p.bankIfsc ?? "", razorpayEnabled: p.razorpayEnabled, hasQr: !!p.upiQrFileId, version: p.version }} />
       </div>
     </>
   );

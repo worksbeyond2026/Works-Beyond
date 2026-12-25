@@ -2,6 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { env } from "@/server/env";
 import { runDueJobs } from "@/server/jobs/worker";
 import { expireOffers } from "@/server/offers/service";
+import { remindInvoices, repeatInvoices } from "@/server/billing/service";
+import { reconcileRazorpay } from "@/server/payments/service";
 
 export const maxDuration = 60;
 
@@ -13,6 +15,7 @@ export async function GET(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
   const expired = await expireOffers();
-  const result = await runDueJobs({ limit: 50, deadlineMs: 45_000 });
-  return Response.json({ ...result, expiredOffers: expired }, { headers: { "cache-control": "no-store" } });
+  const [reminded, repeated, reconciled] = [await remindInvoices(), await repeatInvoices(), await reconcileRazorpay()];
+  const result = await runDueJobs({ limit: 50, deadlineMs: 40_000 });
+  return Response.json({ ...result, expiredOffers: expired, invoiceReminders: reminded, repeatedInvoices: repeated, reconciled }, { headers: { "cache-control": "no-store" } });
 }

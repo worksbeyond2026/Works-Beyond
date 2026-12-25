@@ -56,3 +56,72 @@ export async function updateBusinessProfile(actor: Actor | null, raw: unknown) {
   if (!r.count) throw new AppError("CONFLICT", "Someone else changed the settings. Reload and try again.");
   await audit(actor, { action: "settings.updated", entityType: "BusinessProfile", entityId: "default", details: { taxRegistered: input.taxRegistered, taxRateBps: input.defaultTaxRateBps } });
 }
+
+/* ─── Payment settings ────────────────────────────────────────────────────── */
+
+const paymentSchema = z
+  .object({
+    invoiceDueDays: z.coerce.number({ message: "Enter a number of days." }).int().min(0, "0 or more days.").max(120, "At most 120 days."),
+    paymentInstructions: optionalText(3000),
+    upiId: optionalText(120),
+    bankAccountName: optionalText(120),
+    bankName: optionalText(120),
+    bankAccountNumber: optionalText(24).transform((v) => v?.replace(/\s+/g, "")),
+    bankIfsc: optionalText(11).transform((v) => v?.toUpperCase()),
+    razorpayEnabled: z.enum(["on"]).optional().transform((v) => v === "on"),
+    removeQr: z.enum(["on"]).optional().transform((v) => v === "on"),
+    version: z.coerce.number().int().min(1),
+  })
+  .superRefine((v, ctx) => {
+    if (v.upiId && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z][A-Za-z0-9]{1,30}$/.test(v.upiId)) ctx.addIssue({ code: "custom", path: ["upiId"], message: "Enter a UPI ID like name@bank." });
+    if (v.bankAccountNumber && !/^\d{6,20}$/.test(v.bankAccountNumber)) ctx.addIssue({ code: "custom", path: ["bankAccountNumber"], message: "Digits only, 6 to 20." });
+    if (v.bankIfsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(v.bankIfsc)) ctx.addIssue({ code: "custom", path: ["bankIfsc"], message: "Enter an 11 character IFSC like HDFC0001234." });
+  });
+
+/** QR images only (PNG or JPEG), checked by content. */
+function qrType(b: Uint8Array) {
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  return null;
+}
+
+export async function updatePaymentSettings(actor: Actor | null, raw: unknown, qr: { bytes: Uint8Array; filename: string } | null) {
+  assertAdmin(actor);
+  const input = parse(paymentSchema, raw);
+  const type = qr ? qrType(qr.bytes) : null;
+  if (qr && (!type || qr.bytes.length > 600_000)) throw new AppError("INVALID", "Upload the UPI QR as a PNG or JPEG under 600 KB.", { qr: "PNG or JPEG under 600 KB." });
+  const { razorpayStatus } = await import("../payments/razorpay");
+  if (input.razorpayEnabled && !razorpayStatus().ok) throw new AppError("INVALID", "Razorpay keys are not configured on the server, so it cannot be turned on yet.", { razorpayEnabled: "Configure the keys first." });
+  await getBusinessProfile();
+  await db.$transaction(async (tx) => {
+    const { putFile } = await import("../storage");
+    const file = qr ? await putFile(tx, { bytes: qr.bytes, filename: `upi-qr.${type === "image/png" ? "png" : "jpg"}`, contentType: type!, prefix: "settings" }) : null;
+    const r = await tx.businessProfile.updateMany({
+      where: { id: "default", version: input.version },
+      data: {
+        invoiceDueDays: input.invoiceDueDays, paymentInstructions: input.paymentInstructions ?? null, upiId: input.upiId ?? null, bankAccountName: input.bankAccountName ?? null,
+        bankName: input.bankName ?? null, bankAccountNumber: input.bankAccountNumber ?? null, bankIfsc: input.bankIfsc ?? null, razorpayEnabled: input.razorpayEnabled,
+        ...(file ? { upiQrFileId: file.id } : input.removeQr ? { upiQrFileId: null } : {}), version: { increment: 1 },
+      },
+    });
+    if (!r.count) throw new AppError("CONFLICT", "Someone else changed the settings. Reload and try again.");
+    // Account details are not written to the audit log; only which ones changed.
+    await audit(actor, { action: "settings.payments.updated", entityType: "BusinessProfile", entityId: "default", details: { razorpayEnabled: input.razorpayEnabled, upi: !!input.upiId, bank: !!input.bankAccountNumber, qr: file ? "replaced" : input.removeQr ? "removed" : "kept" } }, tx);
+  });
+}
+
+export async function getUpiQr() {
+  const p = await getBusinessProfile();
+  if (!p.upiQrFileId) return null;
+  const { readFile } = await import("../storage");
+  return readFile(p.upiQrFileId);
+}
+
+export async function setClientPaymentOptions(actor: Actor | null, clientId: string, raw: unknown) {
+  assertAdmin(actor);
+  const v = parse(z.object({ allowManualPayment: z.enum(["on"]).optional().transform((x) => x === "on"), allowRazorpay: z.enum(["on"]).optional().transform((x) => x === "on") }), raw);
+  if (!v.allowManualPayment && !v.allowRazorpay) throw new AppError("INVALID", "Allow at least one way to pay.");
+  const r = await db.client.updateMany({ where: { id: clientId }, data: { allowManualPayment: v.allowManualPayment, allowRazorpay: v.allowRazorpay } });
+  if (!r.count) throw new AppError("NOT_FOUND", "Client not found.");
+  await audit(actor, { action: "client.payment-options.updated", entityType: "Client", entityId: clientId, clientId, details: v });
+}

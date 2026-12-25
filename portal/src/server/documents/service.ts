@@ -188,10 +188,20 @@ export async function createDocument(actor: Actor | null, raw: unknown, txIn?: T
 }
 
 
+/** Invoice numbers contain slashes (WB/2026-27/0001); file names use hyphens instead. */
+const fileSafe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "-");
+
 /** Proposals and quotations own their documents: their text comes from the frozen offer, never edited here. */
 async function assertNotOfferDocument(tx: Tx, documentId: string) {
   const o = await tx.offer.findUnique({ where: { documentId }, select: { reference: true } });
   if (o) throw new AppError("CONFLICT", `This document belongs to ${o.reference}. Change it from the ${o.reference.startsWith("WB-Q") ? "quotation" : "proposal"} instead.`);
+  const [inv, rcpt, cn] = await Promise.all([
+    tx.invoice.findUnique({ where: { documentId }, select: { number: true } }),
+    tx.receipt.findUnique({ where: { documentId }, select: { number: true } }),
+    tx.creditNote.findUnique({ where: { documentId }, select: { number: true } }),
+  ]);
+  const owner = inv?.number ?? rcpt?.number ?? cn?.number;
+  if (owner) throw new AppError("CONFLICT", `This document is the financial record ${owner} and cannot be edited, shared again or archived here.`);
   const sig = await tx.signatureRequest.findFirst({ where: { documentId, status: { in: ["PENDING", "COMPLETED"] } }, select: { reference: true, status: true } });
   if (sig) throw new AppError("CONFLICT", sig.status === "PENDING" ? `This document is out for signature (${sig.reference}). Cancel that request before changing it.` : `This document is signed (${sig.reference}) and cannot change. Create a new document for changes.`);
 }
@@ -323,8 +333,8 @@ export async function getPdfForDownload(actor: Actor | null, versionId: string) 
   const f = await readFile(v.fileId);
   if (!f) throw notFound("Document");
   await audit(actor, { action: "document.downloaded", entityType: "Document", entityId: v.document.id, clientId: v.document.clientId, details: { version: v.version } });
-  const offer = (v.data ?? {}) as { offer?: string; version?: number };
-  return { ...f, filename: offer.offer ? `${offer.offer}-v${offer.version ?? v.version}.pdf` : `${v.document.reference}-v${v.version}.pdf` };
+  const offer = (v.data ?? {}) as { offer?: string; version?: number; ref?: string };
+  return { ...f, filename: offer.ref ? `${fileSafe(offer.ref)}.pdf` : offer.offer ? `${offer.offer}-v${offer.version ?? v.version}.pdf` : `${v.document.reference}-v${v.version}.pdf` };
 }
 
 /* ─── Rendering job ───────────────────────────────────────────────────────── */
@@ -341,24 +351,28 @@ export async function renderDocumentVersion(versionId: string) {
     const { renderPdf } = await import("../pdf/render");
     const { documentHtml } = await import("../pdf/layout");
     const { putFile } = await import("../storage");
-    const data = (v.data ?? {}) as { issuedOn?: string; offer?: string; version?: number; validUntil?: string; total?: string };
+    const data = (v.data ?? {}) as { issuedOn?: string; offer?: string; version?: number; validUntil?: string; total?: string; ref?: string; typeLabel?: string; meta?: [string, string][] };
     const issued = data.issuedOn;
-    // Proposals and quotations carry their own reference and version, which the client knows them by.
-    const ref = data.offer ?? d.reference;
+    // Proposals and quotations carry their own reference and version; invoices, receipts and credit
+    // notes their own number and header details. Those are what the client knows them by.
+    const ref = data.ref ?? data.offer ?? d.reference;
     const ver = data.offer && data.version ? data.version : v.version;
-    const typeLabel = documentTypeLabel[d.type as DocumentTypeValue];
+    const typeLabel = data.typeLabel ?? documentTypeLabel[d.type as DocumentTypeValue];
     const html = documentHtml({
       typeLabel,
       title: d.title,
       reference: ref,
-      meta: data.offer
+      meta: data.meta
+        ? data.meta
+        : data.offer
         ? [["Reference", `${ref} · v${ver}`], ["Client", d.client.companyName], ["Date", fmtDate(issued ? new Date(issued) : new Date())], ["Valid until", data.validUntil ? fmtDate(new Date(data.validUntil)) : "As stated"], ...(data.total ? [["Total", data.total] as [string, string]] : [])]
         : [["Reference", `${ref} · v${ver}`], ["Client", d.client.companyName], ["Project", d.project?.name ?? "General"], ["Date", fmtDate(issued ? new Date(issued) : new Date())]],
       bodyHtml: renderMarkup(v.body),
     });
-    const pdf = await renderPdf(html, { title: d.title, subject: `${typeLabel} ${ref}`, keywords: [ref, "Works Beyond"], footer: `Works Beyond · ${ref} v${ver} · Confidential` });
+    const label = data.ref ? ref : `${ref} v${ver}`;
+    const pdf = await renderPdf(html, { title: d.title, subject: `${typeLabel} ${ref}`, keywords: [ref, "Works Beyond"], footer: `Works Beyond · ${label} · Confidential` });
     await db.$transaction(async (tx) => {
-      const f = await putFile(tx, { bytes: pdf.bytes, filename: `${ref}-v${ver}.pdf`, contentType: "application/pdf", clientId: d.clientId, prefix: `documents/${d.id}` });
+      const f = await putFile(tx, { bytes: pdf.bytes, filename: `${fileSafe(label)}.pdf`, contentType: "application/pdf", clientId: d.clientId, prefix: `documents/${d.id}` });
       await tx.documentVersion.update({ where: { id: versionId }, data: { pdfStatus: "READY", fileId: f.id, pageCount: pdf.pages } });
     });
   } catch (err) {
@@ -384,7 +398,7 @@ export async function retryRender(actor: Actor | null, versionId: string) {
  */
 export async function appendSystemDocumentVersion(
   tx: Tx,
-  input: { documentId: string | null; type: DocumentTypeValue; title: string; clientId: string; projectId: string | null; body: string; data: Prisma.InputJsonValue; actorId: string },
+  input: { documentId: string | null; type: DocumentTypeValue; title: string; clientId: string; projectId: string | null; body: string; data: Prisma.InputJsonValue; actorId: string | null },
 ) {
   let documentId = input.documentId;
   let version = 1;

@@ -1,24 +1,27 @@
-// End to end tests of Phases 1 to 5 against the real built app and a real PostgreSQL test database.
+// End to end tests of Phases 1 to 6 against the real built app and a real PostgreSQL test database.
 // Covers: security headers, route guards, sign-up lockout, admin password + TOTP, rate limits,
 // client registration in the browser, invitations, client email OTP, tenant isolation,
 // access revocation, audit immutability and concurrent numbering.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { chromium } from "playwright-core";
 import { PDFDocument } from "pdf-lib";
 import { ADMIN, BASE, agent, db, pool, createRunDatabase, dropRunDatabase, startServer, totp, waitForMail, mailsFor } from "./helpers.mjs";
+import { startRazorpayMock, sendWebhook } from "./razorpay-mock.mjs";
 
 const CHROME = process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const startedAt = new Date();
 let server;
 let browser;
 let totpSecret;
+let mock;
 const admin = agent("203.0.113.1");
 const ids = {};
 
 before(async () => {
   await createRunDatabase();
+  mock = await startRazorpayMock();
   server = await startServer();
   browser = await chromium.launch({ executablePath: CHROME, headless: true });
 });
@@ -27,6 +30,7 @@ after(async () => {
   if (server) { const fs = await import("node:fs/promises"); await fs.mkdir("test-results", { recursive: true }); await fs.writeFile("test-results/server.log", server.log()); }
   server?.stop();
   await new Promise((r) => setTimeout(r, 500));
+  await mock?.stop();
   await dropRunDatabase();
 });
 
@@ -1071,6 +1075,385 @@ test("declining stops a request, and uploaded signatures are cleaned and checked
   await ctx.close();
 });
 
+/* ─── Phase 6: invoices and payments ─────────────────────────────────────── */
+
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+const proofFile = (name = "upi.png") => ({ name, mimeType: "image/png", buffer: PNG });
+async function invoicePdfs(rows, timeout = 60_000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const r = await sql(`SELECT dv.id, dv.pdf_status FROM document_versions dv WHERE dv.document_id = ANY($1)`, [rows]);
+    if (r.length === rows.length && r.every((x) => x.pdf_status === "READY")) return r.map((x) => x.id);
+    if (r.some((x) => x.pdf_status === "FAILED")) throw new Error("a billing PDF failed");
+    await tick();
+    await new Promise((res) => setTimeout(res, 1200));
+  }
+  throw new Error("billing PDFs not ready in time");
+}
+
+test("invoices are numbered only when issued, frozen, and counted as paid only after the owner checks the bank", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+
+  // Payment details shown to clients. Only a made up UPI ID; no bank account is typed in tests.
+  await page.goto(`${BASE}/admin/settings`);
+  assert.ok(await page.isVisible("text=Test keys"), "test keys are recognised as test mode");
+  await page.fill("#upiId", "not a upi");
+  await page.click("button:has-text('Save payment settings')");
+  await page.waitForSelector("text=Enter a UPI ID like name@bank.");
+  await page.fill("#upiId", "worksbeyond.test@testbank");
+  await page.fill("#paymentInstructions", "Quote the invoice number with every payment.");
+  await page.check("input[name=razorpayEnabled]");
+  await page.click("button:has-text('Save payment settings')");
+  await page.waitForSelector("text=Payment settings saved.");
+  const [bp] = await sql("SELECT upi_id, razorpay_enabled FROM business_profile");
+  assert.deepEqual([bp.upi_id, bp.razorpay_enabled], ["worksbeyond.test@testbank", true]);
+
+  // The advance from the accepted quotation: 50% of 26,800 plus 18% GST = 15,812.
+  await page.goto(`${BASE}/admin/invoices/new?offerId=${ids.qa}`);
+  await page.click("label:has-text('Advance (50%)')");
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/invoices\/[^/?]+\?created=1/);
+  ids.inv1 = new URL(page.url()).pathname.split("/").pop();
+  let [inv] = await sql("SELECT number, status, kind FROM invoices WHERE id = $1", [ids.inv1]);
+  assert.deepEqual([inv.number, inv.status, inv.kind], [null, "DRAFT", "ADVANCE"], "a draft has no number yet");
+  assert.equal((await clientA.get(`/portal/invoices/${ids.inv1}`)).status, 404, "drafts are invisible to the client");
+  await page.goto(`${BASE}/admin/invoices/${ids.inv1}?tab=preview`);
+  const preview = await page.textContent("main");
+  for (const s of ["Tax invoice", "₹13,400", "₹15,812", "worksbeyond.test@testbank"]) assert.ok(preview.includes(s), `preview shows ${s}`);
+
+  const since = new Date();
+  await page.click("button:has-text('Issue invoice')");
+  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  [inv] = await sql("SELECT number, status, total_minor::text AS total, tax_minor::text AS tax, issue_date, content_hash, document_id FROM invoices WHERE id = $1", [ids.inv1]);
+  assert.match(inv.number, /^WB\/\d{4}-\d{2}\/0001$/);
+  assert.deepEqual([inv.status, inv.total, inv.tax], ["ISSUED", "1581200", "241200"]);
+  assert.ok(inv.issue_date && inv.content_hash && inv.document_id);
+  ids.inv1Number = inv.number;
+  const mail = await waitForMail("asha@alpha.example.test", since, (m) => m.subject.includes(inv.number));
+  assert.match(mail.subject, /₹15,812 due/);
+
+  // Issued means frozen, even directly in the database.
+  await rejects("UPDATE invoices SET total_minor = 1 WHERE id = $1", [ids.inv1], /issued invoice cannot be changed/);
+  await rejects("UPDATE invoices SET status = 'DRAFT' WHERE id = $1", [ids.inv1], /cannot go back to draft/);
+  await rejects("DELETE FROM invoices WHERE id = $1", [ids.inv1], /issued invoice cannot be deleted/);
+  await rejects("UPDATE invoice_items SET unit_minor = 1 WHERE invoice_id = $1", [ids.inv1], /lines of an issued invoice/);
+  await rejects("UPDATE invoices SET number = 'WB/2026-27/12' WHERE id = $1", [ids.inv1], /issued invoice cannot be changed/);
+
+  await pdfReady(page);
+  const href = await page.getAttribute("a:has-text('Download PDF')", "href");
+  const pdf = await admin.get(href);
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.headers.get("content-disposition") ?? "", /WB-\d{4}-\d{2}-0001/);
+
+  // The client sees it, with both ways to pay, and tells us about a UPI payment.
+  const c = await clientPage();
+  confirmDialogs(c.page);
+  await c.page.goto(`${BASE}/portal/invoices`);
+  assert.ok((await c.page.textContent("main")).includes(inv.number));
+  await c.page.goto(`${BASE}/portal/invoices/${ids.inv1}`);
+  const seen = await c.page.textContent("main");
+  for (const s of ["₹15,812", "worksbeyond.test@testbank", "Pay ₹15,812 online", "Already paid?"]) assert.ok(seen.includes(s), `client sees ${s}`);
+  await c.page.fill("#mp-amount", "5000");
+  await c.page.fill("#mp-ref", "UTR4455667788");
+  await c.page.click("button:has-text('Tell us about this payment')");
+  await c.page.waitForSelector("text=Upload the payment screenshot or bank advice.");
+  assert.equal(await c.page.inputValue("#mp-ref"), "UTR4455667788", "the form keeps what was typed");
+  await c.page.setInputFiles("#mp-proof", { name: "fake.png", mimeType: "image/png", buffer: Buffer.from("not really an image") });
+  await c.page.click("button:has-text('Tell us about this payment')");
+  await c.page.waitForSelector("text=Upload a PNG or JPEG screenshot, or a PDF.");
+  await c.page.setInputFiles("#mp-proof", proofFile());
+  await c.page.fill("#mp-amount", "20000");
+  await c.page.click("button:has-text('Tell us about this payment')");
+  await c.page.waitForSelector("text=At most");
+  await c.page.fill("#mp-amount", "5000");
+  await c.page.setInputFiles("#mp-proof", proofFile());
+  const adminSince = new Date();
+  await c.page.click("button:has-text('Tell us about this payment')");
+  await c.page.waitForSelector("text=We will check our bank records");
+  let [p1] = await sql("SELECT id, status, amount_minor::text AS amount, proof_file_id FROM payments WHERE invoice_id = $1", [ids.inv1]);
+  [inv] = await sql("SELECT status, paid_minor::text AS paid FROM invoices WHERE id = $1", [ids.inv1]);
+  assert.deepEqual([p1.status, p1.amount, inv.status, inv.paid], ["SUBMITTED", "500000", "ISSUED", "0"], "a screenshot alone never marks anything paid");
+  assert.ok(p1.proof_file_id);
+  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, adminSince, (m) => m.subject.includes(inv.number ?? ids.inv1Number));
+
+  // The same UTR cannot be reported twice, in any spelling.
+  await c.page.reload();
+  await c.page.fill("#mp-amount", "5000");
+  await c.page.fill("#mp-ref", "utr 4455-667788");
+  await c.page.setInputFiles("#mp-proof", proofFile());
+  await c.page.click("button:has-text('Tell us about this payment')");
+  await c.page.waitForSelector("text=This transaction reference has already been recorded.");
+
+  // The proof is private: the owning client and the admin can open it, nobody signed out can.
+  assert.equal((await clientA.get(`/api/payments/${p1.id}/proof`)).headers.get("content-type"), "image/png");
+  assert.equal((await agent().get(`/api/payments/${p1.id}/proof`)).status, 401);
+  const proof = await admin.get(`/api/payments/${p1.id}/proof`);
+  assert.equal(proof.status, 200);
+  assert.match(proof.headers.get("content-security-policy") ?? "", /sandbox/);
+
+  // The owner confirms it: balance, status and a numbered receipt follow.
+  const receiptSince = new Date();
+  await page.goto(`${BASE}/admin/invoices/${ids.inv1}`);
+  assert.ok(await page.isVisible("text=Reported by the client"));
+  await page.click("button:has-text('Confirm received')");
+  await page.waitForSelector("text=/Receipt WB-R-0001/");
+  [inv] = await sql("SELECT status, paid_minor::text AS paid FROM invoices WHERE id = $1", [ids.inv1]);
+  assert.deepEqual([inv.status, inv.paid], ["PARTIALLY_PAID", "500000"]);
+  const [r1] = await sql("SELECT number, amount_minor::text AS amount, balance_after_minor::text AS balance FROM receipts WHERE payment_id = $1", [p1.id]);
+  assert.deepEqual([r1.number, r1.amount, r1.balance], ["WB-R-0001", "500000", "1081200"]);
+  await waitForMail("asha@alpha.example.test", receiptSince, (m) => m.subject.startsWith("Payment received: ₹5,000"));
+  await rejects("UPDATE payments SET amount_minor = 1 WHERE id = $1", [p1.id], /recorded payment cannot be changed/);
+  await rejects("UPDATE payments SET status = 'REJECTED' WHERE id = $1", [p1.id], /reviewed payment cannot change status/);
+  await rejects("DELETE FROM payments WHERE id = $1", [p1.id], /Payments cannot be deleted/);
+  await rejects("UPDATE receipts SET amount_minor = 1 WHERE payment_id = $1", [p1.id], /cannot be changed/);
+
+  // A second report that the owner cannot find is rejected with a reason the client sees.
+  await c.page.goto(`${BASE}/portal/invoices/${ids.inv1}`);
+  await c.page.selectOption("#mp-method", "BANK_TRANSFER");
+  await c.page.fill("#mp-amount", "1000");
+  await c.page.fill("#mp-ref", "NEFT0099887766");
+  await c.page.setInputFiles("#mp-proof", proofFile("neft.png"));
+  await c.page.click("button:has-text('Tell us about this payment')");
+  await c.page.waitForSelector("text=We will check our bank records");
+  await page.reload();
+  await page.click("button:text-is('Reject')");
+  await page.click("button:has-text('Reject and tell the client')");
+  await page.waitForSelector(".field-error, .alert-error");
+  await page.fill("#rv-reason", "We could not find this transfer in our account.");
+  await page.click("button:has-text('Reject and tell the client')");
+  await page.waitForSelector("text=Rejected: We could not find this transfer");
+  await waitForMail("asha@alpha.example.test", receiptSince, (m) => m.subject.startsWith("We could not confirm your payment"));
+  [inv] = await sql("SELECT paid_minor::text AS paid FROM invoices WHERE id = $1", [ids.inv1]);
+  assert.equal(inv.paid, "500000", "a rejected report changes nothing");
+
+  // Money the owner already has is recorded directly; a credit note lowers what is owed.
+  await page.click("button:has-text('Record a payment')");
+  await page.selectOption("#rp-method", "CASH");
+  await page.fill("#rp-amount", "2000");
+  await page.click("button:has-text('Record payment')");
+  await page.waitForSelector("text=Payment recorded.");
+  await page.click("button:has-text('Issue a credit note')");
+  await page.fill("#cn-amount", "812");
+  await page.click("button:has-text('Issue credit note')");
+  await page.waitForSelector(".field-error, .alert-error");
+  await page.fill("#cn-reason", "Goodwill discount agreed on the call.");
+  await page.click("button:has-text('Issue credit note')");
+  await page.waitForSelector("text=/Credit note CN\\/\\d{4}-\\d{2}\\/0001 issued/");
+  [inv] = await sql("SELECT status, paid_minor::text AS paid, credited_minor::text AS credited, total_minor::text AS total FROM invoices WHERE id = $1", [ids.inv1]);
+  assert.deepEqual([inv.status, inv.paid, inv.credited, inv.total], ["PARTIALLY_PAID", "700000", "81200", "1581200"], "the invoice total never changes");
+  const [cn] = await sql("SELECT amount_minor::text AS amount, taxable_minor::text AS taxable, tax_minor::text AS tax, document_id FROM credit_notes WHERE invoice_id = $1", [ids.inv1]);
+  assert.deepEqual([cn.amount, BigInt(cn.taxable) + BigInt(cn.tax)], ["81200", 81200n], "credit note tax is split from its amount");
+  await rejects("DELETE FROM credit_notes WHERE invoice_id = $1", [ids.inv1], /cannot be deleted/);
+  await rejects("UPDATE invoices SET credited_minor = 0 WHERE id = $1", [ids.inv1], /issued invoice cannot be changed|Credit notes cannot be undone/);
+  await page.reload();
+  assert.equal(await page.locator("button:has-text('Cancel invoice')").count(), 0, "a credited invoice can no longer be cancelled");
+
+  // Every billing PDF is produced, and the client can download the receipts.
+  const docs = (await sql("SELECT document_id FROM receipts WHERE invoice_id = $1 UNION ALL SELECT document_id FROM credit_notes WHERE invoice_id = $1", [ids.inv1])).map((r) => r.document_id);
+  const versionIds = await invoicePdfs(docs);
+  for (const v of versionIds) {
+    const r = await clientA.get(`/api/documents/${v}/pdf`);
+    assert.equal(r.status, 200, "the client can download receipts and credit notes");
+  }
+  if (process.env.SCREENSHOTS) {
+    const fs = await import("node:fs/promises");
+    await fs.mkdir("test-results", { recursive: true });
+    for (const [name, url] of [["invoice", href], ["receipt", `/api/documents/${versionIds[0]}/pdf`], ["credit-note", `/api/documents/${versionIds.at(-1)}/pdf`]]) {
+      const res = await fetch(BASE + url, { headers: { cookie: admin.cookieHeader() } });
+      await fs.writeFile(`test-results/${name}.pdf`, Buffer.from(await res.arrayBuffer()));
+    }
+  }
+  assert.deepEqual(errors, []);
+  assert.deepEqual(c.errors, []);
+  await c.ctx.close();
+  await ctx.close();
+});
+
+test("online payments count only once Razorpay itself confirms them, however the news arrives", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  const c = await clientPage();
+  confirmDialogs(c.page);
+
+  // Paying the rest of the advance through checkout.
+  mock.state.outcome = "captured";
+  await c.page.goto(`${BASE}/portal/invoices/${ids.inv1}`);
+  await c.page.click("button:has-text('Pay ₹8,000 online')");
+  await c.page.waitForSelector("text=Payment received. Thank you.", { timeout: 15_000 }).catch((e) => { throw new Error(`${e.message}\n${c.errors.join("\n")}`); });
+  let [inv] = await sql("SELECT status, paid_minor::text AS paid FROM invoices WHERE id = $1", [ids.inv1]);
+  assert.deepEqual([inv.status, inv.paid], ["PAID", "1500000"]);
+  const [online] = await sql("SELECT id, provider_payment_id, amount_minor::text AS amount, source, method FROM payments WHERE invoice_id = $1 AND method = 'RAZORPAY'", [ids.inv1]);
+  assert.deepEqual([online.amount, online.source], ["800000", "RAZORPAY"]);
+  const [order] = await sql("SELECT status, mode FROM razorpay_orders WHERE invoice_id = $1", [ids.inv1]);
+  assert.deepEqual([order.status, order.mode], ["PAID", "test"]);
+
+  // Razorpay then sends its webhooks, more than once and out of order: nothing is counted twice.
+  const entity = mock.payments.get(online.provider_payment_id);
+  const first = await sendWebhook(BASE, "payment.captured", { payment: entity });
+  assert.deepEqual([first.status, first.text], [200, "ok"]);
+  assert.equal((await sendWebhook(BASE, "payment.captured", { payment: entity }, { eventId: first.eventId })).text, "duplicate");
+  assert.equal((await sendWebhook(BASE, "payment.authorized", { payment: { ...entity, status: "authorized" } })).status, 200);
+  assert.equal((await sendWebhook(BASE, "order.paid", { payment: entity, order: { id: entity.order_id } })).status, 200);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM payments WHERE provider_payment_id = $1", [entity.id]))[0].n, 1);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM receipts WHERE invoice_id = $1", [ids.inv1]))[0].n, 3);
+
+  // Forged or broken webhooks are refused before anything is read.
+  assert.equal((await sendWebhook(BASE, "payment.captured", { payment: entity }, { signature: "a".repeat(64) })).status, 400);
+  assert.equal((await sendWebhook(BASE, "payment.captured", { payment: entity }, { secret: "not-the-secret" })).status, 400);
+  assert.equal((await sendWebhook(BASE, "payment.captured", { payment: entity }, { eventId: "" })).status, 400);
+  const tampered = JSON.stringify({ event: "payment.captured", payload: { payment: { entity } } });
+  const signed = await sendWebhook(BASE, "x", {}, { raw: tampered });
+  assert.equal(signed.status, 200);
+  const sigOfOriginal = createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET).update(tampered).digest("hex");
+  assert.equal((await sendWebhook(BASE, "x", {}, { raw: tampered.replace("captured", "failed"), signature: sigOfOriginal })).status, 400, "the signature covers the exact raw body");
+  await rejects("UPDATE webhook_events SET payload = '{}' WHERE event_id = $1", [first.eventId], /webhook event cannot be changed/);
+  await rejects("DELETE FROM webhook_events WHERE event_id = $1", [first.eventId], /Webhook events are kept/);
+
+  // A second invoice that allows part payments: the milestone on launch.
+  await page.goto(`${BASE}/admin/invoices/new?offerId=${ids.qa}`);
+  await page.click("label:has-text('On launch (50%)')");
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/invoices\/[^/?]+\?created=1/);
+  ids.inv2 = new URL(page.url()).pathname.split("/").pop();
+  await page.check("input[name=allowPartial]");
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector("text=Draft saved.");
+  await page.click("button:has-text('Issue invoice')");
+  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  const [inv2] = await sql("SELECT number, kind FROM invoices WHERE id = $1", [ids.inv2]);
+  assert.match(inv2.number, /^WB\/\d{4}-\d{2}\/0002$/, "numbers run on without gaps");
+  assert.equal(inv2.kind, "FINAL");
+
+  // A checkout success with a bad signature is not trusted...
+  mock.state.outcome = "badsig";
+  await c.page.goto(`${BASE}/portal/invoices/${ids.inv2}`);
+  await c.page.fill("#pay-amount", "5000");
+  await c.page.click("button:has-text('Pay online')");
+  await c.page.waitForSelector("text=We could not verify this payment.");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM payments WHERE invoice_id = $1", [ids.inv2]))[0].n, 0);
+  // ...but Razorpay did capture it, so its webhook settles it from Razorpay's own record.
+  const badsig = [...mock.payments.values()].at(-1);
+  assert.equal((await sendWebhook(BASE, "payment.captured", { payment: badsig })).status, 200);
+  assert.equal((await sql("SELECT amount_minor::text AS a FROM payments WHERE provider_payment_id = $1", [badsig.id]))[0]?.a, "500000");
+
+  // A failed and a cancelled attempt change no money.
+  mock.state.outcome = "failed";
+  await c.page.reload();
+  await c.page.fill("#pay-amount", "5000");
+  await c.page.click("button:has-text('Pay online')");
+  await c.page.waitForSelector("text=The payment failed");
+  mock.state.outcome = "dismiss";
+  await c.page.click("button:has-text('Pay online')");
+  await c.page.waitForSelector("text=Payment cancelled. Nothing was charged.");
+  const [failedOrder] = await sql("SELECT provider_order_id, status, last_error FROM razorpay_orders WHERE invoice_id = $1 AND last_error IS NOT NULL", [ids.inv2]);
+  assert.match(failedOrder.last_error, /declined/);
+
+  // An amount the browser was not given is never accepted: the remaining 10,812, part paid by hand-typed value.
+  await c.page.fill("#pay-amount", "999999");
+  await c.page.click("button:has-text('Pay online')");
+  await c.page.waitForSelector("text=/At most ₹10,812/");
+
+  // A payment that is only authorised is captured by the server, for the order's amount.
+  mock.state.outcome = "authorized";
+  await c.page.fill("#pay-amount", "10812");
+  await c.page.click("button:has-text('Pay online')");
+  await c.page.waitForSelector("text=Payment received. Thank you.");
+  assert.ok(mock.state.calls.some((x) => /\/capture$/.test(x)), "the server captured the payment");
+  let [i2] = await sql("SELECT status, paid_minor::text AS paid FROM invoices WHERE id = $1", [ids.inv2]);
+  assert.deepEqual([i2.status, i2.paid], ["PAID", "1581200"]);
+
+  // A payment on one of our orders for a different amount is flagged, not counted.
+  const odd = mock.pay(failedOrder.provider_order_id, "captured", { amount: 150 });
+  assert.equal((await sendWebhook(BASE, "payment.captured", { payment: odd })).status, 200);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM payments WHERE provider_payment_id = $1", [odd.id]))[0].n, 0);
+  assert.match((await sql("SELECT last_error FROM razorpay_orders WHERE provider_order_id = $1", [failedOrder.provider_order_id]))[0].last_error, /mismatch/);
+  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, startedAt, (m) => m.subject.startsWith("Payment needs checking"));
+
+  // Refunds go through Razorpay and count only when Razorpay reports them processed.
+  mock.state.refundStatus = "pending";
+  const refundSince = new Date();
+  await page.goto(`${BASE}/admin/invoices/${ids.inv1}`);
+  const row = page.locator("li", { hasText: "by Razorpay" });
+  await row.locator("button:text-is('Refund')").click();
+  await row.locator("input[name=amount]").fill("1000");
+  await row.locator("input[name=reason]").fill("Part of the work was dropped.");
+  await row.locator("button:text-is('Refund')").click();
+  await page.waitForSelector("text=Refund sent to Razorpay.");
+  const [rf] = await sql("SELECT status, provider_refund_id FROM refunds WHERE payment_id = $1", [online.id]);
+  assert.equal(rf.status, "PENDING");
+  [inv] = await sql("SELECT status, paid_minor::text AS paid FROM invoices WHERE id = $1", [ids.inv1]);
+  assert.deepEqual([inv.status, inv.paid], ["PAID", "1500000"], "nothing changes until Razorpay processes it");
+  mock.refunds.get(rf.provider_refund_id).status = "processed";
+  const ev = await sendWebhook(BASE, "refund.processed", { refund: mock.refunds.get(rf.provider_refund_id), payment: entity });
+  assert.equal(ev.status, 200);
+  assert.equal((await sendWebhook(BASE, "refund.processed", { refund: mock.refunds.get(rf.provider_refund_id) })).status, 200);
+  [inv] = await sql("SELECT status, paid_minor::text AS paid FROM invoices WHERE id = $1", [ids.inv1]);
+  assert.deepEqual([inv.status, inv.paid], ["PARTIALLY_PAID", "1400000"]);
+  assert.equal((await sql("SELECT refunded_minor::text AS r FROM payments WHERE id = $1", [online.id]))[0].r, "100000", "applied once");
+  await waitForMail("asha@alpha.example.test", refundSince, (m) => m.subject.startsWith("Refund of ₹1,000"));
+  await rejects("UPDATE refunds SET status = 'FAILED' WHERE payment_id = $1", [online.id], /finished refund cannot change status/);
+
+  // The client sees the history with downloadable receipts.
+  await c.page.goto(`${BASE}/portal/invoices/${ids.inv1}`);
+  const hist = await c.page.textContent("main");
+  for (const s of ["Receipt WB-R-0001", "₹1,000 refunded", "Not confirmed"]) assert.ok(hist.includes(s), `history shows ${s}`);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(c.errors.filter((e) => !/the server responded with a status of 4\d\d/.test(e)), []);
+  await c.ctx.close();
+  await ctx.close();
+});
+
+test("invoices stay private to their client, and cancelling keeps the number", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await page.goto(`${BASE}/admin/invoices/new?clientId=${ids.b}`);
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/invoices\/[^/?]+\?created=1/);
+  ids.invB = new URL(page.url()).pathname.split("/").pop();
+  await page.fill("#item-name-0", "Brand workshop");
+  await page.fill("#item-unit-0", "abc");
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector(".field-error");
+  await page.fill("#item-unit-0", "12000");
+  await page.fill("#item-sac-0", "998391");
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector("text=Draft saved.");
+  await page.click("button:has-text('Issue invoice')");
+  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  const [b] = await sql("SELECT number, client_id FROM invoices WHERE id = $1", [ids.invB]);
+  assert.match(b.number, /\/0003$/);
+
+  // Client A cannot see, pay or report payments on Beta's invoice.
+  assert.equal((await clientA.get(`/portal/invoices/${ids.invB}`)).status, 404);
+  assert.doesNotMatch((await clientA.get("/portal/invoices")).text, /Brand workshop/);
+
+  // Cancelling needs a reason and keeps the number used.
+  await page.click("button:has-text('Cancel invoice')");
+  await page.click("button:has-text('Cancel and notify')");
+  await page.waitForSelector(".field-error, .alert-error");
+  await page.fill("#ci-reason", "Raised against the wrong company.");
+  await page.click("button:has-text('Cancel and notify')");
+  await page.waitForSelector("text=Cancelled: Raised against the wrong company.");
+  const [bc] = await sql("SELECT number, status, cancel_reason FROM invoices WHERE id = $1", [ids.invB]);
+  assert.deepEqual([bc.number, bc.status], [b.number, "CANCELLED"]);
+  await rejects("UPDATE invoices SET status = 'ISSUED' WHERE id = $1", [ids.invB], /cannot change status/);
+
+  // A draft left for the screenshots.
+  await page.goto(`${BASE}/admin/invoices/new?clientId=${ids.a}`);
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/invoices\/[^/?]+\?created=1/);
+  ids.invDraft = new URL(page.url()).pathname.split("/").pop();
+
+  // The owner's views.
+  await page.goto(`${BASE}/admin/invoices?view=PARTIAL`);
+  assert.ok((await page.textContent("main")).includes(ids.inv1Number));
+  await page.goto(`${BASE}/admin/invoices?view=CANCELLED`);
+  assert.ok((await page.textContent("main")).includes(b.number));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("uninvited or inactive contacts never get a code, and wrong codes are limited", async () => {
   const since = new Date();
   const r = await agent("203.0.113.30").post("/api/auth/email-otp/send-verification-otp", { email: "bala@beta.example.test", type: "sign-in" });
@@ -1147,7 +1530,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: admin.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"], ["admin-signatures", "/admin/signatures"], ["admin-signature", `/admin/signatures/${ids.sr}`], ["admin-signature-upload", `/admin/signatures/${ids.sr2}`], ["admin-signature-new", `/admin/signatures/new?documentId=${ids.dl}`]]) {
+    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"], ["admin-signatures", "/admin/signatures"], ["admin-signature", `/admin/signatures/${ids.sr}`], ["admin-signature-upload", `/admin/signatures/${ids.sr2}`], ["admin-signature-new", `/admin/signatures/new?documentId=${ids.dl}`], ["admin-invoices", "/admin/invoices"], ["admin-invoice", `/admin/invoices/${ids.inv1}`], ["admin-invoice-edit", `/admin/invoices/${ids.invDraft}`], ["admin-invoice-new", `/admin/invoices/new?offerId=${ids.qa}`], ["admin-invoice-cancelled", `/admin/invoices/${ids.invB}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -1176,7 +1559,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: asha.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`], ["portal-signatures", "/portal/signatures"], ["portal-signature", `/portal/signatures/${ids.sr}`]]) {
+    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`], ["portal-signatures", "/portal/signatures"], ["portal-signature", `/portal/signatures/${ids.sr}`], ["portal-invoices", "/portal/invoices"], ["portal-invoice", `/portal/invoices/${ids.inv1}`], ["portal-invoice-paid", `/portal/invoices/${ids.inv2}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

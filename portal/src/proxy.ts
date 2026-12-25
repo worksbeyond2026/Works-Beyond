@@ -20,13 +20,16 @@ export function proxy(request: NextRequest) {
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
+  // Razorpay Checkout runs in its own frames, and only on a client's invoice page.
+  const pay = pathname.startsWith("/portal/invoices/") ? razorpayOrigins() : null;
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'nonce-${nonce}'`,
-    "img-src 'self' blob: data:",
+    `img-src 'self' blob: data:${pay ? ` ${pay.img}` : ""}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${pay ? ` ${pay.connect}` : ""}`,
+    ...(pay ? [`frame-src ${pay.frame}`] : []),
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -41,6 +44,20 @@ export function proxy(request: NextRequest) {
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   return response;
+}
+
+/** Razorpay's hosts, or the local test mock when one is configured for a test key on localhost. */
+function razorpayOrigins() {
+  const mock = process.env.RAZORPAY_CHECKOUT_URL;
+  if (mock && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(mock) && process.env.RAZORPAY_KEY_ID?.startsWith("rzp_test_")) {
+    const o = new URL(mock).origin;
+    return { frame: o, connect: o, img: o };
+  }
+  return {
+    frame: "https://api.razorpay.com https://checkout.razorpay.com",
+    connect: "https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com",
+    img: "https://cdn.razorpay.com",
+  };
 }
 
 export const config = {

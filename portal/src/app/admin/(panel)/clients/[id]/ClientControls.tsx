@@ -60,3 +60,16 @@ export function AddContactForm({ action }: { action: (s: FormState, f: FormData)
     </form>
   );
 }
+
+export function PaymentOptionsForm({ action, values }: { action: (s: FormState, f: FormData) => Promise<FormState>; values: { allowManualPayment: boolean; allowRazorpay: boolean } }) {
+  const [state, formAction] = useActionState(action, null);
+  return (
+    <form action={formAction} className="mt-3 grid gap-2" noValidate>
+      <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="allowManualPayment" defaultChecked={values.allowManualPayment} className="h-4 w-4 accent-[#f2521d]" />Bank, UPI, cheque or cash</label>
+      <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="allowRazorpay" defaultChecked={values.allowRazorpay} className="h-4 w-4 accent-[#f2521d]" />Pay online with Razorpay</label>
+      <p className="hint">Used for new invoices. Each invoice can still be changed.</p>
+      <FormAlert state={state} />
+      <div><SubmitButton className="btn btn-light btn-sm" pendingText="Saving">Save</SubmitButton></div>
+    </form>
+  );
+}

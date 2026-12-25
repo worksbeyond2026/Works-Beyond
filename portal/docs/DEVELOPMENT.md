@@ -193,3 +193,30 @@ already made, hostile markup (`<script>`, remote images) staying plain text, and
   them). The PDF embeds the same files with no fallback, so typed signatures look identical on screen and on paper.
 * **Uploads.** PNG or JPEG only. The browser removes the paper background, trims and re-encodes to a PNG of at most
   700 KB; the server accepts only that PNG and checks its structure and size. SVG is never accepted.
+
+## Phase 6 notes
+
+* **Numbers.** Drafts have no number. Issuing takes the next `WB/<financial year>/NNNN` from a locked counter, so the
+  series has no gaps; credit notes use `CN/<year>/NNNN`, receipts `WB-R-NNNN`. Cancelled invoices keep their number.
+* **Frozen once issued.** Database triggers refuse any change to an issued invoice's content, totals or lines, any
+  delete of issued invoices, payments, receipts, credit notes, refunds and webhook events, and any reversal of a
+  final status. Corrections are credit notes, cancellations (only while nothing is paid or credited) or refunds.
+* **One source for amounts.** The issued snapshot feeds the portal view and the PDF; totals are stored in paise.
+  "Unpaid", "Overdue" and "Part paid" are worked out from the due date and balance, never stored.
+* **Tax.** GST is added only when the registration, state and rate are recorded in Settings. The heading reads
+  "Tax invoice" only then. Credit notes split their tax in proportion to the invoice.
+* **Manual payments.** Clients report UPI, bank, cheque or cash payments with a reference and a proof file
+  (PNG, JPEG or PDF, checked by content, under 1.5 MB). Nothing counts until the owner confirms it; references are
+  normalised and unique across live payments. The owner can also record money already received.
+* **Razorpay (test mode only).** Orders are created on the server for an amount the server decides. A payment
+  counts only after the server re-reads it from Razorpay and finds it captured for the exact order amount and
+  currency; authorised payments are captured by the server. The checkout signature and the webhook HMAC (over the
+  raw body, constant time) are both verified. Each webhook event id is stored once, so retries and replays do
+  nothing twice, and the job tick reconciles orders a closed browser or missed webhook left behind. Mismatches are
+  flagged to the owner, never counted. Refunds count only when Razorpay reports them processed.
+* **Live payments stay off** until the owner sets `RAZORPAY_LIVE_APPROVED=yes` with live keys and ticks "Let
+  clients pay online" in Settings. Webhook URL: `/api/webhooks/razorpay` (events listed in `.env.example`).
+* **Tests** use `tests/razorpay-mock.mjs`, a local stand in for the Razorpay API and checkout, with fake test values
+  in `.env.test`. The app honours `RAZORPAY_API_BASE` and `RAZORPAY_CHECKOUT_URL` only for localhost with a test key.
+* **Reminders and repeats.** The tick emails a reminder 3 days before the due date and weekly while overdue, and
+  drafts next month's copy of repeating invoices for the owner to check and issue. Nothing is issued automatically.

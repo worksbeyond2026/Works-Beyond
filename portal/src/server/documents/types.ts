@@ -2,7 +2,7 @@
 export const documentTypes = [
   "CLIENT_WELCOME", "CLIENT_ONBOARDING", "MEETING_SUMMARY", "PROJECT_REQUIREMENTS", "SERVICE_PROPOSAL", "QUOTATION",
   "STATEMENT_OF_WORK", "SERVICE_AGREEMENT", "NDA", "SLA", "MAINTENANCE_AGREEMENT", "RETAINER_AGREEMENT",
-  "SCOPE_CHANGE_REQUEST", "DELIVERABLE_APPROVAL", "INVOICE", "PAYMENT_RECEIPT", "PROJECT_HANDOVER", "PROJECT_COMPLETION",
+  "SCOPE_CHANGE_REQUEST", "DELIVERABLE_APPROVAL", "INVOICE", "PAYMENT_RECEIPT", "CREDIT_NOTE", "PROJECT_HANDOVER", "PROJECT_COMPLETION",
   "CLIENT_FEEDBACK", "CUSTOM",
 ] as const;
 export type DocumentTypeValue = (typeof documentTypes)[number];
@@ -24,6 +24,7 @@ export const documentTypeLabel: Record<DocumentTypeValue, string> = {
   DELIVERABLE_APPROVAL: "Deliverable approval",
   INVOICE: "Invoice",
   PAYMENT_RECEIPT: "Payment receipt",
+  CREDIT_NOTE: "Credit note",
   PROJECT_HANDOVER: "Project handover",
   PROJECT_COMPLETION: "Project completion",
   CLIENT_FEEDBACK: "Client feedback",

@@ -90,6 +90,14 @@ type Templates = {
   "signature.reminder": { name: string; title: string; reference: string; url: string };
   "signature.cancelled": { name: string; title: string; reference: string; reason: string };
   "signature.completed": { name: string; title: string; reference: string; url: string };
+  "invoice.issued": { name: string; number: string; title: string; total: string; due: string; url: string };
+  "invoice.reminder": { name: string; number: string; title: string; balance: string; due: string; overdue: boolean; url: string };
+  "invoice.cancelled": { name: string; number: string; title: string; reason: string };
+  "credit.issued": { name: string; number: string; invoice: string; amount: string; balance: string; url: string };
+  "payment.received": { name: string; invoice: string; amount: string; method: string; receipt: string; balance: string; url: string };
+  "payment.rejected": { name: string; invoice: string; amount: string; reason: string; url: string };
+  "payment.refunded": { name: string; invoice: string; amount: string; url: string };
+  "admin.payment": { what: string; companyName: string; invoice: string; amount: string; note: string | null; url: string };
   "admin.signature-response": { reference: string; title: string; what: string; by: string; note: string | null; url: string };
 };
 type MeetingMail = { name: string; title: string; reference: string; when: string; joinUrl: string | null; where: string; agenda: string | null; url: string };
@@ -100,6 +108,7 @@ const meetingRows = (d: MeetingMail) => `<table role="presentation" cellpadding=
   ${d.agenda ? `<tr><td style="padding:8px 0;color:${SLATE};vertical-align:top;border-top:1px solid ${LINE};">Agenda</td><td style="padding:8px 0;border-top:1px solid ${LINE};white-space:pre-line;">${esc(d.agenda)}</td></tr>` : ""}
 </table>`;
 const meetingText = (d: MeetingMail) => `When: ${d.when}\nWhere: ${d.joinUrl ?? d.where}${d.agenda ? `\nAgenda: ${d.agenda}` : ""}`;
+const moneyRows = (rows: [string, string][]) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 0;width:100%;font-size:15px;">${rows.map(([k, v]) => `<tr><td style="padding:6px 0;color:${SLATE};width:42%;">${esc(k)}</td><td style="padding:6px 0;font-weight:600;">${esc(v)}</td></tr>`).join("")}</table>`;
 export type TemplateName = keyof Templates;
 export type TemplateData<T extends TemplateName> = Templates[T];
 
@@ -262,6 +271,87 @@ const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
       cta: { label: "Open it", url: d.url },
     }),
     text: `${d.by} ${d.what} ${d.reference} (${d.title}).${d.note ? `\n\n${d.note}` : ""}\n\n${d.url}`,
+  }),
+  "invoice.issued": (d) => ({
+    subject: `Invoice ${d.number}: ${d.total} due ${d.due}`,
+    html: layout({
+      preheader: `${d.title}, due ${d.due}`,
+      heading: "Your invoice is ready",
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, invoice <strong>${esc(d.number)}</strong> for ${esc(d.title)} is ready.</p>${moneyRows([["Amount", d.total], ["Due by", d.due]])}<p style="margin:14px 0 0;">You can view it, download the PDF and pay in your client portal.</p>`,
+      cta: { label: "View and pay", url: d.url },
+    }),
+    text: `Hi ${first(d.name)},\n\nInvoice ${d.number} (${d.title}) for ${d.total} is due by ${d.due}. View and pay in your client portal: ${d.url}`,
+  }),
+  "invoice.reminder": (d) => ({
+    subject: d.overdue ? `Overdue: invoice ${d.number}, ${d.balance} outstanding` : `Reminder: invoice ${d.number} is due ${d.due}`,
+    html: layout({
+      preheader: `${d.balance} outstanding on ${d.number}`,
+      heading: d.overdue ? "Your invoice is overdue" : "A friendly payment reminder",
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, ${d.overdue ? `invoice <strong>${esc(d.number)}</strong> was due on ${esc(d.due)} and still has a balance.` : `invoice <strong>${esc(d.number)}</strong> is due on ${esc(d.due)}.`}</p>${moneyRows([["Outstanding", d.balance], ["Due by", d.due]])}`,
+      cta: { label: "View and pay", url: d.url },
+      footnote: "If you have already paid, thank you. It can take a little while for us to confirm a bank transfer.",
+    }),
+    text: `Hi ${first(d.name)}, invoice ${d.number} has ${d.balance} outstanding, due ${d.due}. ${d.url}`,
+  }),
+  "invoice.cancelled": (d) => ({
+    subject: `Invoice ${d.number} cancelled`,
+    html: layout({
+      preheader: `${d.title}`,
+      heading: "Invoice cancelled",
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, invoice <strong>${esc(d.number)}</strong> for ${esc(d.title)} has been cancelled. You do not need to pay it.</p><p style="margin:0;white-space:pre-line;">${esc(d.reason)}</p>`,
+    }),
+    text: `Hi ${first(d.name)}, invoice ${d.number} (${d.title}) has been cancelled. You do not need to pay it. ${d.reason}`,
+  }),
+  "credit.issued": (d) => ({
+    subject: `Credit note ${d.number} for invoice ${d.invoice}`,
+    html: layout({
+      preheader: `${d.amount} credited`,
+      heading: "A credit note has been issued",
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, we have issued credit note <strong>${esc(d.number)}</strong> against invoice ${esc(d.invoice)}.</p>${moneyRows([["Credited", d.amount], ["Balance now", d.balance]])}`,
+      cta: { label: "View the invoice", url: d.url },
+    }),
+    text: `Hi ${first(d.name)}, credit note ${d.number} for ${d.amount} was issued against invoice ${d.invoice}. Balance now ${d.balance}. ${d.url}`,
+  }),
+  "payment.received": (d) => ({
+    subject: `Payment received: ${d.amount} for invoice ${d.invoice}`,
+    html: layout({
+      preheader: `Receipt ${d.receipt}`,
+      heading: "Thank you for your payment",
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, we have received and confirmed your payment.</p>${moneyRows([["Amount", d.amount], ["Method", d.method], ["Receipt", d.receipt], ["Balance on " + d.invoice, d.balance]])}`,
+      cta: { label: "Download the receipt", url: d.url },
+    }),
+    text: `Hi ${first(d.name)}, we confirmed your payment of ${d.amount} (${d.method}) for invoice ${d.invoice}. Receipt ${d.receipt}. Balance ${d.balance}. ${d.url}`,
+  }),
+  "payment.rejected": (d) => ({
+    subject: `We could not confirm your payment for invoice ${d.invoice}`,
+    html: layout({
+      preheader: `${d.amount} could not be matched`,
+      heading: "We could not confirm a payment",
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))}, we could not match the payment of <strong>${esc(d.amount)}</strong> you told us about for invoice ${esc(d.invoice)} with our bank records.</p><p style="margin:0;white-space:pre-line;">${esc(d.reason)}</p>`,
+      cta: { label: "Open the invoice", url: d.url },
+      footnote: "If you think this is a mistake, reply to this email with your bank statement entry and we will look again.",
+    }),
+    text: `Hi ${first(d.name)}, we could not confirm the payment of ${d.amount} for invoice ${d.invoice}. ${d.reason} ${d.url}`,
+  }),
+  "payment.refunded": (d) => ({
+    subject: `Refund of ${d.amount} for invoice ${d.invoice}`,
+    html: layout({
+      preheader: `${d.amount} refunded`,
+      heading: "Your refund is on its way",
+      body: `<p style="margin:0;">Hi ${esc(first(d.name))}, we have refunded <strong>${esc(d.amount)}</strong> against invoice ${esc(d.invoice)}. Depending on your bank it can take a few working days to arrive.</p>`,
+      cta: { label: "Open the invoice", url: d.url },
+    }),
+    text: `Hi ${first(d.name)}, we have refunded ${d.amount} against invoice ${d.invoice}. ${d.url}`,
+  }),
+  "admin.payment": (d) => ({
+    subject: `${d.what}: ${d.amount} from ${d.companyName} (${d.invoice})`,
+    html: layout({
+      preheader: d.invoice,
+      heading: d.what,
+      body: `${moneyRows([["Client", d.companyName], ["Invoice", d.invoice], ["Amount", d.amount]])}${d.note ? `<p style="margin:14px 0 0;white-space:pre-line;">${esc(d.note)}</p>` : ""}`,
+      cta: { label: "Open the invoice", url: d.url },
+    }),
+    text: `${d.what}: ${d.amount} from ${d.companyName} for ${d.invoice}.${d.note ? ` ${d.note}` : ""} ${d.url}`,
   }),
 };
 

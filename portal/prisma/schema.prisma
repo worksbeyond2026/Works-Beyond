@@ -174,6 +174,12 @@ model Client {
   meetings  Meeting[]
   documents Document[]
   offers    Offer[]
+  invoices  Invoice[]
+  payments  Payment[]
+
+  /// Which ways this client may pay. Each invoice can narrow these further.
+  allowManualPayment Boolean @default(true) @map("allow_manual_payment")
+  allowRazorpay      Boolean @default(true) @map("allow_razorpay")
 
   @@index([status, createdAt])
   @@index([companyKey])
@@ -437,6 +443,7 @@ model Project {
   meetings      Meeting[]
   documents     Document[]
   offers        Offer[]
+  invoices      Invoice[]
 
   @@index([clientId, status])
   @@index([status, updatedAt])
@@ -616,6 +623,7 @@ enum DocumentType {
   DELIVERABLE_APPROVAL
   INVOICE
   PAYMENT_RECEIPT
+  CREDIT_NOTE
   PROJECT_HANDOVER
   PROJECT_COMPLETION
   CLIENT_FEEDBACK
@@ -686,6 +694,9 @@ model Document {
   versions          DocumentVersion[]
   offer             Offer?
   signatureRequests SignatureRequest[]
+  invoice           Invoice?
+  receipt           Receipt?
+  creditNote        CreditNote?
 
   @@index([clientId, createdAt])
   @@index([type, status])
@@ -742,6 +753,8 @@ model StoredFile {
   documentVersion DocumentVersion?
   signedRequest   SignatureRequest? @relation("SignedPdf")
   signatureImage  SignatureRecord?
+  upiQrFor        BusinessProfile?  @relation("UpiQr")
+  paymentProof    Payment?          @relation("PaymentProof")
 
   @@index([clientId])
   @@map("stored_files")
@@ -772,6 +785,19 @@ model BusinessProfile {
   offerValidityDays   Int      @default(30) @map("offer_validity_days")
   defaultTerms        String?  @map("default_terms")
   defaultPaymentTerms String?  @map("default_payment_terms")
+  /// Days from the invoice date to the due date, by default.
+  invoiceDueDays      Int      @default(15) @map("invoice_due_days")
+  /// Shown to clients on every invoice that allows manual payment.
+  paymentInstructions String?  @map("payment_instructions")
+  upiId               String?  @map("upi_id")
+  upiQrFileId         String?  @unique @map("upi_qr_file_id")
+  bankAccountName     String?  @map("bank_account_name")
+  bankName            String?  @map("bank_name")
+  bankAccountNumber   String?  @map("bank_account_number")
+  bankIfsc            String?  @map("bank_ifsc")
+  /// Razorpay stays off until the owner turns it on, even when keys are configured.
+  razorpayEnabled     Boolean  @default(false) @map("razorpay_enabled")
+  upiQr               StoredFile? @relation("UpiQr", fields: [upiQrFileId], references: [id], onDelete: SetNull)
   version             Int      @default(1)
   updatedAt           DateTime @updatedAt @map("updated_at")
 
@@ -856,6 +882,7 @@ model Offer {
   parent            Offer?          @relation("OfferParent", fields: [parentOfferId], references: [id], onDelete: SetNull)
   children          Offer[]         @relation("OfferParent")
   feedback          OfferFeedback[]
+  invoices          Invoice[]
 
   @@index([clientId, createdAt])
   @@index([kind, status])
@@ -1090,4 +1117,265 @@ model SignatureRecord {
   imageFile       StoredFile?     @relation(fields: [imageFileId], references: [id], onDelete: Restrict)
 
   @@map("signature_records")
+}
+
+// ─── Invoices and payments ────────────────────────────────────────────────────
+
+enum InvoiceKind {
+  ADVANCE
+  PARTIAL
+  MILESTONE
+  FINAL
+  RECURRING
+  CUSTOM
+}
+
+/// Unpaid and Overdue are shown from ISSUED and the due date, so they can never drift out of step.
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+  CREDITED
+}
+
+/// An invoice. Editable only as a draft. Issuing allocates the number, freezes the content and totals
+/// (snapshot plus hash, enforced by trigger) and makes the PDF. Corrections are credit notes or a
+/// cancellation and a new invoice, never an edit.
+model Invoice {
+  id                 String        @id @default(cuid())
+  /// WB/2026-27/0001: allocated only when issued, one gap free series per financial year.
+  number             String?       @unique
+  kind               InvoiceKind   @default(CUSTOM)
+  status             InvoiceStatus @default(DRAFT)
+  clientId           String        @map("client_id")
+  projectId          String?       @map("project_id")
+  offerId            String?       @map("offer_id")
+  title              String
+  currency           String        @default("INR")
+  issueDate          DateTime?     @map("issue_date") @db.Date
+  dueDate            DateTime      @map("due_date") @db.Date
+  discountMinor      BigInt        @default(0) @map("discount_minor")
+  taxMode            TaxMode       @default(NONE) @map("tax_mode")
+  taxRateBps         Int           @default(0) @map("tax_rate_bps")
+  notes              String?
+  paymentTerms       String?       @map("payment_terms")
+  internalNotes      String?       @map("internal_notes")
+  allowManual        Boolean       @default(true) @map("allow_manual")
+  allowRazorpay      Boolean       @default(true) @map("allow_razorpay")
+  /// Clients may pay part of the balance at a time.
+  allowPartial       Boolean       @default(false) @map("allow_partial")
+  /// Frozen at issue.
+  snapshot           Json?
+  contentHash        String?       @map("content_hash")
+  subtotalMinor      BigInt        @default(0) @map("subtotal_minor")
+  taxMinor           BigInt        @default(0) @map("tax_minor")
+  totalMinor         BigInt        @default(0) @map("total_minor")
+  /// Confirmed payments less refunds. Changed only by the payment service, inside the invoice lock.
+  paidMinor          BigInt        @default(0) @map("paid_minor")
+  creditedMinor      BigInt        @default(0) @map("credited_minor")
+  documentId         String?       @unique @map("document_id")
+  /// Repeat monthly: the tick makes the next draft on this date.
+  repeatMonthly      Boolean       @default(false) @map("repeat_monthly")
+  nextRepeatOn       DateTime?     @map("next_repeat_on") @db.Date
+  repeatedFromId     String?       @map("repeated_from_id")
+  remindedAt         DateTime?     @map("reminded_at")
+  cancelledAt        DateTime?     @map("cancelled_at")
+  cancelReason       String?       @map("cancel_reason")
+  archivedAt         DateTime?     @map("archived_at")
+  version            Int           @default(1)
+  createdById        String?       @map("created_by_id")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+  client             Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project            Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  offer              Offer?        @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  document           Document?     @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  repeatedFrom       Invoice?      @relation("InvoiceRepeat", fields: [repeatedFromId], references: [id], onDelete: SetNull)
+  repeats            Invoice[]     @relation("InvoiceRepeat")
+  items              InvoiceItem[]
+  payments           Payment[]
+  creditNotes        CreditNote[]
+  orders             RazorpayOrder[]
+
+  @@index([clientId, createdAt])
+  @@index([status, dueDate])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id            String  @id @default(cuid())
+  invoiceId     String  @map("invoice_id")
+  name          String
+  description   String?
+  /// SAC code for services, when the owner records one.
+  sacCode       String? @map("sac_code")
+  quantityMilli Int     @default(1000) @map("quantity_milli")
+  unitMinor     BigInt  @map("unit_minor")
+  discountBps   Int     @default(0) @map("discount_bps")
+  sortOrder     Int     @default(0) @map("sort_order")
+  invoice       Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, sortOrder])
+  @@map("invoice_items")
+}
+
+enum PaymentMethod {
+  UPI
+  BANK_TRANSFER
+  CASH
+  CHEQUE
+  OTHER
+  RAZORPAY
+}
+
+enum PaymentSource {
+  CLIENT
+  ADMIN
+  RAZORPAY
+}
+
+/// SUBMITTED waits for the owner to check real bank records; only CONFIRMED counts towards the invoice.
+enum PaymentStatus {
+  SUBMITTED
+  CONFIRMED
+  REJECTED
+}
+
+model Payment {
+  id               String        @id @default(cuid())
+  invoiceId        String        @map("invoice_id")
+  clientId         String        @map("client_id")
+  method           PaymentMethod
+  source           PaymentSource
+  status           PaymentStatus @default(SUBMITTED)
+  amountMinor      BigInt        @map("amount_minor")
+  currency         String        @default("INR")
+  /// UTR, cheque number or transaction id as entered.
+  reference        String?
+  /// Upper case letters and digits only, for duplicate detection.
+  referenceKey     String?       @map("reference_key")
+  paidOn           DateTime      @map("paid_on") @db.Date
+  proofFileId      String?       @unique @map("proof_file_id")
+  note             String?
+  providerPaymentId String?      @unique @map("provider_payment_id")
+  orderId          String?       @map("order_id")
+  submittedById    String?       @map("submitted_by_id")
+  reviewedById     String?       @map("reviewed_by_id")
+  reviewedAt       DateTime?     @map("reviewed_at")
+  rejectReason     String?       @map("reject_reason")
+  refundedMinor    BigInt        @default(0) @map("refunded_minor")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  invoice          Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  client           Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  proof            StoredFile?   @relation("PaymentProof", fields: [proofFileId], references: [id], onDelete: Restrict)
+  order            RazorpayOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  receipt          Receipt?
+  refunds          Refund[]
+
+  @@index([invoiceId, createdAt])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+/// One per confirmed payment (unique), so a webhook delivered twice can never make two.
+model Receipt {
+  id               String   @id @default(cuid())
+  /// WB-R-0001
+  number           String   @unique
+  paymentId        String   @unique @map("payment_id")
+  invoiceId        String   @map("invoice_id")
+  amountMinor      BigInt   @map("amount_minor")
+  balanceAfterMinor BigInt  @map("balance_after_minor")
+  documentId       String?  @unique @map("document_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  payment          Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  document         Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@map("receipts")
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+/// Money returned. Receipts are never edited; the refund is its own record and lowers the amount paid.
+model Refund {
+  id               String       @id @default(cuid())
+  paymentId        String       @map("payment_id")
+  amountMinor      BigInt       @map("amount_minor")
+  status           RefundStatus @default(PENDING)
+  reason           String
+  providerRefundId String?      @unique @map("provider_refund_id")
+  createdById      String?      @map("created_by_id")
+  processedAt      DateTime?    @map("processed_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  payment          Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@map("refunds")
+}
+
+/// Lowers what the client owes on an issued invoice, with its own number and PDF.
+model CreditNote {
+  id            String   @id @default(cuid())
+  /// CN/2026-27/0001
+  number        String   @unique
+  invoiceId     String   @map("invoice_id")
+  amountMinor   BigInt   @map("amount_minor")
+  taxableMinor  BigInt   @map("taxable_minor")
+  taxMinor      BigInt   @map("tax_minor")
+  reason        String
+  documentId    String?  @unique @map("document_id")
+  createdById   String?  @map("created_by_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  document      Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@map("credit_notes")
+}
+
+enum RazorpayOrderStatus {
+  CREATED
+  PAID
+  FAILED
+  EXPIRED
+}
+
+/// A Razorpay order for an exact amount the server chose. The provider id ties payments back to it.
+model RazorpayOrder {
+  id            String              @id @default(cuid())
+  providerOrderId String            @unique @map("provider_order_id")
+  invoiceId     String              @map("invoice_id")
+  amountMinor   BigInt              @map("amount_minor")
+  currency      String              @default("INR")
+  status        RazorpayOrderStatus @default(CREATED)
+  /// test or live, from the key in use when the order was made.
+  mode          String
+  lastError     String?             @map("last_error")
+  createdById   String?             @map("created_by_id")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+  invoice       Invoice             @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  payments      Payment[]
+
+  @@index([status, createdAt])
+  @@map("razorpay_orders")
+}
+
+/// Every webhook delivery with a valid signature, keyed by the provider's event id (deduplicates retries and replays).
+model WebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String    @map("event_id")
+  type        String
+  payload     Json
+  receivedAt  DateTime  @default(now()) @map("received_at")
+  processedAt DateTime? @map("processed_at")
+  error       String?
+
+  @@unique([provider, eventId])
+  @@map("webhook_events")
 }

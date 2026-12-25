@@ -9,7 +9,8 @@ import { ACTION_LABEL, ProgressBar, StatusBadge, formatDate, statusLabel } from 
 import { progressOf, projectStatusLabel } from "@/server/projects/rules";
 import { ClientForm } from "../ClientForm";
 import { addContactAction, setStatusAction, updateClientAction } from "../actions";
-import { AddContactForm, ContactActions, StatusForm } from "./ClientControls";
+import { AddContactForm, ContactActions, PaymentOptionsForm, StatusForm } from "./ClientControls";
+import { clientPaymentOptionsAction } from "../../invoices/actions";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -145,6 +146,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <section className="card p-6" aria-labelledby="status-h">
             <h2 id="status-h" className="text-lg font-semibold">Status</h2>
             <StatusForm action={setStatusAction.bind(null, c.id)} current={c.status} options={statusTransitions[c.status]} />
+          </section>
+
+          <section className="card p-6" aria-labelledby="payopt-h">
+            <div className="flex items-center justify-between gap-3"><h2 id="payopt-h" className="text-lg font-semibold">Payments</h2><Link href={`/admin/invoices?q=${encodeURIComponent(c.reference)}`} className="text-sm font-semibold hover:text-orange">Invoices</Link></div>
+            <PaymentOptionsForm action={clientPaymentOptionsAction.bind(null, c.id)} values={{ allowManualPayment: c.allowManualPayment, allowRazorpay: c.allowRazorpay }} />
+            <Link href={`/admin/invoices/new?clientId=${c.id}`} className="btn btn-light btn-sm mt-3 w-full">New invoice</Link>
           </section>
 
           <section className="card p-6" aria-labelledby="timeline-h">
