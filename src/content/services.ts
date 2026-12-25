@@ -248,12 +248,12 @@ export const services: Service[] = [
     seo: {
       title: "Video Editing, Reels & Motion Graphics in Hyderabad",
       description:
-        "Scroll stopping Instagram reels, brand films, motion graphics and 3D product visuals in English and Telugu, edited by a Hyderabad studio.",
+        "Scroll stopping Instagram reels, brand films, motion graphics and 3D product visuals in any language, edited by a Hyderabad studio.",
     },
     aka: ["video editors", "reels editing service", "motion graphics studio", "video production"],
     intro: [
       "Attention is decided in the first second. We script, design, animate and edit videos that earn it, from short reels to brand films with 3D visuals, word timed captions and a proper sound mix.",
-      "We produce in English and Telugu, so your message lands with the audience you actually serve.",
+      "We produce in any language your audience speaks, so your message lands with the people you actually serve.",
     ],
     outcomes: [
       { title: "Stops the scroll", body: "Hooks, pacing and visuals designed for how people actually watch." },
@@ -270,7 +270,7 @@ export const services: Service[] = [
     ],
     faqs: [
       { q: "How do I choose a video editor for my business reels?", a: "Watch their recent reels with the sound off: the first two seconds and the captions should still hold you. Ask whether they understand your business, not only editing software, and whether they work in the language your customers speak." },
-      { q: "Do you create videos in Telugu?", a: "Yes. Telugu, English, or a natural mix of both, with captions in either." },
+      { q: "Do you create videos in Telugu, Hindi or other languages?", a: "Yes. We create videos in English, Telugu, Hindi and other languages, or a natural mix, with captions to match." },
     ],
     object: { name: "video", frames: 27, alt: "A video editing timeline on a monitor with a film clapperboard" },
     related: ["digital-marketing", "branding", "ai-automation"],

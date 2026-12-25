@@ -15,7 +15,7 @@ export function GET() {
     "",
     `> ${siteConfig.description}`,
     "",
-    `${siteConfig.name} ("${siteConfig.tagline}") is based in ${siteConfig.base.city}, ${siteConfig.base.region}, India, and works with businesses across Telangana, Andhra Pradesh, the rest of India and worldwide. Projects are delivered in English and Telugu. One team plans brand, web, apps, software, video, marketing and AI automation from the same brief, with one point of contact.`,
+    `${siteConfig.name} ("${siteConfig.tagline}") is based in ${siteConfig.base.city}, ${siteConfig.base.region}, India, and works with businesses across Telangana, Andhra Pradesh, the rest of India and worldwide. Projects are delivered in any language the client's customers speak, for businesses in any industry. One team plans brand, web, apps, software, video, marketing and AI automation from the same brief, with one point of contact.`,
     "",
     "## Services",
     ...services.map((s) => `- [${s.name}](${absoluteUrl(`/services/${s.slug}`)}): ${s.promise}`),

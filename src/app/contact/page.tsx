@@ -7,7 +7,7 @@ import { SplitReveal } from "@/components/motion/SplitReveal";
 import { TLink } from "@/components/motion/PageTransition";
 import { Tag } from "@/components/ui/Button";
 import { Aurora } from "@/components/ui/Blocks";
-import { MailIcon, PhoneIcon, ChatIcon, PinIcon, SocialIcon } from "@/components/ui/Icons";
+import { MailIcon, PhoneIcon, PinIcon, SocialIcon, WhatsAppIcon } from "@/components/ui/Icons";
 
 export const metadata: Metadata = pageMetadata({
   title: "Contact Us: Get a Proposal for Your Project",
@@ -22,7 +22,7 @@ export default function ContactPage() {
 
   const cards = [
     phone ? { k: "Call us", v: phone, href: telHref(phone), icon: <PhoneIcon /> } : null,
-    wa ? { k: "WhatsApp", v: "Message us", href: wa, icon: <ChatIcon />, ext: true } : null,
+    wa ? { k: "WhatsApp", v: "Message us", href: wa, icon: <WhatsAppIcon className="h-5 w-5 text-[#25D366]" />, ext: true } : null,
     email ? { k: "Email", v: <>{email.split("@")[0]}<wbr />@{email.split("@")[1]}</>, href: `mailto:${email}`, icon: <MailIcon /> } : null,
     { k: "Studio", v: `${siteConfig.base.city}, ${siteConfig.base.region}, India`, icon: <PinIcon /> },
   ].filter((c) => c !== null);

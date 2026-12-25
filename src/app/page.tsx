@@ -16,7 +16,7 @@ import { services } from "@/content/services";
 import { projects } from "@/content/work";
 import { serviceVisual } from "@/content/showcase";
 import { siteConfig, telHref, whatsappHref } from "@/config/site";
-import { ChatIcon, PhoneIcon, MailIcon } from "@/components/ui/Icons";
+import { WhatsAppIcon, PhoneIcon, MailIcon } from "@/components/ui/Icons";
 import { faqSchema } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { Testimonials } from "@/components/premium/Testimonials";
@@ -35,14 +35,14 @@ const faqs = [
   { q: "How does a project start?", a: "With a conversation about your goals, customers and constraints. You then get a written scope, a timeline and a fixed proposal to agree before any work begins." },
   { q: "Can you handle more than one service for us?", a: "Yes. That is the point of one studio. Brand, website, app, video and marketing are planned from the same brief, by one team, with one point of contact." },
   { q: "Do I own the final work?", a: "Yes. Files, code, accounts and domains are handed over and documented at launch, once the project is complete and paid for." },
-  { q: "Do you only work with businesses in Hyderabad?", a: "No. We are based in Hyderabad and work with businesses across Telangana, Andhra Pradesh, India and worldwide, in English and Telugu." },
+  { q: "Do you only work with businesses in Hyderabad?", a: "No. We are based in Hyderabad and work with businesses across Telangana, Andhra Pradesh, India and worldwide, in whichever language your customers speak." },
 ];
 
 const why = [
   { title: "One point of contact", body: "One person who knows the whole project, from the first call to launch, so you never repeat the brief.", obj: "mobile-apps" },
   { title: "Built to perform", body: "Fast, accessible, search ready websites and apps, tested on real phones and tablets before they go live.", obj: "websites" },
   { title: "Yours to own", body: "Every file, account and line of code is handed over and documented. No lock in, ever.", obj: "software" },
-  { title: "English & Telugu", body: "Content, captions and campaigns in both languages, written by people who speak them.", obj: "digital-marketing" },
+  { title: "Any language", body: "Content, captions and campaigns in the language your customers speak, for any market.", obj: "digital-marketing" },
 ];
 const WHY = why.map((w, i) => {
   const v = serviceVisual[w.obj];
@@ -60,7 +60,7 @@ function AskCard() {
       <p className="relative flex items-center gap-2 text-sm font-medium text-white/70"><i aria-hidden className="h-2 w-2 rounded-full bg-orange shadow-[0_0_10px_#f2521d]" /> A real person replies</p>
       <p className="relative mt-3 text-[1.35rem] font-semibold leading-tight tracking-[-0.025em] text-white">Still have a question?</p>
       <div className="relative mt-5 grid grid-cols-1 gap-2.5">
-        {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-[linear-gradient(160deg,#ff7a3d,#d93a0f)]"><ChatIcon className="h-4 w-4" /></span><span className="flex-1 font-medium">WhatsApp us<span className="sr-only"> (opens in a new tab)</span></span><Arrow className="hidden h-2.5 w-2.5 flex-none opacity-60 min-[360px]:block transition-transform duration-300 group-hover/t:translate-x-0.5" /></a> : null}
+        {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-[#25D366] text-white"><WhatsAppIcon className="h-[1.15rem] w-[1.15rem]" /></span><span className="flex-1 font-medium">WhatsApp us<span className="sr-only"> (opens in a new tab)</span></span><Arrow className="hidden h-2.5 w-2.5 flex-none opacity-60 min-[360px]:block transition-transform duration-300 group-hover/t:translate-x-0.5" /></a> : null}
         {phone ? <a href={telHref(phone)} className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-white/[.08]"><PhoneIcon className="h-4 w-4" /></span><span className="flex-1 whitespace-nowrap font-medium">{phone}</span><Arrow className="hidden h-2.5 w-2.5 flex-none opacity-60 min-[360px]:block" /></a> : null}
         {email ? <a href={`mailto:${email}`} className={tile}><span aria-hidden className="grid h-9 w-9 place-items-center rounded-xl bg-white/[.08]"><MailIcon className="h-4 w-4" /></span><span className="min-w-0 flex-1 text-[.95rem] font-medium sm:text-base">{email.split("@")[0]}<wbr />@{email.split("@")[1]}</span><Arrow className="hidden h-2.5 w-2.5 flex-none opacity-60 min-[360px]:block" /></a> : null}
       </div>

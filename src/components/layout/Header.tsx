@@ -9,7 +9,7 @@ import { TLink } from "@/components/motion/PageTransition";
 import { useLenis } from "@/components/motion/SmoothScroll";
 import { gsap, useGSAP, prefersReducedMotion } from "@/lib/gsap";
 import { Button } from "@/components/ui/Button";
-import { ChatIcon, MailIcon, PhoneIcon } from "@/components/ui/Icons";
+import { WhatsAppIcon, MailIcon, PhoneIcon } from "@/components/ui/Icons";
 
 const MENU_NOTES: Record<string, string> = {
   "/": "Back to the start",
@@ -225,7 +225,7 @@ export function Header() {
               ) : null}
               {wa ? (
                 <a href={wa} target="_blank" rel="noopener noreferrer" tabIndex={open ? 0 : -1} className="menu-tile">
-                  <ChatIcon className="h-5 w-5" /><span>WhatsApp</span>
+                  <WhatsAppIcon className="h-5 w-5 text-[#25D366]" /><span>WhatsApp</span>
                 </a>
               ) : null}
               {email ? (

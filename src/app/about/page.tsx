@@ -23,7 +23,7 @@ export const metadata: Metadata = pageMetadata({
 const facts = [
   { value: String(services.length).padStart(2, "0"), label: "Crafts under one roof", note: "Brand, design, web, apps, software, AI, video and marketing.", href: "/services", cta: "Explore our services" },
   { value: String(projects.length).padStart(2, "0"), label: "Client websites live", note: "Video, food, events, finance, HR and education.", href: "/work", cta: "See the work" },
-  { value: "02", label: "Languages", note: "Everything we make, in English and Telugu." },
+  { value: "Any", label: "Language, any industry", note: "We create in the language your customers speak, for every kind of business." },
   { value: "01", label: "Point of contact", note: "One person who knows your whole project." },
 ];
 
@@ -31,7 +31,7 @@ const beliefs = [
   { title: "Ideas deserve follow through", body: "Most ideas don't fail for lack of imagination. They fail in the handoffs. We keep the whole journey in one place." },
   { title: "Craft is a business tool", body: "Beautiful work isn't decoration. It's what lets a business be trusted, remembered and paid what it's worth." },
   { title: "Technology should feel simple", body: "From AI automation to custom software, the best systems disappear into the way you already work." },
-  { title: "Local roots, global standard", body: "We understand the Telugu states from the inside and build to the same standard as studios anywhere in the world." },
+  { title: "Local roots, global standard", body: "We are rooted in Hyderabad and build to the same standard as studios anywhere in the world, for clients across India and beyond." },
 ];
 
 export default function AboutPage() {

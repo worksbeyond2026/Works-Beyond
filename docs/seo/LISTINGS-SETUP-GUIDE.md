@@ -159,9 +159,9 @@ Video editing service
 Internet marketing service
 ```
 
-**Description** (Google allows up to 750 characters; this is 679):
+**Description** (Google allows up to 750 characters; this is 661):
 ```text
-Works Beyond is a Hyderabad based creative and technology agency. We design and build websites, brands, mobile apps and custom software, and we create reels, motion graphics and digital marketing that bring in enquiries. We also set up AI automation such as WhatsApp chatbots that reply to customers instantly. One team handles your project from the first idea to launch, so your brand, website, videos and marketing all work together. We work in English and Telugu with businesses across Hyderabad, Telangana, Andhra Pradesh, India and worldwide. Every project starts with a written scope and a fixed proposal, and you own all the files and code at the end. From Idea to Impact.
+Works Beyond is a Hyderabad based creative and technology agency. We design and build websites, brands, mobile apps and custom software, and we create reels, motion graphics and digital marketing that bring in enquiries. We also set up AI automation such as WhatsApp chatbots that reply to customers instantly. One team handles your project from the first idea to launch, so your brand, website, videos and marketing all work together. We work in any language, with businesses of every kind across Hyderabad, India and worldwide. Every project starts with a written scope and a fixed proposal, and you own all the files and code at the end. From Idea to Impact.
 ```
 
 **Opening hours:** your real hours from the table above.
@@ -176,7 +176,7 @@ Works Beyond is a Hyderabad based creative and technology agency. We design and 
 | Mobile app development | Android and iOS apps from first prototype to Play Store and App Store launch. |
 | Custom software development | Web applications, dashboards, CRMs and internal tools shaped around how your business works. |
 | AI automation and WhatsApp chatbots | AI chatbots, WhatsApp automation and lead follow up that reply to customers instantly, day and night. |
-| Video editing and reels | Instagram reels, brand films, motion graphics and 3D product visuals in English and Telugu. |
+| Video editing and reels | Instagram reels, brand films, motion graphics and 3D product visuals in any language. |
 | Digital marketing | Social media, performance ads, local SEO and content, with clear monthly reporting. |
 
 **Photos.** Upload:
@@ -237,10 +237,10 @@ UI/UX design for websites, apps and software.
 Mobile app development for Android and iOS.
 Custom software: web applications, dashboards, CRMs and internal tools.
 AI automation: WhatsApp chatbots, lead follow up and workflow automation.
-Video: Instagram reels, brand films and motion graphics in English and Telugu.
+Video: Instagram reels, brand films and motion graphics in any language.
 Digital marketing: social media, performance ads and local SEO.
 
-How we work: every project starts with a written scope, a timeline and a fixed proposal. You get working designs at every milestone and own all files and code at launch. We work in English and Telugu with clients across India and worldwide.
+How we work: every project starts with a written scope, a timeline and a fixed proposal. You get working designs at every milestone and own all files and code at launch. We work in any language, with clients across India and worldwide.
 
 See our live client websites at https://www.worksbeyond.com/work
 ```

@@ -42,3 +42,13 @@ export function SocialIcon({ name, className = "h-[1.15rem] w-[1.15rem]" }: { na
       return null;
   }
 }
+
+/** The WhatsApp mark: speech bubble with handset. */
+export function WhatsAppIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <path d="M12 2.6a9.4 9.4 0 0 0-8.1 14.15L2.6 21.4l4.78-1.25A9.4 9.4 0 1 0 12 2.6Z" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" />
+      <path fill="currentColor" d="M8.65 7.25c.2-.42.42-.43.62-.44h.53c.18 0 .43.06.62.5.22.5.73 1.78.8 1.9.06.13.1.28.02.45-.08.17-.13.28-.25.43l-.38.44c-.12.13-.25.27-.1.53.14.25.64 1.06 1.38 1.71.95.85 1.75 1.11 2 1.24.25.12.4.1.54-.07.15-.17.62-.72.79-.97.16-.25.33-.2.55-.12.23.08 1.45.68 1.7.8.25.13.41.19.47.3.07.1.07.62-.15 1.22-.21.6-1.25 1.17-1.72 1.21-.44.05-.86.21-2.9-.6-2.46-.97-4.01-3.48-4.13-3.65-.12-.16-.98-1.31-.98-2.5 0-1.18.62-1.76.84-2"/>
+    </svg>
+  );
+}

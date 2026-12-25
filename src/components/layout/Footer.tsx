@@ -6,7 +6,7 @@ import { Button, Tag } from "@/components/ui/Button";
 import { SplitReveal } from "@/components/motion/SplitReveal";
 import { FooterWordmark } from "@/components/layout/FooterWordmark";
 import { CookieSettingsButton } from "@/components/layout/CookieConsent";
-import { SocialIcon } from "@/components/ui/Icons";
+import { SocialIcon, WhatsAppIcon } from "@/components/ui/Icons";
 
 export function Footer() {
   const { email, phone } = siteConfig.contact;
@@ -26,7 +26,7 @@ export function Footer() {
           <p className="mx-auto mt-7 max-w-[46ch] text-[1.1rem] text-mist">Tell us where you want to go. We reply personally, with honest next steps, usually within one working day.</p>
           <div className="mt-10 flex flex-wrap justify-center gap-3">
             <Button href="/contact" variant="orange" arrow>Start a project</Button>
-            {wa ? <Button href={wa} external variant="light">WhatsApp us</Button> : null}
+            {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-light"><WhatsAppIcon className="h-5 w-5 text-[#25D366]" />WhatsApp us</a> : null}
           </div>
         </div>
 
@@ -67,7 +67,7 @@ export function Footer() {
             <ul className="grid gap-3">
               {phone ? <li><a href={telHref(phone)} className="link-u">{phone}</a></li> : null}
               {email ? <li><a href={`mailto:${email}`} className="link-u">{email}</a></li> : null}
-              {wa ? <li><a href={wa} target="_blank" rel="noopener noreferrer" className="link-u">WhatsApp</a></li> : null}
+              {wa ? <li><a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2.5"><WhatsAppIcon className="h-5 w-5 text-[#25D366]" /><span className="link-u">WhatsApp</span></a></li> : null}
               <li className="text-mist">{siteConfig.base.city}, {siteConfig.base.region}, India</li>
             </ul>
           </div>
