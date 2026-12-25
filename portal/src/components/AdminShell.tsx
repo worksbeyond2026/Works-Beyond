@@ -18,6 +18,8 @@ const NAV = [
   { href: "/admin/support", label: "Support" },
   { href: "/admin/invoices", label: "Invoices" },
   { href: "/admin/retainers", label: "Retainers" },
+  { href: "/admin/care", label: "Website care" },
+  { href: "/admin/renewals", label: "Renewals" },
   { href: "/admin/services", label: "Services" },
   { href: "/admin/notifications", label: "Notifications" },
   { href: "/admin/settings", label: "Settings" },

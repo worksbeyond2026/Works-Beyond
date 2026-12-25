@@ -16,6 +16,7 @@ import { FORMS, formTitle } from "@/server/onboarding/forms";
 import { onboardingStatusLabel, onboardingStatusTone } from "@/server/onboarding/types";
 import { SimpleForm } from "@/components/delivery/Forms";
 import { addOnboardingFormAction } from "./onboarding/actions";
+import { CareSection } from "./CareSection";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -26,10 +27,10 @@ const SERVICE_NAMES: Record<string, string> = {
 
 const COUNTRY: Record<string, string> = { IN: "India", AE: "United Arab Emirates", US: "United States", GB: "United Kingdom", SG: "Singapore", AU: "Australia", CA: "Canada" };
 
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; tab?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; tab?: string; done?: string }> }) {
   const admin = await requireAdmin();
   const { id } = await params;
-  const { created, tab } = await searchParams;
+  const { created, tab, done } = await searchParams;
   let data;
   try {
     data = await getClientForAdmin(admin, id);
@@ -41,6 +42,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const ob = await onboardingProgress(c.id);
   const missing = FORMS.filter((f) => f.service !== "general" && !ob.rows.some((r) => r.service === f.service));
   const editing = tab === "edit";
+  const caring = tab === "care";
   const place = [c.city, c.state].filter(Boolean).join(", ");
 
   return (
@@ -71,13 +73,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
           <div className="flex gap-2" role="tablist" aria-label="Client views">
-            <Link href={`/admin/clients/${c.id}`} role="tab" aria-selected={!editing} className={`btn btn-sm ${!editing ? "btn-dark" : "btn-light"}`}>Overview</Link>
+            <Link href={`/admin/clients/${c.id}`} role="tab" aria-selected={!editing && !caring} className={`btn btn-sm ${!editing && !caring ? "btn-dark" : "btn-light"}`}>Overview</Link>
+            <Link href={`/admin/clients/${c.id}?tab=care`} role="tab" aria-selected={caring} className={`btn btn-sm ${caring ? "btn-dark" : "btn-light"}`}>Website care</Link>
             <Link href={`/admin/clients/${c.id}?tab=edit`} role="tab" aria-selected={editing} className={`btn btn-sm ${editing ? "btn-dark" : "btn-light"}`}>Edit details</Link>
-            <a href={`/api/admin/clients/${c.id}/export`} className="btn btn-sm btn-light ml-auto" title="Everything the portal holds about this client, as a JSON file. The export is logged.">Export data</a>
+            <a href={`/api/admin/clients/${c.id}/export`} className="btn btn-sm btn-light ml-auto" title="Everything the portal holds about this client, as an Excel workbook. The export is logged.">Export Excel</a>
           </div>
 
-          {editing ? (
-            <ClientForm mode="edit" action={updateClientAction.bind(null, c.id)} values={c} />
+          {caring ? <CareSection admin={admin} clientId={c.id} done={done} /> : editing ? (
+            <ClientForm mode="edit" action={updateClientAction.bind(null, c.id)} values={{ ...c, relationshipSince: c.relationshipSince ? c.relationshipSince.toISOString().slice(0, 10) : null }} />
           ) : (
             <>
               <section className="card p-6 md:p-8" aria-labelledby="contacts-h">

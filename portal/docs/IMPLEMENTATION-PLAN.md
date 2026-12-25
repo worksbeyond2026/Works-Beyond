@@ -44,6 +44,7 @@ Each phase ends working end to end with tests, and is committed on the feature b
 | **6. Billing and payments** | Invoices (advance, milestone, final, recurring), atomic numbering, tax configuration, manual payment submissions and verification, Razorpay orders, checkout, webhooks, receipts, refunds |
 | **7. Delivery** | R2 storage, deliverables with versions, approvals per version, revision tracking, support requests, retainers |
 | **8. Hardening** | Dashboard metrics, onboarding forms per service, reminders, audit review screens, full lifecycle Playwright test, security tests, performance and accessibility checks, deployment, backup and recovery documents |
+| **9. Client care** | Websites, domains and hosting per client; AMC agreements with frozen versions and yearly terms; complimentary update allowance; client update requests; renewal calendar and reminders; email and WhatsApp messages; maintenance history; care reports; website checks; Excel exports; care analytics (see `docs/CLIENT-CARE-PLAN.md`) |
 
 ## 4. Accounts needed (only when we deploy, not for development)
 

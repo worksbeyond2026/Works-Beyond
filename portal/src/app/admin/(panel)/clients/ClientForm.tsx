@@ -10,7 +10,7 @@ const SERVICES: [string, string][] = [
 ];
 
 export type ClientValues = Partial<Record<
-  "companyName" | "industry" | "website" | "phone" | "altPhone" | "addressLine1" | "addressLine2" | "city" | "state" | "postalCode" |
+  "companyName" | "industry" | "businessType" | "description" | "whatsapp" | "relationshipSince" | "website" | "phone" | "altPhone" | "addressLine1" | "addressLine2" | "city" | "state" | "postalCode" |
   "country" | "gstin" | "registrationNumber" | "source" | "preferredChannel" | "internalNotes", string | null
 >> & { servicesRequested?: string[]; version?: number };
 
@@ -46,6 +46,7 @@ export function ClientForm(props: Props) {
             <Field name="contactName" label="Full name" required error={err("contactName")}><input id="contactName" name="contactName" defaultValue={text("contactName")} required className="input" aria-invalid={Boolean(err("contactName"))} autoComplete="off" /></Field>
             <Field name="contactEmail" label="Email" required error={err("contactEmail")}><input id="contactEmail" name="contactEmail" defaultValue={text("contactEmail")} type="email" required className="input" aria-invalid={Boolean(err("contactEmail"))} autoComplete="off" /></Field>
             <Field name="contactPhone" label="Phone" error={err("contactPhone")}><input id="contactPhone" name="contactPhone" defaultValue={text("contactPhone")} type="tel" className="input" aria-invalid={Boolean(err("contactPhone"))} autoComplete="off" /></Field>
+            <Field name="contactWhatsapp" label="WhatsApp" error={err("contactWhatsapp")} hint="If different from the phone."><input id="contactWhatsapp" name="contactWhatsapp" defaultValue={text("contactWhatsapp")} type="tel" className="input" aria-invalid={Boolean(err("contactWhatsapp"))} autoComplete="off" /></Field>
             <Field name="designation" label="Designation" error={err("designation")}><input id="designation" name="designation" defaultValue={text("designation")} className="input" placeholder="Founder, Marketing head" autoComplete="off" /></Field>
           </div>
         </section>
@@ -56,6 +57,9 @@ export function ClientForm(props: Props) {
         <div className="mt-5 grid gap-5 md:grid-cols-2">
           {input("companyName", "Company or business name", { required: true })}
           {input("industry", "Industry", { placeholder: "Food and bakery" })}
+          {input("businessType", "Business type", { placeholder: "Private limited, partnership, sole owner" })}
+          {input("whatsapp", "WhatsApp number", { type: "tel", hint: "With the country code, for renewal reminders." })}
+          {input("relationshipSince", "Client since", { type: "date", hint: "When the relationship started, if before registering here." })}
           {input("website", "Website", { type: "url", placeholder: "https://" })}
           {input("phone", "Business phone", { type: "tel" })}
           {input("altPhone", "Alternate phone", { type: "tel" })}
@@ -96,6 +100,12 @@ export function ClientForm(props: Props) {
           {input("gstin", "GSTIN", { hint: "Optional. 15 characters, for GST invoices." })}
           {input("registrationNumber", "Company registration number", { hint: "Optional. CIN, LLPIN or similar." })}
         </div>
+      </section>
+
+      <section className="card p-6 md:p-8" aria-labelledby="about-h">
+        <h2 id="about-h" className="text-lg font-semibold">About the business</h2>
+        <textarea id="description" name="description" aria-labelledby="about-h" defaultValue={text("description")} className="input mt-4" maxLength={1000} rows={3} placeholder="What the business does, in a sentence or two." />
+        {err("description") ? <p className="field-error">{err("description")}</p> : null}
       </section>
 
       <section className="card p-6 md:p-8" aria-labelledby="notes-h">

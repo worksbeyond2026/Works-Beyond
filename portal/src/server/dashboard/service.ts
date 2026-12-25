@@ -27,6 +27,7 @@ export async function adminDashboard(actor: Actor | null, opts: { range?: Range;
   const [
     byStatus, newClients, activeProjects, completedProjects, awaitingApproval, pendingQuotes, pendingSignatures, pendingVerifications,
     money, received, meetings, deadlines, milestones, deadJobs, failedEmails, onboarding, recent, important,
+    careRequests, renewalsSoon, renewalsVerify, sitesDown,
   ] = await Promise.all([
     db.client.groupBy({ by: ["status"], where: opts.clientId ? { id: opts.clientId } : {}, _count: { _all: true } }),
     db.client.count({ where: { createdAt: { gte: since }, ...(opts.clientId ? { id: opts.clientId } : {}) } }),
@@ -51,7 +52,11 @@ export async function adminDashboard(actor: Actor | null, opts: { range?: Range;
     db.emailMessage.count({ where: { status: { in: ["FAILED", "BOUNCED"] }, ...c } }),
     db.client.findMany({ where: { onboardingForms: { some: { status: "SUBMITTED" } }, ...(opts.clientId ? { id: opts.clientId } : {}) }, take: 5, select: { id: true, companyName: true, _count: { select: { onboardingForms: { where: { status: "SUBMITTED" } } } } } }),
     db.auditLog.findMany({ where: { clientId: opts.clientId ?? { not: null } }, orderBy: { at: "desc" }, take: 10, select: { id: true, at: true, action: true, clientId: true, actorRole: true } }),
-    db.notification.findMany({ where: { userId: actor.userId, readAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, title: true, body: true, href: true, createdAt: true } }),
+    db.notification.findMany({ where: { userId: actor.userId, readAt: null, dismissedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, title: true, body: true, href: true, createdAt: true } }),
+    db.updateRequest.count({ where: { status: { in: ["SUBMITTED", "UNDER_REVIEW"] }, ...c } }),
+    db.renewal.count({ where: { status: { in: ["UPCOMING", "INVOICED"] }, dueOn: { lte: new Date(today.getTime() + 7 * 86_400_000) }, ...c } }),
+    db.renewal.count({ where: { status: "PAID", ...c } }),
+    db.digitalAsset.count({ where: { monitor: true, archivedAt: null, health: "UNAVAILABLE", ...c } }),
   ]);
 
   const counts = Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])) as Record<string, number>;
@@ -66,6 +71,7 @@ export async function adminDashboard(actor: Actor | null, opts: { range?: Range;
     invoices: { outstanding: m.outstanding ?? 0n, overdue: m.overdue ?? 0n, open: Number(m.open_count), overdueCount: Number(m.overdue_count) },
     received: { amount: received[0]?.received ?? 0n, count: Number(received[0]?.count ?? 0) },
     meetings, deadlines, milestones, deadJobs, failedEmails, onboarding, important,
+    care: { requests: careRequests, renewalsSoon, renewalsVerify, sitesDown },
     recent: recent.map((r) => ({ ...r, companyName: names.get(r.clientId!) ?? "Client" })),
   };
 }

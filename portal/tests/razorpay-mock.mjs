@@ -12,7 +12,7 @@ export function startRazorpayMock(port = 3299) {
   const orders = new Map();
   const payments = new Map();
   const refunds = new Map();
-  const state = { outcome: "captured", refundStatus: "pending", calls: [] };
+  const state = { outcome: "captured", refundStatus: "pending", calls: [], siteUp: true, rdap: {} };
 
   const sign = (orderId, paymentId) => createHmac("sha256", secret).update(`${orderId}|${paymentId}`).digest("hex");
   const pay = (orderId, status, over = {}) => {
@@ -44,12 +44,20 @@ export function startRazorpayMock(port = 3299) {
     for await (const c of req) chunks.push(c);
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : null;
     const url = new URL(req.url, `http://127.0.0.1:${port}`);
+    let m0;
     const send = (status, json, type = "application/json") => {
       res.writeHead(status, { "content-type": type, "access-control-allow-origin": "*", "access-control-allow-headers": "content-type" });
-      res.end(type === "application/json" ? JSON.stringify(json) : json);
+      res.end(typeof json === "string" ? json : JSON.stringify(json));
     };
     if (req.method === "OPTIONS") return send(204, "", "text/plain");
     if (url.pathname === "/checkout.js") return send(200, checkoutJs, "application/javascript");
+    // A client website for availability checks, and public domain registration data (RDAP).
+    if (url.pathname === "/site") return state.siteUp ? send(200, "<!doctype html><title>Client site</title>", "text/html") : send(503, "down", "text/plain");
+    if (url.pathname === "/site/private") { res.writeHead(302, { location: "http://169.254.169.254/latest/meta-data/" }); return res.end(); }
+    if ((m0 = url.pathname.match(/^\/rdap\/domain\/([^/]+)$/))) {
+      const d = state.rdap[decodeURIComponent(m0[1])];
+      return d ? send(200, { objectClassName: "domain", ldhName: m0[1], events: [{ eventAction: "registration", eventDate: d.registered }, { eventAction: "expiration", eventDate: d.expires }], entities: [{ roles: ["registrar"], vcardArray: ["vcard", [["version", {}, "text", "4.0"], ["fn", {}, "text", d.registrar]]] }] }, "application/rdap+json") : send(404, { errorCode: 404 }, "application/rdap+json");
+    }
     if (url.pathname === "/_pay" && req.method === "POST") {
       const o = orders.get(body.order_id);
       if (!o || body.key !== keyId || body.amount !== o.amount) return send(400, { error: { description: "bad checkout options" } });

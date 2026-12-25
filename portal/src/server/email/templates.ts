@@ -103,6 +103,8 @@ type Templates = {
   "portal.notice": { name: string; subject: string; heading: string; intro: string; rows?: [string, string][]; quote?: string | null; cta: string; url: string };
   /** General alert for the owner. */
   "admin.notice": { subject: string; heading: string; intro: string; rows?: [string, string][]; quote?: string | null; url: string };
+  /** A message the owner wrote or edited (renewals, invoices, requests). Plain text paragraphs only. */
+  "care.message": { name: string; subject: string; body: string; cta: string; url: string };
 };
 type MeetingMail = { name: string; title: string; reference: string; when: string; joinUrl: string | null; where: string; agenda: string | null; url: string };
 
@@ -366,6 +368,17 @@ const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
       cta: { label: "Open in the admin panel", url: d.url },
     }),
     text: `${d.intro}${d.rows?.length ? `\n${d.rows.map(([k, v]) => `${k}: ${v}`).join("\n")}` : ""}${d.quote ? `\n\n${d.quote}` : ""}\n\n${d.url}`,
+  }),
+  "care.message": (d) => ({
+    subject: d.subject,
+    html: layout({
+      preheader: d.body.slice(0, 120),
+      heading: d.subject,
+      body: `<p style="margin:0 0 14px;">Hi ${esc(first(d.name))},</p>${d.body.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px;white-space:pre-line;">${esc(p.trim())}</p>`).join("")}`,
+      cta: { label: d.cta, url: d.url },
+      footnote: "Sent by Works Beyond. Reply to this email or write to hello@worksbeyond.com with any question.",
+    }),
+    text: `Hi ${first(d.name)},\n\n${d.body}\n\n${d.url}`,
   }),
   "admin.payment": (d) => ({
     subject: `${d.what}: ${d.amount} from ${d.companyName} (${d.invoice})`,

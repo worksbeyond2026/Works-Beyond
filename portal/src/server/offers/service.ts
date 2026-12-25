@@ -1,4 +1,5 @@
 import "server-only";
+import { careOnOfferAnswered } from "../care/hooks";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -534,6 +535,7 @@ export async function respondToOffer(actor: ClientActor, id: string, raw: unknow
       : { decision: "declined", reason: input.reason ?? null, contactName: contact.name, contactEmail: contact.email, ip: meta.ip, at: now.toISOString() };
     await tx.offerVersion.update({ where: { id: v.id }, data: { status: accepted ? "ACCEPTED" : "REJECTED", respondedAt: now, respondedById: actor.userId, response: response as Prisma.InputJsonValue } });
     await tx.offer.update({ where: { id }, data: { status: accepted ? "ACCEPTED" : "REJECTED", ...(accepted ? { acceptedVersionId: v.id } : {}), version: { increment: 1 } } });
+    await careOnOfferAnswered(tx, id, accepted);
     if (!accepted && input.reason) await tx.offerFeedback.create({ data: { offerId: id, version: v.version, authorId: actor.userId, authorName: contact.name, fromClient: true, body: input.reason } });
     await audit(actor, { action: accepted ? "offer.accepted" : "offer.rejected", entityType: "Offer", entityId: id, clientId: actor.clientId, details: { version: v.version, contentHash: v.contentHash, name: accepted ? input.fullName : contact.name } }, tx);
     await notifyAdmins(tx, { offerId: id, reference: o.reference, title: o.title, companyName: o.client.companyName, clientId: o.clientId, kind: offerKindLabel[o.kind], what: accepted ? "accepted" : "declined", by: accepted ? input.fullName : contact.name, note: accepted ? null : (input.reason ?? null), key: `${v.id}:${accepted ? "accepted" : "declined"}` });

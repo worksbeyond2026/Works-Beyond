@@ -15,6 +15,7 @@ const NAV = [
   { href: "/portal/signatures", label: "Signatures" },
   { href: "/portal/invoices", label: "Invoices" },
   { href: "/portal/retainers", label: "Monthly services" },
+  { href: "/portal/care", label: "Website care" },
   { href: "/portal/documents", label: "Documents" },
   { href: "/portal/support", label: "Support" },
   { href: "/portal/notifications", label: "Notifications" },

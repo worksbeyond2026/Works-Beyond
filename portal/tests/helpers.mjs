@@ -2,6 +2,7 @@
 // and offers small HTTP, mail and TOTP helpers. Runs with `node --env-file=.env.test --test`.
 import { spawn, execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { inflateRawSync } from "node:zlib";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
@@ -77,10 +78,11 @@ export function agent(ip = "203.0.113.10") {
       if (!value || /max-age=0/i.test(c)) jar.delete(name);
       else jar.set(name, value);
     }
-    const text = await res.text();
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const text = bytes.toString("utf8");
     let json;
     try { json = JSON.parse(text); } catch {}
-    return { status: res.status, headers: res.headers, text, json, location: res.headers.get("location") };
+    return { status: res.status, headers: res.headers, text, bytes, json, location: res.headers.get("location") };
   }
   return {
     jar,
@@ -124,4 +126,35 @@ export function totp(base32Secret, at = Date.now()) {
   const h = createHmac("sha1", key).update(counter).digest();
   const o = h[h.length - 1] & 0xf;
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+/** Reads an .xlsx (a ZIP) without libraries: every part as text, plus sheet names and rows of cell text. */
+export function readXlsx(buf) {
+  const parts = {};
+  let eocd = buf.length - 22;
+  while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  if (eocd < 0) throw new Error("not a zip file");
+  let p = buf.readUInt32LE(eocd + 16);
+  const count = buf.readUInt16LE(eocd + 10);
+  for (let i = 0; i < count; i++) {
+    const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20), nameLen = buf.readUInt16LE(p + 28), extra = buf.readUInt16LE(p + 30), comment = buf.readUInt16LE(p + 32), local = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nameLen).toString("utf8");
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const data = buf.subarray(start, start + size);
+    parts[name] = (method === 8 ? inflateRawSync(data) : data).toString("utf8");
+    p += 46 + nameLen + extra + comment;
+  }
+  const unxml = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  const names = [...parts["xl/workbook.xml"].matchAll(/<sheet [^>]*name="([^"]+)"/g)].map((m) => unxml(m[1]));
+  const sheets = {};
+  names.forEach((n, i) => {
+    const xml = parts[`xl/worksheets/sheet${i + 1}.xml`] ?? "";
+    const col = (ref) => [...ref.replace(/\d+$/, "")].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+    sheets[n] = [...xml.matchAll(/<row[^>]*>(.*?)<\/row>/gs)].map((r) => {
+      const out = [];
+      for (const c of r[1].matchAll(/<c r="([A-Z]+\d+)"[^>]*?(?:\/>|>(.*?)<\/c>)/gs)) { const t = c[2] ?? ""; const tx = t.match(/<t[^>]*>(.*?)<\/t>/s); const v = t.match(/<v>(.*?)<\/v>/s); out[col(c[1])] = tx ? unxml(tx[1]) : v ? v[1] : ""; }
+      return Array.from(out, (x) => x ?? "");
+    });
+  });
+  return { parts, names, sheets };
 }

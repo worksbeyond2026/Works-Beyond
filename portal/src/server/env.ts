@@ -21,6 +21,10 @@ const schema = z.object({
   MAIL_FROM: z.string().default("Works Beyond <hello@worksbeyond.com>"),
   ADMIN_NOTIFICATION_EMAIL: z.string().optional(),
   CRON_SECRET: z.string().min(16).optional(),
+  /** Public domain registration data (RDAP). Defaults to https://rdap.org. */
+  RDAP_BASE_URL: z.url().optional(),
+  /** Local tests only: host:port pairs the website monitor may reach although they are private. */
+  MONITOR_ALLOW_HOSTS: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -45,4 +49,11 @@ export function mailTransport(): "brevo" | "smtp" | "file" {
     throw new Error("MAIL_TRANSPORT=file is only allowed for a local or test copy on localhost");
   }
   return t;
+}
+
+/** Private addresses the monitor may reach: only on a local or test copy served from localhost. */
+export function monitorAllowHosts(): string[] {
+  const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(env.PORTAL_URL).hostname);
+  if (!env.MONITOR_ALLOW_HOSTS || !((appEnv === "local" || appEnv === "test") && localHost)) return [];
+  return env.MONITOR_ALLOW_HOSTS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 }

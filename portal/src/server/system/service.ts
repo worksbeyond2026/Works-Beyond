@@ -1,4 +1,5 @@
 import "server-only";
+import { workbook } from "../xlsx";
 import { db } from "../db";
 import { audit } from "../audit";
 import { AppError, notFound } from "../errors";
@@ -138,8 +139,9 @@ export async function exportActivity(actor: Actor | null, f: ActivityFilter) {
   assertAdmin(actor);
   const rows = await db.auditLog.findMany({ where: activityWhere(f), orderBy: { at: "desc" }, take: 5000, select: { at: true, action: true, actorId: true, actorRole: true, entityType: true, entityId: true, clientId: true, details: true } });
   await audit(actor, { action: "system.activity_exported", entityType: "AuditLog", clientId: f.clientId ?? null, details: { rows: rows.length } });
-  // Cells that start with a formula character are prefixed so spreadsheets do not run them.
-  const cell = (v: unknown) => { let s = v == null ? "" : typeof v === "string" ? v : JSON.stringify(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
-  const head = ["time_utc", "action", "actor_id", "actor_role", "entity_type", "entity_id", "client_id", "details"];
-  return [head.join(","), ...rows.map((r) => [r.at.toISOString(), r.action, r.actorId, r.actorRole, r.entityType, r.entityId, r.clientId, r.details].map(cell).join(","))].join("\r\n");
+  // Text cells that start with a formula character are prefixed by the workbook writer so spreadsheets never run them.
+  return workbook([{ name: "Activity", columns: [
+    { header: "Time", key: "at", type: "datetime" }, { header: "Action", key: "action", width: 30 }, { header: "Actor", key: "actorId" }, { header: "Role", key: "actorRole" },
+    { header: "Record type", key: "entityType" }, { header: "Record id", key: "entityId" }, { header: "Client id", key: "clientId" }, { header: "Details", key: "details", width: 60 },
+  ], rows: rows.map((r) => ({ ...r, details: r.details == null ? null : JSON.stringify(r.details) })) }], { title: "Works Beyond activity log" });
 }

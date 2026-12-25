@@ -6,6 +6,7 @@ export const invoiceKinds = [
   ["MILESTONE", "Milestone"],
   ["FINAL", "Final"],
   ["RECURRING", "Recurring"],
+  ["RENEWAL", "Renewal"],
   ["CUSTOM", "Custom"],
 ] as const;
 export type InvoiceKindValue = (typeof invoiceKinds)[number][0];

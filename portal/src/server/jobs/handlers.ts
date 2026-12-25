@@ -5,6 +5,8 @@ import { renderDocumentVersion } from "../documents/service";
 import { sendReminder } from "../meetings/service";
 import { finalizeSignedPdf, remindSigners } from "../signatures/service";
 import { verifyFile } from "../files/service";
+import { activateTerm } from "../care/amc";
+import { runDailyCare } from "../care/daily";
 
 /** Every job type and its handler. Handlers must be idempotent: a job can run more than once. */
 export const handlers: Record<string, (payload: never) => Promise<void>> = {
@@ -16,4 +18,6 @@ export const handlers: Record<string, (payload: never) => Promise<void>> = {
   "file.verify": async (p: { fileId: string }) => { await verifyFile(p.fileId); },
   "project.evaluate": async (p: { projectId: string }) => evaluateProjectStart(p.projectId),
   "project.feedback_reminder": async (p: { projectId: string }) => feedbackReminder(p.projectId),
+  "care.activate": async (p: { termId: string }) => activateTerm(p.termId),
+  "care.daily": async () => { await runDailyCare(); },
 };

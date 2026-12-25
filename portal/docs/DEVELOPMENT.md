@@ -278,8 +278,9 @@ real client is invited. Revisit the hosting decision before live payments.
 * **Operations.** Admin, System shows configuration (names and states, never values), the job queue, failed and
   stopped jobs (retry or dismiss, both audited) and emails that failed or whose outcome is unknown (stuck while
   sending: resending warns about a possible duplicate). Admin, Activity log filters and pages the audit log and
-  exports CSV (formula characters neutralised, at most 5000 rows, the export itself logged). Each client page has
-  Export data (JSON of everything held about that client, internal notes excluded, logged).
+  exports Excel (formula characters neutralised, at most 5000 rows, the export itself logged). Each client page has
+  Export Excel (a workbook of everything held about that client, internal notes excluded, logged). The client care
+  work replaced the earlier CSV and JSON exports: Excel is the only export format.
 * **Logs and health.** `src/server/log.ts` writes one JSON line per operational event and redacts emails, codes,
   keys and bearer tokens. Every page response carries `x-request-id`, which is also stored on audit rows.
   `/api/health?ready=1` with the cron bearer reports whether mail, storage and the scheduler are configured and
@@ -289,3 +290,47 @@ real client is invited. Revisit the hosting decision before live payments.
 * **Backups.** `npm run db:backup` and `npm run db:restore-check -- <file>`; see `docs/BACKUP-AND-RECOVERY.md`.
 * **Known limits.** No malware scanning of uploads (as in Phase 7). Dependency and static scans are `npm audit` and
   ESLint only; an authorised dynamic scan (for example OWASP ZAP) should run against staging before launch.
+
+## Client care notes (websites, domains, AMC, maintenance)
+
+Plan and data model: `docs/CLIENT-CARE-PLAN.md`. Server code is in `src/server/care/`, admin pages under
+`/admin/care`, `/admin/renewals` and `/admin/settings/care`, the client's page at `/portal/care`.
+
+* **Websites and services.** Each client's websites (`digital_assets`) and renewable services (`care_services`:
+  domain, hosting, SSL, business email, software). Ordinary fields refuse anything that looks like a password,
+  transfer code, recovery code or key, and point to delegated access instead. Domains are stored as plain names.
+  "Look up expiry" reads public registration data (RDAP) and only suggests the date; nothing is saved from it.
+* **Website checks.** Every few hours (configurable) the tick checks at most two due websites, within a 20 second
+  budget. Only http and https on the standard ports, only public addresses: names are resolved first and the
+  request connects to the vetted address, so DNS rebinding cannot reach a private network, and every redirect is
+  vetted again. An address we refuse is recorded as refused, never as an outage. A failed round is retried once;
+  only two failed rounds in a row mark a site unavailable and alert the owner once, and recovery alerts once.
+* **AMC.** The default is ₹3,000 a year and 4 complimentary minor updates (Settings, Client care), and each
+  client's agreement can differ. Terms are frozen versions: changing the defaults or offering new terms never
+  changes a paid year, an issued invoice or an accepted version (database triggers enforce it). A year starts
+  only when its invoice is paid and, if required, the client accepted the terms in the portal. Years run 12
+  calendar months (29 February ends on 28 February) and cannot overlap (an exclusion constraint).
+* **Allowance.** An append only ledger per year: granted, reserved when a request is accepted as minor, used on
+  completion, returned on cancel or decline, corrected only with a reason. Reservations lock the year row, so
+  two decisions at once cannot spend the same update. A new year starts a new grant; unused updates end.
+* **Update requests.** The client asks in the portal (files allowed); the owner reviews, asks questions, decides
+  minor, included or major (a draft quotation), works, sends it for the client's review, and the client approves
+  or asks for changes. Completed requests are written to the maintenance history. Stale requests nudge daily.
+* **Renewals.** One renewal per service expiry date and per AMC year. Reminders at 30, 15, 7, 3, 1 and 0 days
+  (configurable), each recorded once in `renewal_reminders`, so repeated ticks never duplicate them. Automatic
+  client emails are off unless the owner sets their offsets. Paying a renewal invoice marks it paid only: an
+  external domain or hosting renewal is complete when the owner confirms the provider's new date and the source.
+  Nothing is ever renewed or paid automatically.
+* **Messages.** Emails from editable templates, previewed, sent through the email queue with their delivery
+  status. WhatsApp opens a click to chat link and is recorded as opened; it shows as sent only after the owner
+  confirms it.
+* **Maintenance and reports.** Work is recorded only after it was done (a confirmation tick, no future dates),
+  with optional evidence, and cannot be edited or deleted (withdraw with a reason instead). Care reports are
+  built from those records and the real check results, list what was not checked, and are published as PDFs in
+  the client's documents. Monthly drafts are prepared for the owner to review; nothing is sent by itself.
+* **Exports and analytics.** Excel only: Admin, Website care, Export (filters, selected clients, date range; one
+  sheet per record type, matching client references, numbers and dates typed, formula characters neutralised,
+  internal notes left out, logged) and the per client workbook. Analytics keep expected, invoiced and collected
+  money apart and count from the records.
+* **Tests.** The local Razorpay stand in also serves a client website (`/site`) and RDAP (`/rdap`); `.env.test`
+  sets `MONITOR_ALLOW_HOSTS=127.0.0.1:3299` and `RDAP_BASE_URL`, so the tests never touch the internet.

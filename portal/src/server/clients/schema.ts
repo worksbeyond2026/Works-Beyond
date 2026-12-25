@@ -18,6 +18,10 @@ export type ClientStatusValue = (typeof clientStatusValues)[number];
 export const companyFields = {
   companyName: trimmed(160).min(2, "Enter the company or business name."),
   industry: optional(80),
+  businessType: optional(80),
+  description: optional(1000),
+  whatsapp: optional(20).refine((v) => !v || PHONE.test(v), "Enter a valid WhatsApp number with the country code."),
+  relationshipSince: optional(10).refine((v) => !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))), "Enter a valid date.").transform((v) => (v ? new Date(`${v}T00:00:00Z`) : undefined)),
   website: optional(200).refine((v) => !v || /^https?:\/\/[^\s]+\.[^\s]+$/i.test(v), "Enter a full web address starting with https://"),
   phone: optional(20).refine((v) => !v || PHONE.test(v), "Enter a valid phone number."),
   altPhone: optional(20).refine((v) => !v || PHONE.test(v), "Enter a valid phone number."),
@@ -40,6 +44,7 @@ export const contactFields = {
   contactEmail: z.email("Enter a valid email address.").trim().max(254).transform((v) => v.toLowerCase()),
   contactPhone: optional(20).refine((v) => !v || PHONE.test(v), "Enter a valid phone number."),
   designation: optional(80),
+  contactWhatsapp: optional(20).refine((v) => !v || PHONE.test(v), "Enter a valid WhatsApp number with the country code."),
 };
 
 export const createClientSchema = z.object({

@@ -65,7 +65,7 @@ async function issueInvitation(tx: Tx, actor: Actor, contactId: string) {
 }
 
 /** Creates the contact and its (inactive) sign-in user. Fails cleanly if the email is already used. */
-async function createContact(tx: Tx, clientId: string, c: { contactName: string; contactEmail: string; contactPhone?: string; designation?: string }, isPrimary: boolean) {
+async function createContact(tx: Tx, clientId: string, c: { contactName: string; contactEmail: string; contactPhone?: string; designation?: string; contactWhatsapp?: string }, isPrimary: boolean) {
   const [userTaken, contactTaken] = await Promise.all([
     tx.user.findUnique({ where: { email: c.contactEmail }, select: { id: true } }),
     tx.clientContact.findUnique({ where: { emailKey: c.contactEmail }, select: { id: true } }),
@@ -78,7 +78,7 @@ async function createContact(tx: Tx, clientId: string, c: { contactName: string;
     select: { id: true },
   });
   return tx.clientContact.create({
-    data: { clientId, userId: user.id, name: c.contactName, email: c.contactEmail, emailKey: c.contactEmail, phone: c.contactPhone, designation: c.designation, isPrimary },
+    data: { clientId, userId: user.id, name: c.contactName, email: c.contactEmail, emailKey: c.contactEmail, phone: c.contactPhone, whatsapp: c.contactWhatsapp ?? null, designation: c.designation, isPrimary },
     select: { id: true },
   });
 }
@@ -113,6 +113,10 @@ export async function createClient(actor: Actor | null, raw: unknown) {
           companyName: input.companyName,
           companyKey: key,
           industry: input.industry,
+          businessType: input.businessType,
+          description: input.description,
+          whatsapp: input.whatsapp ?? input.contactWhatsapp,
+          relationshipSince: input.relationshipSince,
           website: input.website,
           email: input.contactEmail,
           emailKey: input.contactEmail,

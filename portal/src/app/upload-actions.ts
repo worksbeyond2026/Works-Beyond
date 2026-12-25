@@ -8,7 +8,7 @@ const throttle = async (key: string, n: number, s: number) => { if (!(await limi
 import { toActionError, type ActionResult } from "@/server/errors";
 
 /** Server actions behind the upload widget. Every check (who, where, how big) happens in the service. */
-export async function requestUploadAction(input: { purpose: "deliverable" | "support" | "onboarding"; targetId?: string; filename: string; size: number }): Promise<ActionResult<{ fileId: string; url: string }>> {
+export async function requestUploadAction(input: { purpose: "deliverable" | "support" | "onboarding" | "care"; targetId?: string; filename: string; size: number }): Promise<ActionResult<{ fileId: string; url: string }>> {
   try {
     const actor = await getActor();
     if (actor) await throttle(`upload:${actor.userId}`, 60, 3600);

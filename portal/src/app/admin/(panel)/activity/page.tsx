@@ -22,7 +22,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const params = (extra: Record<string, string>) => new URLSearchParams(Object.fromEntries(Object.entries({ client: f.clientId, type: f.entityType, action: f.action, role, from: f.from, to: f.to, ...extra }).filter(([, v]) => v)) as Record<string, string>).toString();
   return (
     <>
-      <PageHead eyebrow="Security" title="Activity log" intro="Every important change, sign in and download, newest first. Entries cannot be edited or deleted." actions={<a href={`/api/admin/activity?${params({})}`} className="btn btn-light">Export CSV</a>} />
+      <PageHead eyebrow="Security" title="Activity log" intro="Every important change, sign in and download, newest first. Entries cannot be edited or deleted." actions={<a href={`/api/admin/activity?${params({})}`} className="btn btn-light">Export Excel</a>} />
       <form action="/admin/activity" className="card mb-6 grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-6 lg:items-end" aria-label="Filter the activity log">
         <div className="lg:col-span-2"><label htmlFor="a-client" className="label">Client</label><select id="a-client" name="client" defaultValue={f.clientId ?? ""} className="input"><option value="">All</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}</select></div>
         <div><label htmlFor="a-type" className="label">Record</label><select id="a-type" name="type" defaultValue={f.entityType ?? ""} className="input"><option value="">All</option>{ENTITY_TYPES.map((t) => <option key={t} value={t}>{t.replace(/([a-z])([A-Z])/g, "$1 $2")}</option>)}</select></div>

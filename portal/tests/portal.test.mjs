@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { chromium } from "playwright-core";
 import { PDFDocument } from "pdf-lib";
-import { ADMIN, BASE, agent, db, pool, createRunDatabase, dropRunDatabase, startServer, totp, waitForMail, mailsFor } from "./helpers.mjs";
+import { ADMIN, BASE, agent, db, pool, createRunDatabase, dropRunDatabase, startServer, totp, waitForMail, mailsFor, readXlsx } from "./helpers.mjs";
 import { startRazorpayMock, sendWebhook } from "./razorpay-mock.mjs";
 
 const CHROME = process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
@@ -1988,24 +1988,31 @@ test("the owner sees real figures, failed work can be retried or dismissed, and 
   const act = await page.textContent("main section.card");
   assert.ok(act.includes("Onboarding form sent in"));
   assert.doesNotMatch(act, /Beta Test Foods/);
-  const csv = await admin.get(`/api/admin/activity?client=${ids.a}`);
-  assert.equal(csv.status, 200);
-  assert.match(csv.headers.get("content-type") ?? "", /text\/csv/);
-  assert.match(csv.text, /onboarding\.submitted/);
-  assert.doesNotMatch(csv.text, /(^|,)"[=+@-]/m, "no cell starts with a formula character");
+  const xl = await admin.get(`/api/admin/activity?client=${ids.a}`);
+  assert.equal(xl.status, 200);
+  assert.match(xl.headers.get("content-type") ?? "", /spreadsheetml/);
+  assert.match(xl.headers.get("content-disposition") ?? "", /\.xlsx"/);
+  const book = readXlsx(xl.bytes);
+  assert.deepEqual(book.names, ["Activity"]);
+  assert.ok(book.sheets.Activity.some((r) => r.includes("onboarding.submitted")));
+  assert.ok(!Object.values(book.parts).some((x) => /<f>/.test(x)), "no formulas in the workbook");
+  assert.ok(book.sheets.Activity.flat().every((c) => !/^[=+@-]/.test(c) || c === "-"), "no cell starts with a formula character");
   assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE action = 'system.activity_exported'"))[0].n >= 1, true);
 
-  // Client data export: complete for one client, nothing internal, logged.
+  // Client workbook: complete for one client, nothing internal, logged.
   const ex = await admin.get(`/api/admin/clients/${ids.a}/export`);
   assert.equal(ex.status, 200);
-  const data = JSON.parse(ex.text);
-  assert.equal(data.client.companyName, "Alpha Test Studio");
-  assert.ok(data.onboarding.length >= 2 && data.invoices.length >= 1);
-  assert.equal("internalNotes" in data.client, false);
-  assert.doesNotMatch(ex.text, /Beta Test Foods|bala@beta/);
+  assert.match(ex.headers.get("content-type") ?? "", /spreadsheetml/);
+  const cb = readXlsx(ex.bytes);
+  for (const n of ["Profile", "Contacts", "Projects", "Invoices", "Payments", "Onboarding Answers", "Domains", "AMC Agreements"]) assert.ok(cb.names.includes(n), `client workbook has ${n}`);
+  assert.ok(cb.sheets.Profile.some((r) => r[1] === "Alpha Test Studio"));
+  assert.ok(cb.sheets["Onboarding Answers"].length >= 2 && cb.sheets.Invoices.length >= 2);
+  const all = Object.values(cb.parts).join(" ");
+  assert.doesNotMatch(all, /Beta Test Foods|bala@beta|Margin note for the team only|Secret margin note/);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE action = 'client.exported'"))[0].n >= 1, true);
 
   // None of this is reachable by a client or a signed out visitor.
-  for (const p of ["/api/admin/activity", `/api/admin/clients/${ids.a}/export`]) {
+  for (const p of ["/api/admin/activity", `/api/admin/clients/${ids.a}/export`, "/api/admin/care/export"]) {
     assert.equal((await clientA.get(p)).status, 404, `${p} for a client`);
     assert.equal((await agent().get(p)).status, 404, `${p} signed out`);
   }
@@ -2018,6 +2025,559 @@ test("the owner sees real figures, failed work can be retried or dismissed, and 
   assert.deepEqual(Object.keys(rj).sort(), ["cron", "database", "deadJobs", "mail", "ms", "payments", "queueLagSeconds", "status", "storage"]);
   const pageRes = await admin.get("/admin");
   assert.match(pageRes.headers.get("x-request-id") ?? "", /^[0-9a-f-]{36}$/, "responses carry a request id");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+// ─── Client care: websites, domains, AMC, update requests, renewals, maintenance, reports, Excel ───
+
+const plusDays = (n) => { const d = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// pg returns DATE columns as local midnight, so read them back with local parts.
+const ymdOf = (d) => typeof d === "string" ? d.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+async function until(fn, ms = 20_000, what = "condition") { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 300)); } throw new Error(`timed out waiting for ${what}`); }
+const careErrors = (page) => page.locator(".alert-error, .field-error").allTextContents();
+
+test("care: websites and domains are recorded without secrets, and website checks never raise false alarms", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await page.goto(`${BASE}/admin/clients/${ids.a}?tab=care`);
+  await page.click("button:has-text('Add website or asset')");
+  await page.fill("#na-name", "Alpha website");
+  await page.fill("#na-url", "http://169.254.169.254/latest/meta-data/");
+  await page.check("#na-monitor");
+  await page.locator('form:has(#na-name) button:text-is("Add")').click();
+  await page.waitForSelector("text=That address points to a private network and cannot be checked.");
+  await page.fill("#na-url", "http://localhost/");
+  await page.locator('form:has(#na-name) button:text-is("Add")').click();
+  await page.waitForSelector("text=Enter a web address like https://example.com");
+  await page.fill("#na-url", "http://203.0.113.9:8080/");
+  await page.locator('form:has(#na-name) button:text-is("Add")').click();
+  await page.waitForSelector("text=Only the standard web ports can be checked.");
+  await page.fill("#na-url", "http://127.0.0.1:3299/site");
+  await page.fill("#na-internalNotes", "admin password: hunter2");
+  await page.locator('form:has(#na-name) button:text-is("Add")').click();
+  await page.waitForSelector("text=Passwords, codes and keys are never stored here.");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM digital_assets"))[0].n, 0, "nothing saved while refused");
+  await page.fill("#na-internalNotes", "Built in the 2026 project. =HYPERLINK(\"http://evil.example\")");
+  await page.fill("#na-techStack", "=HYPERLINK(\"http://evil.example\",\"click\")");
+  await page.locator('form:has(#na-name) button:text-is("Add")').click();
+  await page.waitForURL(/\/admin\/care\/assets\/[^/?]+\?done=created/);
+  ids.asset = new URL(page.url()).pathname.split("/").pop();
+
+  // Checks: one failed round is not an outage; two in a row alert once; recovery alerts once.
+  const checks = async () => (await sql("SELECT count(*)::int AS n FROM health_checks WHERE asset_id = $1", [ids.asset]))[0].n;
+  const checkNow = async () => { const n = await checks(); await page.click("button:has-text('Check now')"); await until(async () => (await checks()) > n, 20_000, "a check"); };
+  await checkNow();
+  let [a] = await sql("SELECT health, failed_rounds FROM digital_assets WHERE id = $1", [ids.asset]);
+  assert.equal(a.health, "AVAILABLE");
+  mock.state.siteUp = false;
+  await checkNow();
+  [a] = await sql("SELECT health, failed_rounds FROM digital_assets WHERE id = $1", [ids.asset]);
+  assert.deepEqual([a.health, a.failed_rounds], ["AVAILABLE", 1], "one failed round (already retried once) is not reported as an outage");
+  const downAlerts = async () => (await sql("SELECT count(*)::int AS n FROM notifications WHERE kind = 'care.down'"))[0].n;
+  assert.equal(await downAlerts(), 0);
+  await checkNow();
+  [a] = await sql("SELECT health FROM digital_assets WHERE id = $1", [ids.asset]);
+  assert.equal(a.health, "UNAVAILABLE");
+  assert.equal(await downAlerts(), 1);
+  await checkNow();
+  assert.equal(await downAlerts(), 1, "a continuing outage alerts once");
+  mock.state.siteUp = true;
+  await checkNow();
+  [a] = await sql("SELECT health FROM digital_assets WHERE id = $1", [ids.asset]);
+  assert.equal(a.health, "AVAILABLE");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM notifications WHERE kind = 'care.up'"))[0].n, 1);
+  const [r503] = await sql("SELECT result, http_status FROM health_checks WHERE asset_id = $1 AND http_status = 503 LIMIT 1", [ids.asset]);
+  assert.deepEqual([r503.result, r503.http_status], ["UNAVAILABLE", 503]);
+
+  // A site that redirects into a private network is not followed and is never reported as down.
+  await page.goto(`${BASE}/admin/clients/${ids.a}?tab=care`);
+  await page.click("button:has-text('Add website or asset')");
+  await page.fill("#na-name", "Redirect test");
+  await page.fill("#na-url", "http://127.0.0.1:3299/site/private");
+  await page.check("#na-monitor");
+  await page.locator('form:has(#na-name) button:text-is("Add")').click();
+  await page.waitForURL(/\/admin\/care\/assets\/[^/?]+\?done=created/);
+  const redirectAsset = new URL(page.url()).pathname.split("/").pop();
+  await page.click("button:has-text('Check now')");
+  await until(async () => (await sql("SELECT count(*)::int AS n FROM health_checks WHERE asset_id = $1", [redirectAsset]))[0].n > 0, 20_000, "the redirect check");
+  const [rc] = await sql("SELECT result, detail FROM health_checks WHERE asset_id = $1", [redirectAsset]);
+  assert.equal(rc.result, "REFUSED");
+  assert.match(rc.detail, /redirect led to an address that was not checked/);
+  assert.equal((await sql("SELECT health FROM digital_assets WHERE id = $1", [redirectAsset]))[0].health, "NEEDS_VERIFICATION");
+  assert.equal(await downAlerts(), 1);
+  await page.goto(`${BASE}/admin/care/assets/${redirectAsset}`);
+  await page.click("button:has-text('Archive')");
+  await page.waitForSelector("text=Archived. It is no longer monitored.");
+  await rejects("DELETE FROM digital_assets WHERE id = $1", [redirectAsset], /kept as history|cannot be deleted/);
+
+  // A domain the client authorised us to renew, and a hosting plan the client renews without a date yet.
+  await page.goto(`${BASE}/admin/clients/${ids.a}?tab=care`);
+  await page.click("button:has-text('Add domain, hosting or service')");
+  await page.selectOption("#ns-kind", "DOMAIN");
+  await page.fill("#ns-name", "https://www.Alpha-Test.example/home");
+  await page.selectOption("#ns-assetId", ids.asset);
+  await page.fill("#ns-provider", "Test Registrar");
+  await page.fill("#ns-expiresOn", plusDays(20));
+  await page.fill("#ns-estimated", "950");
+  await page.fill("#ns-accountRef", "EPP: X7k9-transfer");
+  await page.check("#ns-wbMayRenew");
+  await page.locator('form:has(#ns-name) button:text-is("Add")').click();
+  await page.waitForSelector("text=Passwords, codes and keys are never stored here.");
+  await page.fill("#ns-accountRef", "Order 4471");
+  await page.locator('form:has(#ns-name) button:text-is("Add")').click();
+  await page.waitForSelector("text=If the client renews it, Works Beyond cannot also be the one authorised to renew.");
+  await page.selectOption("#ns-responsibility", "WORKS_BEYOND");
+  await page.locator('form:has(#ns-name) button:text-is("Add")').click();
+  await page.waitForURL(/\/admin\/care\/services\/[^/?]+\?done=created/);
+  ids.domain = new URL(page.url()).pathname.split("/").pop();
+  const [svc] = await sql("SELECT name, expires_on FROM care_services WHERE id = $1", [ids.domain]);
+  assert.equal(svc.name, "alpha-test.example", "the domain is stored as a plain name");
+  const [ren] = await sql("SELECT id, status, due_on, amount_minor::text AS amount, responsibility FROM renewals WHERE service_id = $1", [ids.domain]);
+  assert.deepEqual([ren.status, ymdOf(ren.due_on), ren.amount, ren.responsibility], ["UPCOMING", plusDays(20), "95000", "WORKS_BEYOND"]);
+  ids.domainRenewal = ren.id;
+
+  // Registration data is a suggestion to check, never saved by itself.
+  mock.state.rdap["alpha-test.example"] = { registered: "2024-01-10T00:00:00Z", expires: "2027-01-14T00:00:00Z", registrar: "Test Registrar Ltd" };
+  await page.click("button:has-text('Look up expiry')");
+  await page.waitForSelector("text=Registration data shows expiry 2027-01-14, registrar Test Registrar Ltd.");
+  assert.equal(ymdOf((await sql("SELECT expires_on FROM care_services WHERE id = $1", [ids.domain]))[0].expires_on), plusDays(20), "the lookup changes nothing");
+
+  await page.goto(`${BASE}/admin/clients/${ids.a}?tab=care`);
+  await page.click("button:has-text('Add domain, hosting or service')");
+  await page.selectOption("#ns-kind", "HOSTING");
+  await page.fill("#ns-name", "Alpha shared hosting");
+  await page.locator('form:has(#ns-name) button:text-is("Add")').click();
+  await page.waitForURL(/\/admin\/care\/services\/[^/?]+\?done=created/);
+  await page.goto(`${BASE}/admin/renewals?view=verify`);
+  assert.ok((await page.textContent("main")).includes("Alpha shared hosting"), "services without a date are listed to verify");
+  await page.goto(`${BASE}/admin/renewals`);
+  assert.ok((await page.textContent("main")).includes("alpha-test.example"));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("care: an AMC is priced per client, starts only once paid and accepted, and global price changes never reach it", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await page.goto(`${BASE}/admin/care/amc/new?clientId=${ids.a}`);
+  assert.equal(await page.inputValue("#amc-fee"), "3000", "the global default is ₹3,000");
+  await page.check(`input[name=assetIds][value="${ids.asset}"]`);
+  await page.fill("#amc-discount", "500");
+  await page.click("button:has-text('Save draft AMC')");
+  await page.waitForSelector("text=Record why the discount was approved.");
+  await page.fill("#amc-discount", "");
+  await page.click("button:has-text('Save draft AMC')");
+  await page.waitForURL(/\/admin\/care\/amc\/[^/?]+\?done=created/);
+  ids.amc = new URL(page.url()).pathname.split("/").pop();
+  const [v1] = await sql("SELECT fee_minor::text AS fee, allowance, needs_acceptance FROM care_agreement_versions WHERE agreement_id = $1", [ids.amc]);
+  assert.deepEqual([v1.fee, v1.allowance, v1.needs_acceptance], ["300000", 4, true]);
+  const [t1] = await sql("SELECT id, status, starts_on, ends_on FROM care_terms WHERE agreement_id = $1", [ids.amc]);
+  assert.equal(t1.status, "PENDING");
+  assert.equal(ymdOf(t1.starts_on), plusDays(0));
+  ids.term1 = t1.id;
+  assert.doesNotMatch((await clientA.get("/portal/care")).text, /WB-AMC-/, "a draft is invisible to the client");
+
+  const since = new Date();
+  await page.click("button:has-text('Send to client')");
+  await page.waitForSelector("text=Sent. The client can now see the plan");
+  await waitForMail("asha@alpha.example.test", since, (m) => m.subject.startsWith("Your website maintenance plan"));
+
+  // Raising the global price changes new offers only.
+  await page.goto(`${BASE}/admin/settings/care`);
+  await page.fill("#cs-defaultFee", "3500");
+  await page.click("button:has-text('Save defaults')");
+  await page.waitForSelector("text=Saved. New AMC offers use these defaults");
+  assert.equal((await sql("SELECT fee_minor::text AS fee FROM care_agreement_versions WHERE agreement_id = $1", [ids.amc]))[0].fee, "300000");
+  const [audit1] = await sql("SELECT details FROM audit_logs WHERE action = 'care.settings_updated' ORDER BY at DESC LIMIT 1");
+  assert.deepEqual([audit1.details.feeFrom, audit1.details.feeTo], ["300000", "350000"]);
+
+  // The year's invoice: drafted once, issued, paid in cash. Payment alone does not start the year: terms first.
+  await page.goto(`${BASE}/admin/care/amc/${ids.amc}`);
+  await page.click("button:has-text('Draft invoice')");
+  await page.waitForURL(/\/admin\/invoices\/[^/?]+\?drafted=renewal/);
+  ids.amcInvoice = new URL(page.url()).pathname.split("/").pop();
+  const [ai] = await sql("SELECT i.kind, i.status, (SELECT sum(unit_minor)::text FROM invoice_items WHERE invoice_id = i.id) AS sub FROM invoices i WHERE i.id = $1", [ids.amcInvoice]);
+  assert.deepEqual([ai.kind, ai.status, ai.sub], ["RENEWAL", "DRAFT", "300000"]);
+  await page.click("button:has-text('Issue invoice')");
+  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  await page.goto(`${BASE}/admin/care/amc/${ids.amc}`);
+  assert.equal(await page.locator("button:has-text('Draft invoice')").count(), 0, "a year is invoiced once");
+  const [{ total }] = await sql("SELECT total_minor::text AS total FROM invoices WHERE id = $1", [ids.amcInvoice]);
+  await page.goto(`${BASE}/admin/invoices/${ids.amcInvoice}`);
+  await page.click("button:has-text('Record a payment')");
+  await page.selectOption("#rp-method", "CASH");
+  await page.fill("#rp-amount", String(Number(total) / 100));
+  await page.click("button:has-text('Record payment')");
+  await page.waitForSelector("text=Payment recorded.");
+  await tick(); await tick();
+  assert.equal((await sql("SELECT status FROM care_terms WHERE id = $1", [ids.term1]))[0].status, "PENDING", "not active until the client accepts the terms");
+
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal/care`);
+  const cv = await c.page.textContent("main");
+  for (const s of ["Accept the terms", "₹3,000", "4 complimentary minor updates", "Awaiting activation"]) assert.ok(cv.includes(s), `client sees ${s}`);
+  await c.page.click("button:has-text('Accept terms')");
+  await c.page.waitForSelector("text=Tick the box to accept.");
+  await c.page.check(`#ac-${ids.amc}-agree`);
+  const activeSince = new Date();
+  await c.page.click("button:has-text('Accept terms')");
+  await c.page.waitForURL(/\/portal\/care\?done=accepted/);
+  await until(async () => { await tick(); return (await sql("SELECT status FROM care_terms WHERE id = $1", [ids.term1]))[0].status === "ACTIVE"; }, 20_000, "the AMC year to start");
+  await waitForMail("asha@alpha.example.test", activeSince, (m) => m.subject.startsWith("Your website maintenance is active"));
+  const [grant] = await sql("SELECT units FROM allowance_entries WHERE term_id = $1 AND kind = 'GRANT'", [ids.term1]);
+  assert.equal(grant.units, 4);
+  const [next] = await sql("SELECT due_on, status FROM renewals WHERE agreement_id = $1", [ids.amc]);
+  assert.equal(ymdOf(next.due_on), ymdOf((await sql("SELECT ends_on FROM care_terms WHERE id = $1", [ids.term1]))[0].ends_on), "the next renewal is due when this year ends");
+  const [v] = await sql("SELECT accepted_by_name FROM care_agreement_versions WHERE agreement_id = $1", [ids.amc]);
+  assert.equal(v.accepted_by_name, "Asha Alpha");
+
+  // History is frozen in the database itself.
+  await rejects("UPDATE care_agreement_versions SET fee_minor = 1 WHERE agreement_id = $1", [ids.amc], /versions are frozen/);
+  await rejects("UPDATE care_terms SET ends_on = ends_on + 30 WHERE id = $1", [ids.term1], /confirmed AMC term cannot be changed/);
+  await rejects("DELETE FROM allowance_entries WHERE term_id = $1", [ids.term1], /./);
+  await rejects("INSERT INTO care_terms (id, agreement_id, version_id, number, starts_on, ends_on, status, updated_at) SELECT 'overlap1', agreement_id, version_id, 9, starts_on + 10, ends_on + 10, 'PENDING', now() FROM care_terms WHERE id = $1", [ids.term1], /care_terms_no_overlap/);
+
+  // Another client gets their own price, and a 29 February start ends on 28 February.
+  await page.goto(`${BASE}/admin/clients/${ids.b}?tab=care`);
+  await page.click("button:has-text('Add website or asset')");
+  await page.fill("#na-name", "Beta shop");
+  await page.locator('form:has(#na-name) button:text-is("Add")').click();
+  await page.waitForURL(/\/admin\/care\/assets\//);
+  await page.goto(`${BASE}/admin/care/amc/new?clientId=${ids.b}`);
+  assert.equal(await page.inputValue("#amc-fee"), "3500", "new offers use the new default");
+  await page.fill("#amc-fee", "2500");
+  await page.fill("#amc-startsOn", "2028-02-29");
+  await page.click("button:has-text('Save draft AMC')");
+  await page.waitForURL(/\/admin\/care\/amc\/[^/?]+\?done=created/);
+  const bAmc = new URL(page.url()).pathname.split("/").pop();
+  const [bt] = await sql("SELECT t.starts_on, t.ends_on, v.fee_minor::text AS fee FROM care_terms t JOIN care_agreement_versions v ON v.id = t.version_id WHERE t.agreement_id = $1", [bAmc]);
+  assert.deepEqual([ymdOf(bt.starts_on), ymdOf(bt.ends_on), bt.fee], ["2028-02-29", "2029-02-28", "250000"]);
+  assert.equal((await clientA.get(`/admin/care/amc/${bAmc}`)).status >= 300, true);
+  await c.ctx.close();
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("care: update requests reserve, use and give back the yearly allowance, and can never overspend it", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  const c = await clientPage();
+  confirmDialogs(c.page);
+  const submit = async (title) => {
+    await c.page.goto(`${BASE}/portal/care/requests/new`);
+    await c.page.fill("#ur-title", title);
+    await c.page.fill("#ur-description", "Please change the opening hours on the contact page to 9 to 6.");
+    await c.page.click("button:has-text('Send request')");
+    await c.page.waitForURL(/\/portal\/care\/requests\/[^/?]+\?done=sent/);
+    return new URL(c.page.url()).pathname.split("/").pop();
+  };
+  await c.page.goto(`${BASE}/portal/care/requests/new`);
+  assert.ok((await c.page.textContent("main")).includes("You have 4 complimentary minor updates left this year."));
+  await c.page.fill("#ur-title", "Hours");
+  await c.page.fill("#ur-description", "Log in with password: alpha123 and change the hours.");
+  await c.page.click("button:has-text('Send request')");
+  await c.page.waitForSelector("text=Passwords, codes and keys are never stored here.");
+  const adminSince = new Date();
+  const r1 = await submit("Update opening hours");
+  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, adminSince, (m) => /update request/i.test(m.subject));
+  const remaining = async () => { const rows = await sql("SELECT kind, sum(units)::int AS n FROM allowance_entries WHERE term_id = $1 GROUP BY kind", [ids.term1]); const g = (k) => rows.find((r) => r.kind === k)?.n ?? 0; return g("GRANT") + g("ADJUST") - (g("RESERVE") - g("RELEASE")); };
+
+  // Review, then classify as a minor update: one update is reserved.
+  await page.goto(`${BASE}/admin/care/requests/${r1}`);
+  await page.click("button:has-text('Start reviewing')");
+  await page.waitForSelector("text=Marked under review.");
+  await page.click("button:has-text('Decide how to treat it')");
+  await page.selectOption("#cl-classification", "MINOR");
+  await page.click("button:has-text('Save decision')");
+  await page.waitForSelector("text=Decision saved and the client was told.");
+  assert.equal(await remaining(), 3);
+
+  // Work, client review with a change, then approval: the update is used and recorded as maintenance.
+  await page.click("button:has-text('Start work')");
+  await page.click("form:has(#st-start-note) button:has-text('Start work')");
+  await page.waitForSelector("text=Work started.");
+  await page.click("button:has-text('Send for client review')");
+  await page.fill("#st-ready-note", "Hours changed on the contact page.");
+  await page.click("form:has(#st-ready-note) button:has-text('Send for client review')");
+  await page.waitForSelector("text=Sent to the client to review.");
+  await c.page.goto(`${BASE}/portal/care/requests/${r1}`);
+  await c.page.fill("#no-note", "Saturday is missing.");
+  await c.page.click("button:has-text('Ask for changes')");
+  await c.page.waitForURL(/done=changes/);
+  assert.equal((await sql("SELECT status FROM update_requests WHERE id = $1", [r1]))[0].status, "IN_PROGRESS");
+  await page.goto(`${BASE}/admin/care/requests/${r1}`);
+  await page.click("button:has-text('Send for client review')");
+  await page.fill("#st-ready-note", "Saturday added.");
+  await page.click("form:has(#st-ready-note) button:has-text('Send for client review')");
+  await page.waitForURL(/done=ready/);
+  assert.equal((await sql("SELECT status FROM update_requests WHERE id = $1", [r1]))[0].status, "READY_FOR_REVIEW");
+  await c.page.goto(`${BASE}/portal/care/requests/${r1}`);
+  await c.page.click("button:has-text('Approve')");
+  await c.page.waitForURL(/done=approved/);
+  const [done1] = await sql("SELECT status, complimentary FROM update_requests WHERE id = $1", [r1]);
+  assert.deepEqual([done1.status, done1.complimentary], ["COMPLETED", true]);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM allowance_entries WHERE request_id = $1 AND kind = 'CONSUME'", [r1]))[0].n, 1);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM maintenance_activities WHERE request_id = $1 AND source = 'request'", [r1]))[0].n, 1);
+  assert.equal(await remaining(), 3);
+
+  // A cancelled request gives its reserved update back.
+  const r2 = await submit("New team photo");
+  await page.goto(`${BASE}/admin/care/requests/${r2}`);
+  await page.click("button:has-text('Decide how to treat it')");
+  await page.click("button:has-text('Save decision')");
+  await page.waitForSelector("text=Decision saved");
+  assert.equal(await remaining(), 2);
+  await c.page.goto(`${BASE}/portal/care/requests/${r2}`);
+  await c.page.click("button:has-text('Cancel request')");
+  await c.page.waitForURL(/done=cancelled/);
+  assert.equal(await remaining(), 3, "cancelling returns the update");
+
+  // A correction needs a reason; the allowance can never drop below what is used.
+  await page.goto(`${BASE}/admin/care/amc/${ids.amc}`);
+  await page.click("button:has-text('Correct the allowance')");
+  await page.fill("#adj-units", "-2");
+  await page.click("button:has-text('Save correction')");
+  await page.waitForSelector("text=Say why, for the record.");
+  await page.fill("#adj-reason", "Agreed two updates were used before the portal.");
+  await page.click("button:has-text('Save correction')");
+  await page.waitForSelector("text=Allowance corrected");
+  assert.equal(await remaining(), 1);
+
+  // Two requests decided at the same moment with one update left: exactly one gets it.
+  const r3 = await submit("Swap hero image");
+  const r4 = await submit("Fix footer typo");
+  const p2 = await ctx.newPage();
+  for (const [pg, id] of [[page, r3], [p2, r4]]) { await pg.goto(`${BASE}/admin/care/requests/${id}`); await pg.click("button:has-text('Decide how to treat it')"); await pg.selectOption("#cl-classification", "MINOR"); }
+  await Promise.all([page.click("button:has-text('Save decision')"), p2.click("button:has-text('Save decision')")]);
+  await Promise.all([page, p2].map((pg) => pg.locator("text=Decision saved").or(pg.locator("text=No complimentary updates are left this AMC year.")).first().waitFor()));
+  const states = await sql("SELECT status FROM update_requests WHERE id = ANY($1) ORDER BY status", [[r3, r4]]);
+  assert.deepEqual(states.map((s) => s.status).sort(), ["ACCEPTED", "SUBMITTED"], "one accepted, one left for a decision");
+  assert.equal(await remaining(), 0, "never below zero");
+
+  // The other becomes a major update: a draft quotation, then a correction, then declined.
+  const loser = (await sql("SELECT id FROM update_requests WHERE id = ANY($1) AND status = 'SUBMITTED'", [[r3, r4]]))[0].id;
+  await page.goto(`${BASE}/admin/care/requests/${loser}`);
+  await page.click("button:has-text('Decide how to treat it')");
+  await page.selectOption("#cl-classification", "MAJOR");
+  await page.click("button:has-text('Save decision')");
+  await page.waitForURL(/\/admin\/offers\/[^/?]+\?from=request/);
+  const [q] = await sql("SELECT o.kind, o.status, u.status AS rs FROM update_requests u JOIN offers o ON o.id = u.offer_id WHERE u.id = $1", [loser]);
+  assert.deepEqual([q.kind, q.status, q.rs], ["QUOTATION", "DRAFT", "AWAITING_QUOTE_APPROVAL"]);
+  await page.goto(`${BASE}/admin/care/requests/${loser}`);
+  await page.click("button:has-text('Reconsider the decision')");
+  await page.fill("#ro-note", "Quoting the wrong scope.");
+  await page.click("button:has-text('Reopen')");
+  await page.waitForSelector("text=Decision reopened.");
+  await page.click("button:has-text('Decline')");
+  await page.fill("#st-reject-note", "This needs a new page design, which is a separate project.");
+  await page.click("form:has(#st-reject-note) button:has-text('Decline')");
+  await page.waitForSelector("text=Declined. The client was told why.");
+
+  // Requests are private to their client.
+  await sql("INSERT INTO update_requests (id, reference, client_id, title, description, status, priority, updated_at) VALUES ('ur_beta_private', 'WB-UR-9999', $1, 'Beta secret', 'Beta only request text', 'SUBMITTED', 'NORMAL', now())", [ids.b]);
+  assert.equal((await clientA.get("/portal/care/requests/ur_beta_private")).status, 404);
+  assert.doesNotMatch((await clientA.get("/portal/care")).text, /Beta secret/);
+  assert.equal((await agent().get(`/portal/care/requests/${r1}`)).status >= 300, true);
+  await rejects("DELETE FROM update_requests WHERE id = $1", [r1], /./);
+  await rejects("UPDATE update_request_events SET note = 'x' WHERE request_id = $1", [r1], /./);
+  assert.deepEqual([...errors, ...c.errors], []);
+  await c.ctx.close(); await ctx.close();
+});
+
+test("care: renewals remind once, a paid invoice never renews by itself, and WhatsApp is only sent when the owner confirms", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await ctx.route("https://wa.me/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>WhatsApp stand-in</title>" }));
+
+  // The daily run records the 30 day reminder once, however often the tick runs. It already ran today
+  // before these records existed, so its key is moved aside to stand in for the next day.
+  const nextDay = () => sql("UPDATE jobs SET dedupe_key = dedupe_key || ':' || id WHERE type = 'care.daily' AND dedupe_key NOT LIKE '%:%:%'");
+  await nextDay();
+  await tick(); await tick(); await tick();
+  await until(async () => (await sql("SELECT count(*)::int AS n FROM renewal_reminders WHERE renewal_id = $1", [ids.domainRenewal]))[0].n > 0, 20_000, "the reminder");
+  await tick();
+  await nextDay();
+  await tick(); await tick();
+  const reminders = await sql("SELECT offset_days, audience FROM renewal_reminders WHERE renewal_id = $1 AND audience = 'admin'", [ids.domainRenewal]);
+  assert.deepEqual(reminders.map((r) => [r.offset_days, r.audience]), [[30, "admin"]]);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM notifications WHERE href = $1", [`/admin/renewals/${ids.domainRenewal}`]))[0].n, 1);
+  await rejects("INSERT INTO renewal_reminders (id, renewal_id, offset_days, audience) VALUES ('dup1', $1, 30, 'admin')", [ids.domainRenewal], /unique|duplicate/i);
+
+  // Invoice the domain renewal; paying it only marks it paid, waiting for the owner to renew and confirm.
+  await page.goto(`${BASE}/admin/renewals/${ids.domainRenewal}`);
+  await page.click("button:has-text('Draft the invoice')");
+  await page.click("form:has(input[name=renewalIds]) button:has-text('Draft invoice')");
+  await page.waitForURL(/\/admin\/invoices\/[^/?]+\?drafted=renewal/);
+  const domInv = new URL(page.url()).pathname.split("/").pop();
+  const items = await sql("SELECT name AS description, unit_minor::text AS unit FROM invoice_items WHERE invoice_id = $1", [domInv]);
+  assert.equal(items.length, 1);
+  assert.match(items[0].description, /alpha-test\.example/);
+  assert.equal(items[0].unit, "95000");
+  await page.click("button:has-text('Issue invoice')");
+  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  const [{ total }] = await sql("SELECT total_minor::text AS total FROM invoices WHERE id = $1", [domInv]);
+  await page.click("button:has-text('Record a payment')");
+  await page.selectOption("#rp-method", "CASH");
+  await page.fill("#rp-amount", String(Number(total) / 100));
+  await page.click("button:has-text('Record payment')");
+  await page.waitForSelector("text=Payment recorded.");
+  let [rn] = await sql("SELECT status FROM renewals WHERE id = $1", [ids.domainRenewal]);
+  assert.equal(rn.status, "PAID");
+  assert.equal(ymdOf((await sql("SELECT expires_on FROM care_services WHERE id = $1", [ids.domain]))[0].expires_on), plusDays(20), "payment does not change the expiry");
+
+  // The owner confirms with the provider's new date and where it was seen.
+  await page.goto(`${BASE}/admin/renewals/${ids.domainRenewal}`);
+  assert.ok((await page.textContent("main")).includes("Renew with the provider, then confirm the new date"));
+  await page.click("button:has-text('Confirm renewed')");
+  await page.fill("#cf-newExpiresOn", plusDays(10));
+  await page.fill("#cf-evidence", "Registrar dashboard, order 4471");
+  await page.click("button:has-text('Confirm renewal')");
+  await page.waitForSelector(".field-error:has-text('After')");
+  const since = new Date();
+  await page.fill("#cf-newExpiresOn", plusDays(385));
+  await page.click("button:has-text('Confirm renewal')");
+  await page.waitForSelector("text=Renewal confirmed.");
+  [rn] = await sql("SELECT status, new_expires_on, evidence FROM renewals WHERE id = $1", [ids.domainRenewal]);
+  assert.deepEqual([rn.status, ymdOf(rn.new_expires_on), rn.evidence], ["COMPLETED", plusDays(385), "Registrar dashboard, order 4471"]);
+  const [nextRn] = await sql("SELECT id, due_on, status FROM renewals WHERE service_id = $1 AND status = 'UPCOMING'", [ids.domain]);
+  assert.equal(ymdOf(nextRn.due_on), plusDays(385));
+  await waitForMail("asha@alpha.example.test", since, (m) => m.subject === "Domain renewed: alpha-test.example");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM notifications WHERE href = $1 AND resolved_at IS NULL", [`/admin/renewals/${ids.domainRenewal}`]))[0].n, 0, "its alerts are resolved");
+
+  // An email reminder from the template, previewed and edited, with its delivery status.
+  await sql("UPDATE clients SET whatsapp = '+91 98765 43210' WHERE id = $1", [ids.a]);
+  await page.goto(`${BASE}/admin/renewals/${nextRn.id}`);
+  const body = await page.inputValue("#em-body");
+  assert.match(body, /alpha-test\.example/);
+  assert.doesNotMatch(body, /\{[a-z_]+\}/, "every variable is filled in");
+  await page.fill("#em-subject", "Your domain renews next year");
+  await page.click("button:has-text('Preview')");
+  assert.ok(await page.isVisible("text=Your domain renews next year"));
+  const mailSince = new Date();
+  await page.click("button:has-text('Send email')");
+  await page.waitForSelector("text=Email queued.");
+  await tick();
+  await waitForMail("asha@alpha.example.test", mailSince, (m) => m.subject === "Your domain renews next year");
+  await tick();
+  const [em] = await sql("SELECT c.status, e.status AS delivery FROM communications c JOIN email_messages e ON e.id = c.email_id WHERE c.renewal_id = $1", [nextRn.id]);
+  assert.deepEqual([em.status, em.delivery], ["QUEUED", "SENT"]);
+
+  // WhatsApp: opening the chat is recorded as opened, never as sent, until the owner says so.
+  await page.click("[role=tab]:has-text('WhatsApp')");
+  assert.match(await page.inputValue("#wa-text"), /alpha-test\.example/);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.click("button:has-text('Open WhatsApp')")]);
+  await popup.waitForURL(/wa\.me\/\d{10,15}\?text=/);
+  await popup.close();
+  await page.waitForSelector("text=It is only marked as sent once you confirm");
+  let [wa] = await sql("SELECT id, status, to_address FROM communications WHERE renewal_id = $1 AND channel = 'WHATSAPP'", [nextRn.id]);
+  assert.equal(wa.status, "OPENED");
+  assert.match(wa.to_address, /^\+\d{10,15}$/);
+  await page.click("button:has-text('I sent it')");
+  await until(async () => (await sql("SELECT status FROM communications WHERE id = $1", [wa.id]))[0].status === "CONFIRMED", 10_000, "confirmation");
+  await page.reload();
+  assert.ok(await page.isVisible("text=Sent (you confirmed)"));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("care: maintenance is recorded only when really done, reports show only real records, and Excel exports are safe", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await page.goto(`${BASE}/admin/clients/${ids.a}?tab=care`);
+  await page.click("button:has-text('Record work')");
+  await page.fill("#act-title", "Checked the contact form delivers");
+  await page.fill("#act-outcome", "Form delivered to the inbox in 20 seconds.");
+  await page.selectOption("#act-category", "forms");
+  await page.click("button:has-text('Record work')");
+  await page.waitForSelector("text=Confirm this work was really done.");
+  await page.fill("#act-performedOn", plusDays(3));
+  await page.check("#act-confirm");
+  await page.click("button:has-text('Record work')");
+  await page.waitForSelector("text=Record work after it is done, not in advance.");
+  await page.fill("#act-performedOn", plusDays(0));
+  await page.check("#act-confirm");
+  await page.click("button:has-text('Record work')");
+  await page.waitForURL(/tab=care&done=activity/);
+  await page.waitForSelector("text=Work recorded in the maintenance history.");
+  await page.click("button:has-text('Record work')");
+  await page.fill("#act-title", "Internal: reviewed hosting bill");
+  await page.uncheck("#act-clientVisible");
+  await page.check("#act-confirm");
+  await page.click("button:has-text('Record work')");
+  await page.waitForURL(/done=activity/);
+  const [act] = await sql("SELECT id, term_id FROM maintenance_activities WHERE title = 'Checked the contact form delivers'");
+  assert.equal(act.term_id, ids.term1, "work is linked to the AMC year it was done in");
+  await rejects("UPDATE maintenance_activities SET title = 'Edited' WHERE id = $1", [act.id], /cannot be edited/);
+  await rejects("DELETE FROM maintenance_activities WHERE id = $1", [act.id], /cannot be deleted/);
+  const portal = (await clientA.get("/portal/care")).text;
+  assert.ok(portal.includes("Checked the contact form delivers"));
+  assert.doesNotMatch(portal, /reviewed hosting bill/, "internal work is not shown to the client");
+
+  // A report built from the records, with honest gaps, published to the client's documents.
+  await page.goto(`${BASE}/admin/clients/${ids.a}?tab=care`);
+  await page.click("button:has-text('Draft a report')");
+  await page.fill("#cr-periodEnd", plusDays(0));
+  await page.click("button:has-text('Draft report')");
+  await page.waitForURL(/\/admin\/care\/reports\/[^/?]+\?done=created/);
+  const reportId = new URL(page.url()).pathname.split("/").pop();
+  const draft = await page.textContent("main");
+  for (const s of ["Checked the contact form delivers", "Not checked in this period", "Broken links", "Update opening hours", "alpha-test.example"]) assert.ok(draft.includes(s), `report shows ${s}`);
+  assert.doesNotMatch(draft, /reviewed hosting bill/);
+  await page.fill("#rp-summary", "A quiet month. The contact form was tested and the opening hours were updated.");
+  await page.click("button:text-is('Save')");
+  await page.waitForSelector("text=Saved.");
+  const since = new Date();
+  await page.click("button:has-text('Publish and tell the client')");
+  await page.waitForSelector("text=Published.");
+  const [rep] = await sql("SELECT r.status, d.type, d.client_id FROM care_reports r JOIN documents d ON d.id = r.document_id WHERE r.id = $1", [reportId]);
+  assert.deepEqual([rep.status, rep.type, rep.client_id], ["PUBLISHED", "CARE_REPORT", ids.a]);
+  await waitForMail("asha@alpha.example.test", since, (m) => m.subject.startsWith("Your website care report"));
+  await rejects("DELETE FROM care_reports WHERE id = $1", [reportId], /./);
+
+  // The bulk workbook: filtered, one sheet per record type, matching client references, formulas neutralised, nothing secret.
+  await page.goto(`${BASE}/admin/care/export`);
+  assert.ok(await page.isVisible("text=Download Excel workbook"));
+  const x = await admin.get("/api/admin/care/export?filter=amc");
+  assert.equal(x.status, 200);
+  assert.match(x.headers.get("content-type") ?? "", /spreadsheetml/);
+  const wb = readXlsx(x.bytes);
+  assert.deepEqual(wb.names, ["Client Directory", "Websites", "Domains", "Hosting and Services", "AMC Agreements", "AMC Years", "Upcoming Renewals", "Renewal History", "Maintenance Activities", "Update Requests", "Invoices", "Payments"]);
+  const dir = wb.sheets["Client Directory"];
+  assert.equal(dir.length, 2, "only clients with an active AMC");
+  const ref = (await sql("SELECT reference FROM clients WHERE id = $1", [ids.a]))[0].reference;
+  assert.equal(dir[1][0], ref);
+  for (const n of ["Websites", "Domains", "AMC Agreements", "Maintenance Activities", "Update Requests"]) assert.ok(wb.sheets[n].slice(1).every((r) => r[0] === ref), `${n} rows carry the client reference`);
+  assert.ok(wb.sheets.Domains.some((r) => r.includes("alpha-test.example")));
+  const amcRow = wb.sheets["AMC Agreements"][1];
+  assert.ok(amcRow.includes("Active") && amcRow.includes("300000") === false, "money is a number in rupees, not paise");
+  assert.ok(amcRow.includes("3000"));
+  const flat = Object.values(wb.parts).join(" ");
+  assert.doesNotMatch(flat, /<f>/, "no formulas");
+  assert.match(flat, /&apos;=HYPERLINK|'=HYPERLINK/, "a formula typed into a field is stored as text");
+  assert.doesNotMatch(flat, /Built in the 2026 project|Beta Test Foods|hunter2/, "no internal notes, other clients or account references");
+  const sel = await admin.get(`/api/admin/care/export?filter=selected&ids=${ids.b}`);
+  assert.equal(readXlsx(sel.bytes).sheets["Client Directory"].length, 2);
+  assert.equal((await admin.get("/api/admin/care/export?filter=selected")).status, 400);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE action = 'care.clients_exported'"))[0].n >= 2, true);
+  for (const p of ["/api/admin/care/export", "/admin/care", "/admin/renewals", `/admin/care/requests`]) {
+    const r = await clientA.get(p);
+    assert.ok(r.status === 404 || [303, 307].includes(r.status), `${p} for a client: ${r.status}`);
+  }
+
+  // Analytics keep expected, invoiced and collected money apart, from the records.
+  await page.goto(`${BASE}/admin/care`);
+  const an = await page.textContent("main");
+  for (const s of ["Expected (next 12 months)", "Invoiced", "Collected", "Not guaranteed"]) assert.ok(an.includes(s), `analytics shows ${s}`);
+  const [{ paid }] = await sql("SELECT sum(p.amount_minor)::text AS paid FROM payments p JOIN care_terms t ON t.invoice_id = p.invoice_id WHERE p.status = 'CONFIRMED'");
+  assert.ok(an.includes(`₹${(Number(paid) / 100).toLocaleString("en-IN")}`), "collected equals the confirmed AMC payments");
+
+  // Notifications can be dismissed without completing anything.
+  await page.goto(`${BASE}/admin/notifications`);
+  await page.locator("li:has-text('Website not answering') >> button:has-text('Dismiss')").first().click();
+  await page.waitForTimeout(500);
+  await page.goto(`${BASE}/admin/notifications?view=dismissed`);
+  assert.ok((await page.textContent("main")).includes("Website not answering"));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

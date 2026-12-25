@@ -22,6 +22,10 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
     o.pendingVerifications ? { n: o.pendingVerifications, text: o.pendingVerifications === 1 ? "payment to verify" : "payments to verify", href: "/admin/invoices?view=REVIEW" } : null,
     o.invoices.overdueCount ? { n: o.invoices.overdueCount, text: `overdue ${o.invoices.overdueCount === 1 ? "invoice" : "invoices"}, ${formatMoney(o.invoices.overdue)}`, href: "/admin/invoices?view=OVERDUE" } : null,
     o.onboarding.length ? { n: o.onboarding.reduce((a, c) => a + c._count.onboardingForms, 0), text: o.onboarding.reduce((a, c) => a + c._count.onboardingForms, 0) === 1 ? "onboarding form to review" : "onboarding forms to review", href: `/admin/clients/${o.onboarding[0]!.id}#onboarding` } : null,
+    o.care.sitesDown ? { n: o.care.sitesDown, text: o.care.sitesDown === 1 ? "website not answering" : "websites not answering", href: "/admin/care" } : null,
+    o.care.requests ? { n: o.care.requests, text: o.care.requests === 1 ? "website update request to review" : "website update requests to review", href: "/admin/care/requests" } : null,
+    o.care.renewalsSoon ? { n: o.care.renewalsSoon, text: o.care.renewalsSoon === 1 ? "renewal due within a week or overdue" : "renewals due within a week or overdue", href: "/admin/renewals?view=open&within=7" } : null,
+    o.care.renewalsVerify ? { n: o.care.renewalsVerify, text: o.care.renewalsVerify === 1 ? "paid renewal to carry out and confirm" : "paid renewals to carry out and confirm", href: "/admin/renewals?view=verify" } : null,
     o.deadJobs || o.failedEmails ? { n: o.deadJobs + o.failedEmails, text: o.deadJobs + o.failedEmails === 1 ? "failed automation or email" : "failed automations or emails", href: "/admin/system" } : null,
   ].filter((x): x is { n: number; text: string; href: string } => !!x);
 

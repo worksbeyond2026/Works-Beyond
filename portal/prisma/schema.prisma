@@ -191,6 +191,18 @@ model Client {
   @@index([status, createdAt])
   @@index([companyKey])
   @@map("clients")
+  businessType       String?   @map("business_type")
+  description        String?
+  whatsapp           String?
+  relationshipSince  DateTime? @map("relationship_since") @db.Date
+  digitalAssets   DigitalAsset[]
+  careServices    CareService[]
+  careAgreements  CareAgreement[]
+  updateRequests  UpdateRequest[]
+  maintenance     MaintenanceActivity[]
+  renewals        Renewal[]
+  communications  Communication[]
+  careReports     CareReport[]
 }
 
 enum ContactStatus {
@@ -222,6 +234,7 @@ model ClientContact {
 
   @@index([clientId])
   @@map("client_contacts")
+  whatsapp    String?
 }
 
 model ClientInvitation {
@@ -298,6 +311,8 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
+  dismissedAt DateTime? @map("dismissed_at")
+  resolvedAt  DateTime? @map("resolved_at")
 }
 
 enum EmailStatus {
@@ -329,6 +344,7 @@ model EmailMessage {
   @@index([status, createdAt])
   @@index([clientId, createdAt])
   @@map("email_messages")
+  communication Communication?
 }
 
 enum JobStatus {
@@ -467,6 +483,7 @@ model Project {
   @@index([clientId, status])
   @@index([status, updatedAt])
   @@map("projects")
+  digitalAssets DigitalAsset[]
 }
 
 model ProjectService {
@@ -647,6 +664,7 @@ enum DocumentType {
   PROJECT_HANDOVER
   PROJECT_COMPLETION
   CLIENT_FEEDBACK
+  CARE_REPORT
   CUSTOM
 }
 
@@ -723,6 +741,8 @@ model Document {
   @@index([clientId, createdAt])
   @@index([type, status])
   @@map("documents")
+  careAgreements CareAgreement[] @relation("CareAgreementDocument")
+  careReport     CareReport?     @relation("CareReportDocument")
 }
 
 enum PdfStatus {
@@ -794,6 +814,8 @@ model StoredFile {
   @@index([clientId])
   @@index([status, expiresAt])
   @@map("stored_files")
+  updateRequestFile UpdateRequestFile?
+  activityEvidence  MaintenanceActivity? @relation("ActivityEvidence")
 }
 
 model FileBlob {
@@ -923,6 +945,7 @@ model Offer {
   @@index([clientId, createdAt])
   @@index([kind, status])
   @@map("offers")
+  updateRequest UpdateRequest? @relation("UpdateRequestOffer")
 }
 
 /// A draft line. Copied by value into the version snapshot when sent, so catalogue changes never alter it.
@@ -1158,6 +1181,7 @@ model SignatureRecord {
 // ─── Invoices and payments ────────────────────────────────────────────────────
 
 enum InvoiceKind {
+  RENEWAL
   ADVANCE
   PARTIAL
   MILESTONE
@@ -1240,6 +1264,9 @@ model Invoice {
   @@index([clientId, createdAt])
   @@index([status, dueDate])
   @@map("invoices")
+  careTerm       CareTerm?       @relation("CareTermInvoice")
+  renewals       Renewal[]       @relation("RenewalInvoice")
+  communications Communication[] @relation("InvoiceCommunications")
 }
 
 model InvoiceItem {
@@ -1812,4 +1839,603 @@ model ProjectFeedback {
   project       Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
 
   @@map("project_feedback")
+}
+
+/* ─── Client care: digital assets, renewals, AMC and maintenance ─────────────────────────────────── */
+
+enum AssetKind {
+  WEBSITE
+  WEB_APP
+  MOBILE_APP
+  SOFTWARE
+  BUSINESS_EMAIL
+  SOCIAL_PROFILE
+  ANALYTICS
+  OTHER
+}
+
+enum HealthState {
+  UNKNOWN
+  AVAILABLE
+  UNAVAILABLE
+  CHECK_FAILED
+  NEEDS_VERIFICATION
+}
+
+/// A client's website, app, email service, profile or integration. Never holds passwords or keys.
+model DigitalAsset {
+  id                 String       @id @default(cuid())
+  clientId           String       @map("client_id")
+  projectId          String?      @map("project_id")
+  kind               AssetKind
+  name               String
+  url                String?
+  description        String?
+  launchedOn         DateTime?    @map("launched_on") @db.Date
+  techStack          String?      @map("tech_stack")
+  repository         String?
+  deploymentPlatform String?      @map("deployment_platform")
+  deploymentStatus   String?      @map("deployment_status")
+  productionRef      String?      @map("production_ref")
+  lastMaintenanceOn  DateTime?    @map("last_maintenance_on") @db.Date
+  lastBackupOn       DateTime?    @map("last_backup_on") @db.Date
+  lastUpdateOn       DateTime?    @map("last_update_on") @db.Date
+  supportStatus      String?      @map("support_status")
+  /// Periodic availability and certificate checks. Only for this client's own public website.
+  monitor            Boolean      @default(false)
+  health             HealthState  @default(UNKNOWN)
+  lastCheckedAt      DateTime?    @map("last_checked_at")
+  lastAvailableAt    DateTime?    @map("last_available_at")
+  failedRounds       Int          @default(0) @map("failed_rounds")
+  tlsValidTo         DateTime?    @map("tls_valid_to")
+  internalNotes      String?      @map("internal_notes")
+  archivedAt         DateTime?    @map("archived_at")
+  version            Int          @default(1)
+  createdById        String?      @map("created_by_id")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+  client             Client       @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project            Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  services           CareService[]
+  coverage           CareCoverage[]
+  checks             HealthCheck[]
+  activities         MaintenanceActivity[]
+  updateRequests     UpdateRequest[]
+
+  @@index([clientId, kind])
+  @@index([monitor, lastCheckedAt])
+  @@map("digital_assets")
+}
+
+enum CareServiceKind {
+  DOMAIN
+  HOSTING
+  SSL
+  BUSINESS_EMAIL
+  SOFTWARE
+  OTHER
+}
+
+enum Responsibility {
+  CLIENT
+  WORKS_BEYOND
+}
+
+enum AutoRenew {
+  UNKNOWN
+  ON
+  OFF
+}
+
+enum CareServiceStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  TRANSFERRED_OUT
+}
+
+/// A third party service that renews on its own date and price: a domain, hosting, SSL, email or software.
+model CareService {
+  id                 String            @id @default(cuid())
+  clientId           String            @map("client_id")
+  assetId            String?           @map("asset_id")
+  kind               CareServiceKind
+  /// The domain name for domains, otherwise the service or plan name.
+  name               String
+  provider           String?
+  accountRef         String?           @map("account_ref")
+  plan               String?
+  registeredOwner    String?           @map("registered_owner")
+  startedOn          DateTime?         @map("started_on") @db.Date
+  /// Provider confirmed expiry or renewal date. Never guessed: null means it still needs to be found.
+  expiresOn          DateTime?         @map("expires_on") @db.Date
+  termMonths         Int?              @map("term_months")
+  estimatedMinor     BigInt?           @map("estimated_minor")
+  currency           String            @default("INR")
+  responsibility     Responsibility    @default(CLIENT)
+  wbMayRenew         Boolean           @default(false) @map("wb_may_renew")
+  autoRenew          AutoRenew         @default(UNKNOWN) @map("auto_renew")
+  manageUrl          String?           @map("manage_url")
+  nameservers        String[]          @default([])
+  dnsProvider        String?           @map("dns_provider")
+  status             CareServiceStatus @default(ACTIVE)
+  lastVerifiedOn     DateTime?         @map("last_verified_on") @db.Date
+  verificationSource String?           @map("verification_source")
+  internalNotes      String?           @map("internal_notes")
+  version            Int               @default(1)
+  createdById        String?           @map("created_by_id")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+  client             Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  asset              DigitalAsset?     @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  renewals           Renewal[]
+
+  @@index([clientId, kind])
+  @@index([status, expiresOn])
+  @@map("care_services")
+}
+
+/// AMC plan template. Agreements copy its values into a version, so editing a plan changes nothing signed.
+model CarePlan {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  description String?
+  /// Null uses the default fee from settings at the moment an agreement is offered.
+  feeMinor    BigInt?         @map("fee_minor")
+  allowance   Int             @default(4)
+  inclusions  String[]        @default([])
+  exclusions  String[]        @default([])
+  active      Boolean         @default(true)
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  agreements  CareAgreement[]
+
+  @@map("care_plans")
+}
+
+enum CareAgreementStatus {
+  DRAFT
+  OPEN
+  CANCELLED
+}
+
+/// An Annual Maintenance Contract with one client (WB-AMC-0001). Its years are terms; its prices are versions.
+model CareAgreement {
+  id                  String               @id @default(cuid())
+  reference           String               @unique
+  clientId            String               @map("client_id")
+  planId              String?              @map("plan_id")
+  title               String
+  status              CareAgreementStatus  @default(DRAFT)
+  /// A signed agreement document from the documents module, when the owner uses one.
+  documentId          String?              @map("document_id")
+  internalNotes       String?              @map("internal_notes")
+  cancelledAt         DateTime?            @map("cancelled_at")
+  cancelReason        String?              @map("cancel_reason")
+  version             Int                  @default(1)
+  createdById         String?              @map("created_by_id")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  client              Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  plan                CarePlan?            @relation(fields: [planId], references: [id], onDelete: SetNull)
+  document            Document?            @relation("CareAgreementDocument", fields: [documentId], references: [id], onDelete: SetNull)
+  versions            CareAgreementVersion[]
+  terms               CareTerm[]
+  coverage            CareCoverage[]
+  renewals            Renewal[]
+  reports             CareReport[]
+
+  @@index([clientId, status])
+  @@map("care_agreements")
+}
+
+model CareCoverage {
+  agreementId String        @map("agreement_id")
+  assetId     String        @map("asset_id")
+  agreement   CareAgreement @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  asset       DigitalAsset  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@id([agreementId, assetId])
+  @@map("care_coverage")
+}
+
+/// Frozen terms of an agreement: fee, discount, allowance, inclusions and exclusions. Never edited.
+model CareAgreementVersion {
+  id              String        @id @default(cuid())
+  agreementId     String        @map("agreement_id")
+  number          Int
+  planName        String        @map("plan_name")
+  feeMinor        BigInt        @map("fee_minor")
+  discountMinor   BigInt        @default(0) @map("discount_minor")
+  discountReason  String?       @map("discount_reason")
+  currency        String        @default("INR")
+  allowance       Int
+  inclusions      String[]      @default([])
+  exclusions      String[]      @default([])
+  minorDefinition String        @map("minor_definition")
+  needsAcceptance Boolean       @default(true) @map("needs_acceptance")
+  contentHash     String        @map("content_hash")
+  acceptedAt      DateTime?     @map("accepted_at")
+  acceptedById    String?       @map("accepted_by_id")
+  acceptedByName  String?       @map("accepted_by_name")
+  createdById     String?       @map("created_by_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  agreement       CareAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  terms           CareTerm[]
+
+  @@unique([agreementId, number])
+  @@map("care_agreement_versions")
+}
+
+enum CareTermStatus {
+  PENDING
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+/// One AMC year. Confirmed (ACTIVE) only after payment and any required acceptance; the database refuses
+/// two live terms of one agreement whose dates overlap.
+model CareTerm {
+  id          String               @id @default(cuid())
+  agreementId String               @map("agreement_id")
+  versionId   String               @map("version_id")
+  number      Int
+  startsOn    DateTime             @map("starts_on") @db.Date
+  /// Exclusive: the day the next term would start.
+  endsOn      DateTime             @map("ends_on") @db.Date
+  status      CareTermStatus       @default(PENDING)
+  invoiceId   String?              @unique @map("invoice_id")
+  activatedAt DateTime?            @map("activated_at")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+  agreement   CareAgreement        @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  termVersion CareAgreementVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  invoice     Invoice?             @relation("CareTermInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+  allowance   AllowanceEntry[]
+  requests    UpdateRequest[]
+  activities  MaintenanceActivity[]
+
+  @@unique([agreementId, number])
+  @@index([status, endsOn])
+  @@map("care_terms")
+}
+
+enum AllowanceKind {
+  GRANT
+  RESERVE
+  RELEASE
+  CONSUME
+  ADJUST
+}
+
+/// Complimentary update ledger for one term. Append only. Reserve takes one, release gives it back,
+/// consume turns a reservation into a used update, adjust needs a reason.
+model AllowanceEntry {
+  id          String         @id @default(cuid())
+  termId      String         @map("term_id")
+  kind        AllowanceKind
+  units       Int
+  requestId   String?        @map("request_id")
+  reason      String?
+  createdById String?        @map("created_by_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  term        CareTerm       @relation(fields: [termId], references: [id], onDelete: Restrict)
+  request     UpdateRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([termId])
+  @@index([requestId])
+  @@map("allowance_entries")
+}
+
+enum UpdateRequestStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  NEEDS_INFO
+  ACCEPTED
+  AWAITING_QUOTE_APPROVAL
+  AWAITING_PAYMENT
+  IN_PROGRESS
+  READY_FOR_REVIEW
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum UpdateClass {
+  MINOR
+  MAJOR
+  /// Work Works Beyond already owes: a warranty fix or something the AMC covers. Never charged or counted.
+  INCLUDED
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+/// A client's website change request (WB-UR-0001).
+model UpdateRequest {
+  id             String              @id @default(cuid())
+  reference      String              @unique
+  clientId       String              @map("client_id")
+  assetId        String?             @map("asset_id")
+  termId         String?             @map("term_id")
+  title          String
+  description    String
+  pageUrl        String?             @map("page_url")
+  currentContent String?             @map("current_content")
+  newContent     String?             @map("new_content")
+  instructions   String?
+  priority       Priority            @default(NORMAL)
+  status         UpdateRequestStatus @default(SUBMITTED)
+  classification UpdateClass?
+  complimentary  Boolean             @default(false)
+  offerId        String?             @unique @map("offer_id")
+  submittedById  String?             @map("submitted_by_id")
+  submittedByName String?            @map("submitted_by_name")
+  completedAt    DateTime?           @map("completed_at")
+  confirmedAt    DateTime?           @map("confirmed_at")
+  version        Int                 @default(1)
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+  client         Client              @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  asset          DigitalAsset?       @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  term           CareTerm?           @relation(fields: [termId], references: [id], onDelete: Restrict)
+  offer          Offer?              @relation("UpdateRequestOffer", fields: [offerId], references: [id], onDelete: Restrict)
+  events         UpdateRequestEvent[]
+  files          UpdateRequestFile[]
+  allowance      AllowanceEntry[]
+  activities     MaintenanceActivity[]
+  communications Communication[]
+
+  @@index([clientId, status])
+  @@index([status, updatedAt])
+  @@map("update_requests")
+}
+
+/// The history and conversation of a request. Append only.
+model UpdateRequestEvent {
+  id         String        @id @default(cuid())
+  requestId  String        @map("request_id")
+  status     UpdateRequestStatus?
+  note       String?
+  internal   Boolean       @default(false)
+  authorRole String        @map("author_role")
+  authorId   String?       @map("author_id")
+  authorName String        @map("author_name")
+  createdAt  DateTime      @default(now()) @map("created_at")
+  request    UpdateRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, createdAt])
+  @@map("update_request_events")
+}
+
+model UpdateRequestFile {
+  requestId String        @map("request_id")
+  fileId    String        @unique @map("file_id")
+  request   UpdateRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  file      StoredFile    @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@id([requestId, fileId])
+  @@map("update_request_files")
+}
+
+enum ActivityStatus {
+  DONE
+  ISSUE_FOUND
+  FOLLOW_UP
+}
+
+/// Genuine maintenance work, entered by the owner or written by a completed request or a real check.
+/// Append only: a mistake is withdrawn with a reason, never edited.
+model MaintenanceActivity {
+  id             String         @id @default(cuid())
+  clientId       String         @map("client_id")
+  assetId        String?        @map("asset_id")
+  termId         String?        @map("term_id")
+  requestId      String?        @map("request_id")
+  performedOn    DateTime       @map("performed_on") @db.Date
+  category       String
+  title          String
+  found          String?
+  action         String?
+  outcome        String?
+  previousState  String?        @map("previous_state")
+  newState       String?        @map("new_state")
+  nextAction     String?        @map("next_action")
+  status         ActivityStatus @default(DONE)
+  clientVisible  Boolean        @default(true) @map("client_visible")
+  evidenceFileId String?        @unique @map("evidence_file_id")
+  source         String         @default("manual")
+  createdById    String?        @map("created_by_id")
+  createdByName  String?        @map("created_by_name")
+  withdrawnAt    DateTime?      @map("withdrawn_at")
+  withdrawReason String?        @map("withdraw_reason")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  client         Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  asset          DigitalAsset?  @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  term           CareTerm?      @relation(fields: [termId], references: [id], onDelete: Restrict)
+  request        UpdateRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  evidence       StoredFile?    @relation("ActivityEvidence", fields: [evidenceFileId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, performedOn])
+  @@index([assetId, performedOn])
+  @@map("maintenance_activities")
+}
+
+enum CheckResult {
+  AVAILABLE
+  UNAVAILABLE
+  CHECK_FAILED
+  REFUSED
+}
+
+/// One real availability check of a monitored website. Append only.
+model HealthCheck {
+  id         String       @id @default(cuid())
+  assetId    String       @map("asset_id")
+  checkedAt  DateTime     @default(now()) @map("checked_at")
+  result     CheckResult
+  httpStatus Int?         @map("http_status")
+  responseMs Int?         @map("response_ms")
+  tlsValidTo DateTime?    @map("tls_valid_to")
+  detail     String?
+  asset      DigitalAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([assetId, checkedAt])
+  @@map("health_checks")
+}
+
+enum RenewalCategory {
+  DOMAIN
+  HOSTING
+  SSL
+  BUSINESS_EMAIL
+  SOFTWARE
+  OTHER
+  AMC
+}
+
+enum RenewalStatus {
+  UPCOMING
+  INVOICED
+  PAID
+  COMPLETED
+  LAPSED
+  CANCELLED
+}
+
+/// One renewal cycle of a service (by its expiry date) or of an AMC (by its term end). Payment never
+/// completes an external renewal: the owner confirms the provider's new expiry date.
+model Renewal {
+  id             String          @id @default(cuid())
+  clientId       String          @map("client_id")
+  category       RenewalCategory
+  serviceId      String?         @map("service_id")
+  agreementId    String?         @map("agreement_id")
+  dueOn          DateTime        @map("due_on") @db.Date
+  amountMinor    BigInt?         @map("amount_minor")
+  currency       String          @default("INR")
+  responsibility Responsibility  @default(WORKS_BEYOND)
+  status         RenewalStatus   @default(UPCOMING)
+  invoiceId      String?         @map("invoice_id")
+  lastRemindedAt DateTime?       @map("last_reminded_at")
+  completedAt    DateTime?       @map("completed_at")
+  completedById  String?         @map("completed_by_id")
+  newExpiresOn   DateTime?       @map("new_expires_on") @db.Date
+  evidence       String?
+  note           String?
+  version        Int             @default(1)
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  client         Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  service        CareService?    @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  agreement      CareAgreement?  @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  invoice        Invoice?        @relation("RenewalInvoice", fields: [invoiceId], references: [id], onDelete: SetNull)
+  reminders      RenewalReminder[]
+  communications Communication[]
+
+  @@unique([serviceId, dueOn])
+  @@unique([agreementId, dueOn])
+  @@index([status, dueOn])
+  @@index([clientId, dueOn])
+  @@map("renewals")
+}
+
+/// One row per renewal and reminder offset, so a retried job can never alert twice.
+model RenewalReminder {
+  id         String   @id @default(cuid())
+  renewalId  String   @map("renewal_id")
+  /// "admin" for the owner's alerts, "client" for automatic client emails.
+  audience   String   @default("admin")
+  offsetDays Int      @map("offset_days")
+  notified   Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  renewal    Renewal  @relation(fields: [renewalId], references: [id], onDelete: Cascade)
+
+  @@unique([renewalId, audience, offsetDays])
+  @@map("renewal_reminders")
+}
+
+enum CommChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum CommStatus {
+  QUEUED
+  /// A WhatsApp chat was opened with the message; nothing is known about whether it was sent.
+  OPENED
+  /// The owner confirmed the WhatsApp message was sent.
+  CONFIRMED
+}
+
+/// A client communication about a renewal, an invoice or a request. Email delivery is read from its email.
+model Communication {
+  id          String         @id @default(cuid())
+  clientId    String         @map("client_id")
+  channel     CommChannel
+  purpose     String
+  renewalId   String?        @map("renewal_id")
+  invoiceId   String?        @map("invoice_id")
+  requestId   String?        @map("request_id")
+  toAddress   String         @map("to_address")
+  subject     String?
+  body        String
+  status      CommStatus     @default(QUEUED)
+  emailId     String?        @unique @map("email_id")
+  automatic   Boolean        @default(false)
+  createdById String?        @map("created_by_id")
+  confirmedAt DateTime?      @map("confirmed_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  client      Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  renewal     Renewal?       @relation(fields: [renewalId], references: [id], onDelete: SetNull)
+  invoice     Invoice?       @relation("InvoiceCommunications", fields: [invoiceId], references: [id], onDelete: SetNull)
+  request     UpdateRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  email       EmailMessage?  @relation(fields: [emailId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, createdAt])
+  @@index([renewalId])
+  @@map("communications")
+}
+
+enum CareReportKind {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  RENEWAL
+}
+
+enum CareReportStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// A website care report built from recorded work and checks, reviewed by the owner, then published.
+model CareReport {
+  id              String           @id @default(cuid())
+  reference       String           @unique
+  clientId        String           @map("client_id")
+  agreementId     String?          @map("agreement_id")
+  kind            CareReportKind
+  periodStart     DateTime         @map("period_start") @db.Date
+  periodEnd       DateTime         @map("period_end") @db.Date
+  status          CareReportStatus @default(DRAFT)
+  summary         String?
+  recommendations String?
+  data            Json
+  documentId      String?          @unique @map("document_id")
+  publishedAt     DateTime?        @map("published_at")
+  version         Int              @default(1)
+  createdById     String?          @map("created_by_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  agreement       CareAgreement?   @relation(fields: [agreementId], references: [id], onDelete: SetNull)
+  document        Document?        @relation("CareReportDocument", fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, periodEnd])
+  @@map("care_reports")
 }

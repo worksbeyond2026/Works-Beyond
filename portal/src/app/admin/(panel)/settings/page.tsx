@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { requireAdmin } from "@/server/auth/session";
 import { getBusinessProfile, taxReady } from "@/server/settings/service";
@@ -21,7 +22,7 @@ export default async function SettingsPage() {
     : { ok: false, label: "Not set up", note: rz.reason === "live-not-approved" ? "Live keys are present but not approved. Set RAZORPAY_LIVE_APPROVED only after you have decided to take real payments." : rz.reason === "invalid" ? "The key on the server does not look like a Razorpay key." : "Add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET to the server environment. Clients can still pay by bank or UPI." };
   return (
     <>
-      <PageHead eyebrow="Settings" title="Business settings" intro={taxReady(p) ? `GST is set up at ${formatPercent(p.defaultTaxRateBps!)}%.` : "No tax is added to documents until you record a GST registration below."} />
+      <PageHead eyebrow="Settings" title="Business settings" intro={taxReady(p) ? `GST is set up at ${formatPercent(p.defaultTaxRateBps!)}%.` : "No tax is added to documents until you record a GST registration below."} actions={<Link href="/admin/settings/care" className="btn btn-light">Client care settings</Link>} />
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
         <SettingsForm action={saveSettingsAction} values={{ legalName: p.legalName ?? "", gstin: p.gstin ?? "", state: p.state ?? "", taxRegistered: p.taxRegistered, taxRate: p.defaultTaxRateBps !== null ? formatPercent(p.defaultTaxRateBps) : "", offerValidityDays: String(p.offerValidityDays), defaultTerms: p.defaultTerms ?? "", defaultPaymentTerms: p.defaultPaymentTerms ?? "", version: p.version }} />
         <aside className="card content-start p-6">

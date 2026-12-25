@@ -39,6 +39,9 @@ characters), and the four `R2_*` values. Generate secrets with `node -e "console
 No variable starts with `NEXT_PUBLIC_`: nothing secret is sent to the browser. The app refuses to start if a required
 value is missing and reports only the variable names.
 
+Optional for client care: `RDAP_BASE_URL` (defaults to https://rdap.org). Never set `MONITOR_ALLOW_HOSTS` outside
+local development and tests; the app ignores it there anyway.
+
 ## 4. First deployment
 
 1. Set the variables (section 3).

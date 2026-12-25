@@ -7,6 +7,8 @@ import { reconcileRazorpay } from "@/server/payments/service";
 import { cleanupFiles } from "@/server/files/service";
 import { remindDeliverables } from "@/server/deliverables/service";
 import { billRetainers, retainerHousekeeping } from "@/server/retainers/service";
+import { queueDailyCare } from "@/server/care/daily";
+import { runHealthChecks } from "@/server/care/health";
 
 export const maxDuration = 60;
 
@@ -22,6 +24,9 @@ export async function GET(request: Request) {
   // Retainer invoices are drafted for the owner to issue; nothing is charged automatically.
   const [retainerInvoices, renewalNotices, deliverableReminders] = [await billRetainers(), await retainerHousekeeping(), await remindDeliverables()];
   const files = await cleanupFiles();
-  const result = await runDueJobs({ limit: 50, deadlineMs: 40_000 });
-  return Response.json({ ...result, expiredOffers: expired, invoiceReminders: reminded, repeatedInvoices: repeated, reconciled, retainerInvoices, renewalNotices, deliverableReminders, files }, { headers: { "cache-control": "no-store" } });
+  // Renewal reminders, AMC year ends and report drafts run once a day as a job; website checks a few per tick.
+  await queueDailyCare();
+  const websiteChecks = await runHealthChecks({ max: 2, deadlineMs: 20_000 });
+  const result = await runDueJobs({ limit: 50, deadlineMs: 30_000 });
+  return Response.json({ ...result, websiteChecks, expiredOffers: expired, invoiceReminders: reminded, repeatedInvoices: repeated, reconciled, retainerInvoices, renewalNotices, deliverableReminders, files }, { headers: { "cache-control": "no-store" } });
 }

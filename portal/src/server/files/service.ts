@@ -26,7 +26,7 @@ import { detectType, type Detected } from "./detect";
 const MB = 1024 * 1024;
 /** Without R2 the bytes travel through this app; serverless hosts cap request bodies near 4.5 MB. */
 export const DB_UPLOAD_LIMIT = 4 * MB;
-const PURPOSE_LIMIT = { deliverable: 500 * MB, support: 25 * MB, onboarding: 50 * MB } as const;
+const PURPOSE_LIMIT = { deliverable: 500 * MB, support: 25 * MB, onboarding: 50 * MB, care: 25 * MB } as const;
 const CLIENT_QUOTA = (Number(process.env.STORAGE_CLIENT_QUOTA_MB) || 5120) * MB;
 const INLINE_VERIFY_LIMIT = 50 * MB;
 
@@ -35,6 +35,7 @@ const ALLOWED: Record<Purpose, (d: Detected) => boolean> = {
   deliverable: () => true,
   // Brand files come in many design formats; programs and unknown formats are still refused.
   onboarding: () => true,
+  care: (d) => ALLOWED.support(d),
   support: (d) => ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain", "text/csv", "video/mp4", "video/webm", "video/quicktime", "application/zip"].includes(d.type) || d.type.startsWith("application/vnd.openxmlformats"),
 };
 
@@ -51,7 +52,7 @@ export function safeFilename(name: string) {
 }
 
 const requestSchema = z.object({
-  purpose: z.enum(["deliverable", "support", "onboarding"]),
+  purpose: z.enum(["deliverable", "support", "onboarding", "care"]),
   targetId: z.string().trim().max(40).optional(),
   filename: z.string().trim().min(1, "Choose a file.").max(300),
   size: z.coerce.number().int().positive("The file is empty.").max(2 * 1024 * MB),
@@ -87,6 +88,11 @@ export async function requestUpload(actor: Actor | null, raw: unknown) {
     purpose = `onboarding:${form.id}`;
   } else if (actor.role === "CLIENT") {
     clientId = actor.clientId;
+  } else if (v.purpose === "care") {
+    // The owner attaches evidence or files to a client's care records: the target is the client.
+    const c = await db.client.findUnique({ where: { id: v.targetId ?? "" }, select: { id: true } });
+    if (!c) throw notFound("Client");
+    clientId = c.id;
   } else {
     const req = await db.supportRequest.findUnique({ where: { id: v.targetId ?? "" }, select: { clientId: true, projectId: true } });
     if (!req) throw notFound("Support request");
@@ -221,6 +227,8 @@ export async function fileForDownload(actor: Actor | null, fileId: string, inlin
       deliverableFile: { select: { version: { select: { status: true, deliverable: { select: { clientId: true } } } } } },
       supportAttachment: { select: { message: { select: { request: { select: { clientId: true } } } } } },
       onboardingFile: { select: { form: { select: { clientId: true } } } },
+      updateRequestFile: { select: { request: { select: { clientId: true } } } },
+      activityEvidence: { select: { clientId: true, clientVisible: true, withdrawnAt: true } },
     },
   });
   if (!f || f.status !== "READY") throw notFound("File");
@@ -229,6 +237,8 @@ export async function fileForDownload(actor: Actor | null, fileId: string, inlin
       (f.deliverableFile && f.deliverableFile.version.status !== "DRAFT" && f.deliverableFile.version.deliverable.clientId === actor.clientId) ||
       (f.supportAttachment && f.supportAttachment.message.request.clientId === actor.clientId) ||
       (f.onboardingFile && f.onboardingFile.form.clientId === actor.clientId) ||
+      (f.updateRequestFile && f.updateRequestFile.request.clientId === actor.clientId) ||
+      (f.activityEvidence && f.activityEvidence.clientId === actor.clientId && f.activityEvidence.clientVisible && !f.activityEvidence.withdrawnAt) ||
       (f.uploadedById === actor.userId && f.clientId === actor.clientId);
     if (!shared) throw notFound("File");
   }
@@ -253,7 +263,7 @@ export async function cleanupFiles() {
       OR: [
         { status: { in: ["UPLOADING", "VERIFYING"] }, expiresAt: { lt: new Date(now - 3600_000) } },
         { status: "REJECTED", createdAt: { lt: new Date(now - 7 * 86_400_000) } },
-        { status: "READY", purpose: { not: null }, deliverableFile: null, supportAttachment: null, onboardingFile: null, createdAt: { lt: new Date(now - 24 * 3600_000) } },
+        { status: "READY", purpose: { not: null }, deliverableFile: null, supportAttachment: null, onboardingFile: null, updateRequestFile: null, activityEvidence: null, createdAt: { lt: new Date(now - 24 * 3600_000) } },
       ],
     },
     select: { id: true, driver: true, key: true, status: true },
@@ -279,9 +289,9 @@ export async function storageUsage(clientId: string) {
 }
 
 /** Files a signed in user has just uploaded and not yet attached, for attaching to a message. */
-export async function ownUnattachedFiles(actor: Actor, ids: string[], purpose: "support") {
+export async function ownUnattachedFiles(actor: Actor, ids: string[], purpose: "support" | "care") {
   if (!ids.length) return [];
-  const files = await db.storedFile.findMany({ where: { id: { in: ids }, uploadedById: actor.userId, status: "READY", purpose, supportAttachment: null }, select: { id: true, clientId: true } });
+  const files = await db.storedFile.findMany({ where: { id: { in: ids }, uploadedById: actor.userId, status: "READY", purpose, supportAttachment: null, updateRequestFile: null, activityEvidence: null }, select: { id: true, clientId: true } });
   if (files.length !== new Set(ids).size) throw new AppError("INVALID", "One of the files is not ready or was already attached. Upload it again.");
   return files;
 }

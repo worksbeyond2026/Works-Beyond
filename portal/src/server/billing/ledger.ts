@@ -1,5 +1,6 @@
 import "server-only";
 import { queueStartCheck } from "../projects/automation";
+import { careOnInvoicePaid } from "../care/hooks";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Tx } from "../db";
 import { env } from "../env";
@@ -107,6 +108,8 @@ export async function applyConfirmedPayment(tx: Tx, actor: Actor | null, inv: Lo
   }
   // A paid advance may be the last thing a project was waiting for.
   if (status === "PAID" && inv.projectId) await queueStartCheck(tx, inv.projectId, `paid:${inv.id}`);
+  // Renewals, AMC years and quoted website updates waiting on this invoice.
+  if (status === "PAID") await careOnInvoicePaid(tx, inv.id);
   return { receiptId: receipt.id, duplicate: false };
 }
 
