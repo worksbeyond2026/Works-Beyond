@@ -12,8 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // The client portal is a separate app with its own lint config.
+    // Generated database client and local folders of the client portal.
+    "src/portal/generated/**",
     "portal/**",
+    ".pgdata/**",
   ]),
 ]);
 

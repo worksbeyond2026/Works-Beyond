@@ -1,0 +1,2441 @@
+// Works Beyond Client Portal: database schema.
+// Conventions: tables and columns are snake_case in PostgreSQL; ids are random strings (cuid);
+// money is BIGINT minor units (paise); every timestamp is UTC.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/portal/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Identity (tables required by Better Auth) ────────────────────────────────
+
+enum Role {
+  ADMIN
+  CLIENT
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+model User {
+  id               String     @id @default(cuid())
+  name             String
+  email            String     @unique
+  emailVerified    Boolean    @default(false) @map("email_verified")
+  image            String?
+  role             Role       @default(CLIENT)
+  status           UserStatus @default(INVITED)
+  twoFactorEnabled Boolean?   @default(false) @map("two_factor_enabled")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  sessions      Session[]
+  accounts      Account[]
+  twoFactors    TwoFactor[]
+  contact       ClientContact?
+  notifications Notification[]
+  signatories   Signatory[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+model TwoFactor {
+  id                      String    @id @default(cuid())
+  secret                  String
+  backupCodes             String    @map("backup_codes")
+  userId                  String    @map("user_id")
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0) @map("failed_verification_count")
+  lockedUntil             DateTime? @map("locked_until")
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([secret])
+  @@map("two_factors")
+}
+
+model RateLimit {
+  id          String @id @default(cuid())
+  key         String @unique
+  count       Int
+  lastRequest BigInt @map("last_request")
+
+  @@map("rate_limits")
+}
+
+// ─── Clients ──────────────────────────────────────────────────────────────────
+
+enum ClientStatus {
+  NEW
+  ONBOARDING
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum ContactChannel {
+  EMAIL
+  PHONE
+  WHATSAPP
+}
+
+model Client {
+  id                 String         @id @default(cuid())
+  /// Human reference, e.g. WB-C-0007. Allocated atomically from Counter.
+  reference          String         @unique
+  companyName        String         @map("company_name")
+  /// Lower-cased, whitespace-collapsed company name, for duplicate detection.
+  companyKey         String         @map("company_key")
+  industry           String?
+  website            String?
+  email              String
+  /// Lower-cased email for duplicate detection.
+  emailKey           String         @unique @map("email_key")
+  phone              String?
+  altPhone           String?        @map("alt_phone")
+  addressLine1       String?        @map("address_line1")
+  addressLine2       String?        @map("address_line2")
+  city               String?
+  state              String?
+  postalCode         String?        @map("postal_code")
+  country            String         @default("IN")
+  gstin              String?        @unique
+  registrationNumber String?        @map("registration_number")
+  source             String?
+  preferredChannel   ContactChannel @default(EMAIL) @map("preferred_channel")
+  servicesRequested  String[]       @default([]) @map("services_requested")
+  status             ClientStatus   @default(NEW)
+  /// Internal only. Never returned to the client portal.
+  internalNotes      String?        @map("internal_notes")
+  archivedAt         DateTime?      @map("archived_at")
+  /// Optimistic concurrency: incremented on every update.
+  version            Int            @default(1)
+  createdById        String?        @map("created_by_id")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  contacts        ClientContact[]
+  projects        Project[]
+  meetings        Meeting[]
+  documents       Document[]
+  offers          Offer[]
+  invoices        Invoice[]
+  payments        Payment[]
+  deliverables    Deliverable[]
+  changeRequests  ChangeRequest[]
+  supportRequests SupportRequest[]
+  retainers       Retainer[]
+  onboardingForms OnboardingForm[]
+  /// Set when every onboarding form has been sent in.
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at")
+
+  /// Which ways this client may pay. Each invoice can narrow these further.
+  allowManualPayment Boolean @default(true) @map("allow_manual_payment")
+  allowRazorpay      Boolean @default(true) @map("allow_razorpay")
+
+  @@index([status, createdAt])
+  @@index([companyKey])
+  @@map("clients")
+  businessType       String?   @map("business_type")
+  description        String?
+  whatsapp           String?
+  relationshipSince  DateTime? @map("relationship_since") @db.Date
+  digitalAssets   DigitalAsset[]
+  careServices    CareService[]
+  careAgreements  CareAgreement[]
+  updateRequests  UpdateRequest[]
+  maintenance     MaintenanceActivity[]
+  renewals        Renewal[]
+  communications  Communication[]
+  careReports     CareReport[]
+}
+
+enum ContactStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+model ClientContact {
+  id          String             @id @default(cuid())
+  clientId    String             @map("client_id")
+  /// The sign-in account. Created at invitation time, inactive until the invitation is accepted.
+  userId      String?            @unique @map("user_id")
+  name        String
+  email       String
+  emailKey    String             @unique @map("email_key")
+  phone       String?
+  designation String?
+  isPrimary   Boolean            @default(false) @map("is_primary")
+  status      ContactStatus      @default(INVITED)
+  activatedAt DateTime?          @map("activated_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+  client      Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  user        User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  invitations ClientInvitation[]
+  meetings    MeetingAttendee[]
+  signatories Signatory[]
+
+  @@index([clientId])
+  @@map("client_contacts")
+  whatsapp    String?
+}
+
+model ClientInvitation {
+  id          String        @id @default(cuid())
+  contactId   String        @map("contact_id")
+  /// SHA-256 of the token. The token itself exists only in the email link.
+  tokenHash   String        @unique @map("token_hash")
+  expiresAt   DateTime      @map("expires_at")
+  acceptedAt  DateTime?     @map("accepted_at")
+  revokedAt   DateTime?     @map("revoked_at")
+  createdById String?       @map("created_by_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  contact     ClientContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId, createdAt])
+  @@map("client_invitations")
+}
+
+// ─── Platform ─────────────────────────────────────────────────────────────────
+
+/// Gap-free, concurrency-safe numbering (clients, projects, invoices...). Incremented with UPDATE ... RETURNING.
+model Counter {
+  key   String @id
+  value Int    @default(0)
+
+  @@map("counters")
+}
+
+/// Business configuration editable from the admin panel (company details, numbering formats...).
+/// Secrets are never stored here; they live in server environment variables.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by")
+
+  @@map("settings")
+}
+
+/// Append-only security and business audit trail. UPDATE and DELETE are blocked by a trigger.
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  at         DateTime @default(now())
+  actorId    String?  @map("actor_id")
+  actorRole  String?  @map("actor_role")
+  action     String
+  entityType String?  @map("entity_type")
+  entityId   String?  @map("entity_id")
+  clientId   String?  @map("client_id")
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  requestId  String?  @map("request_id")
+  /// Small structured context. Never secrets, tokens, OTPs or passwords.
+  details    Json?
+
+  @@index([clientId, at])
+  @@index([entityType, entityId, at])
+  @@index([action, at])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  kind      String
+  title     String
+  body      String?
+  href      String?
+  /// Prevents the same event notifying twice.
+  dedupeKey String?   @unique @map("dedupe_key")
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+  dismissedAt DateTime? @map("dismissed_at")
+  resolvedAt  DateTime? @map("resolved_at")
+}
+
+enum EmailStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  BOUNCED
+  FAILED
+}
+
+model EmailMessage {
+  id                String      @id @default(cuid())
+  template          String
+  toEmail           String      @map("to_email")
+  subject           String
+  /// Template variables. Never contains OTPs, tokens or passwords (those are sent directly, not queued).
+  payload           Json
+  status            EmailStatus @default(QUEUED)
+  dedupeKey         String?     @unique @map("dedupe_key")
+  providerMessageId String?     @map("provider_message_id")
+  attempts          Int         @default(0)
+  lastError         String?     @map("last_error")
+  clientId          String?     @map("client_id")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  sentAt            DateTime?   @map("sent_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([clientId, createdAt])
+  @@map("email_messages")
+  communication Communication?
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  DEAD
+}
+
+/// Durable outbox and job queue. Written in the same transaction as the business change that causes it.
+model Job {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  status      JobStatus @default(PENDING)
+  runAt       DateTime  @default(now()) @map("run_at")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(6) @map("max_attempts")
+  lockedUntil DateTime? @map("locked_until")
+  lockedBy    String?   @map("locked_by")
+  lastError   String?   @map("last_error")
+  /// Idempotency: the same logical job is enqueued only once.
+  dedupeKey   String?   @unique @map("dedupe_key")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  completedAt DateTime? @map("completed_at")
+  /// The owner looked at a dead job and decided it needs no retry. It stays for the record.
+  dismissedAt DateTime? @map("dismissed_at")
+
+  @@index([status, runAt])
+  @@map("jobs")
+}
+
+// ─── Services catalogue ───────────────────────────────────────────────────────
+
+enum BillingType {
+  ONE_TIME
+  MONTHLY
+  HOURLY
+}
+
+/// A service Works Beyond offers (Branding, Websites...). The slug matches the public website.
+model Service {
+  id        String           @id @default(cuid())
+  slug      String           @unique
+  name      String
+  summary   String?
+  active    Boolean          @default(true)
+  sortOrder Int              @default(0) @map("sort_order")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+  packages  ServicePackage[]
+  projects  ProjectService[]
+
+  @@map("services")
+}
+
+/// A priced offering within a service. Prices are entered by the admin, never assumed.
+model ServicePackage {
+  id           String      @id @default(cuid())
+  serviceId    String      @map("service_id")
+  name         String
+  description  String?
+  /// Price in paise (minor units). Null means "priced on request".
+  priceMinor   BigInt?     @map("price_minor")
+  currency     String      @default("INR")
+  billingType  BillingType @default(ONE_TIME) @map("billing_type")
+  /// What is included, one line each.
+  inclusions   String[]    @default([])
+  /// Typical delivery time in working days.
+  timelineDays Int?        @map("timeline_days")
+  active       Boolean     @default(true)
+  sortOrder    Int         @default(0) @map("sort_order")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  service      Service     @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@index([serviceId, sortOrder])
+  @@map("service_packages")
+}
+
+// ─── Projects ─────────────────────────────────────────────────────────────────
+
+enum ProjectStatus {
+  DRAFT
+  PLANNING
+  IN_PROGRESS
+  IN_REVIEW
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+model Project {
+  id              String           @id @default(cuid())
+  /// Human reference, e.g. WB-P-0012.
+  reference       String           @unique
+  clientId        String           @map("client_id")
+  name            String
+  /// Shown to the client.
+  summary         String?
+  status          ProjectStatus    @default(DRAFT)
+  startDate       DateTime?        @map("start_date") @db.Date
+  dueDate         DateTime?        @map("due_date") @db.Date
+  /// Agreed budget in paise, for reference. Invoices (Phase 6) are the source of truth for billing.
+  budgetMinor     BigInt?          @map("budget_minor")
+  currency        String           @default("INR")
+  /// Internal only. Never returned to the client portal.
+  internalNotes   String?          @map("internal_notes")
+  completedAt     DateTime?        @map("completed_at")
+  cancelledAt     DateTime?        @map("cancelled_at")
+  /// Start rules: when the project is in planning and every rule chosen here is met, it starts by itself.
+  autoStart           Boolean      @default(false) @map("auto_start")
+  startNeedsSignature Boolean      @default(false) @map("start_needs_signature")
+  startNeedsAdvance   Boolean      @default(false) @map("start_needs_advance")
+  startedAt           DateTime?    @map("started_at")
+  version         Int              @default(1)
+  createdById     String?          @map("created_by_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  feedback        ProjectFeedback?
+  services        ProjectService[]
+  milestones      Milestone[]
+  updates         ProjectUpdate[]
+  meetings        Meeting[]
+  documents       Document[]
+  offers          Offer[]
+  invoices        Invoice[]
+  deliverables    Deliverable[]
+  changeRequests  ChangeRequest[]
+  supportRequests SupportRequest[]
+  retainers       Retainer[]
+
+  @@index([clientId, status])
+  @@index([status, updatedAt])
+  @@map("projects")
+  digitalAssets DigitalAsset[]
+}
+
+model ProjectService {
+  projectId String  @map("project_id")
+  serviceId String  @map("service_id")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, serviceId])
+  @@map("project_services")
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+}
+
+model Milestone {
+  id           String          @id @default(cuid())
+  projectId    String          @map("project_id")
+  title        String
+  description  String?
+  dueDate      DateTime?       @map("due_date") @db.Date
+  status       MilestoneStatus @default(PENDING)
+  sortOrder    Int             @default(0) @map("sort_order")
+  completedAt  DateTime?       @map("completed_at")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  project      Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deliverables Deliverable[]
+
+  @@index([projectId, sortOrder])
+  @@map("milestones")
+}
+
+enum UpdateVisibility {
+  CLIENT
+  INTERNAL
+}
+
+model ProjectUpdate {
+  id         String           @id @default(cuid())
+  projectId  String           @map("project_id")
+  title      String
+  body       String
+  visibility UpdateVisibility @default(CLIENT)
+  authorId   String?          @map("author_id")
+  /// Snapshot, so the update reads correctly even if the author's name changes.
+  authorName String           @map("author_name")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  project    Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@map("project_updates")
+}
+
+// ─── Meetings ─────────────────────────────────────────────────────────────────
+
+enum MeetingType {
+  DISCOVERY
+  REQUIREMENTS
+  KICKOFF
+  REVIEW
+  FEEDBACK
+  HANDOVER
+  FOLLOW_UP
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum MeetingMode {
+  VIDEO
+  PHONE
+  IN_PERSON
+}
+
+model Meeting {
+  id            String            @id @default(cuid())
+  /// Human reference, e.g. WB-M-0004.
+  reference     String            @unique
+  clientId      String            @map("client_id")
+  projectId     String?           @map("project_id")
+  type          MeetingType       @default(DISCOVERY)
+  title         String
+  purpose       String?
+  agenda        String?
+  startsAt      DateTime          @map("starts_at")
+  endsAt        DateTime          @map("ends_at")
+  /// IANA zone used to show times, e.g. Asia/Kolkata. Times are stored in UTC.
+  timezone      String            @default("Asia/Kolkata")
+  mode          MeetingMode       @default(VIDEO)
+  /// Google Meet, Zoom or Teams link pasted by the admin (no paid calendar integration needed).
+  meetingUrl    String?           @map("meeting_url")
+  location      String?
+  status        MeetingStatus     @default(SCHEDULED)
+  /// Stable calendar UID and SEQUENCE so reschedules and cancellations update the same calendar event.
+  icsUid        String            @unique @map("ics_uid")
+  icsSequence   Int               @default(0) @map("ics_sequence")
+  cancelReason  String?           @map("cancel_reason")
+  /// Structured notes (filled at completion). Kept structured so transcription or AI extraction can feed it later.
+  notes         Json?
+  internalNotes String?           @map("internal_notes")
+  completedAt   DateTime?         @map("completed_at")
+  cancelledAt   DateTime?         @map("cancelled_at")
+  version       Int               @default(1)
+  createdById   String?           @map("created_by_id")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  client        Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project       Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  attendees     MeetingAttendee[]
+  actionItems   ActionItem[]
+  documents     Document[]
+
+  @@index([clientId, startsAt])
+  @@index([status, startsAt])
+  @@map("meetings")
+}
+
+model MeetingAttendee {
+  meetingId String        @map("meeting_id")
+  contactId String        @map("contact_id")
+  meeting   Meeting       @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  contact   ClientContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([meetingId, contactId])
+  @@map("meeting_attendees")
+}
+
+enum ActionOwner {
+  WORKS_BEYOND
+  CLIENT
+}
+
+/// Follow-up actions agreed in a meeting.
+model ActionItem {
+  id        String      @id @default(cuid())
+  meetingId String      @map("meeting_id")
+  clientId  String      @map("client_id")
+  text      String
+  owner     ActionOwner @default(WORKS_BEYOND)
+  dueDate   DateTime?   @map("due_date") @db.Date
+  doneAt    DateTime?   @map("done_at")
+  sortOrder Int         @default(0) @map("sort_order")
+  createdAt DateTime    @default(now()) @map("created_at")
+  meeting   Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, doneAt])
+  @@index([meetingId, sortOrder])
+  @@map("action_items")
+}
+
+// ─── Documents ────────────────────────────────────────────────────────────────
+
+enum DocumentType {
+  CLIENT_WELCOME
+  CLIENT_ONBOARDING
+  MEETING_SUMMARY
+  PROJECT_REQUIREMENTS
+  SERVICE_PROPOSAL
+  QUOTATION
+  STATEMENT_OF_WORK
+  SERVICE_AGREEMENT
+  NDA
+  SLA
+  MAINTENANCE_AGREEMENT
+  RETAINER_AGREEMENT
+  SCOPE_CHANGE_REQUEST
+  DELIVERABLE_APPROVAL
+  INVOICE
+  PAYMENT_RECEIPT
+  CREDIT_NOTE
+  PROJECT_HANDOVER
+  PROJECT_COMPLETION
+  CLIENT_FEEDBACK
+  CARE_REPORT
+  CUSTOM
+}
+
+/// A reusable template. Its content lives in versions; editing creates a new version.
+model DocumentTemplate {
+  id              String                    @id @default(cuid())
+  type            DocumentType
+  name            String
+  description     String?
+  active          Boolean                   @default(true)
+  /// Agreements should be marked reviewed only after a lawyer has checked the wording.
+  legalReviewedAt DateTime?                 @map("legal_reviewed_at")
+  createdAt       DateTime                  @default(now()) @map("created_at")
+  updatedAt       DateTime                  @updatedAt @map("updated_at")
+  versions        DocumentTemplateVersion[]
+
+  @@index([type, active])
+  @@map("document_templates")
+}
+
+/// Immutable once created (enforced by a trigger): issued documents keep the exact wording they were made from.
+model DocumentTemplateVersion {
+  id          String            @id @default(cuid())
+  templateId  String            @map("template_id")
+  version     Int
+  /// Markdown-like text with {{variables}}. No raw HTML is accepted.
+  body        String
+  changeNote  String?           @map("change_note")
+  createdById String?           @map("created_by_id")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  template    DocumentTemplate  @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  documents   DocumentVersion[]
+
+  @@unique([templateId, version])
+  @@map("document_template_versions")
+}
+
+enum DocumentStatus {
+  DRAFT
+  ISSUED
+  ARCHIVED
+}
+
+model Document {
+  id                String             @id @default(cuid())
+  /// Human reference, e.g. WB-D-0019.
+  reference         String             @unique
+  type              DocumentType
+  title             String
+  clientId          String             @map("client_id")
+  projectId         String?            @map("project_id")
+  meetingId         String?            @map("meeting_id")
+  status            DocumentStatus     @default(DRAFT)
+  /// Set when the client can see it in the portal.
+  sharedAt          DateTime?          @map("shared_at")
+  /// The version the client sees. Later drafts stay internal until shared again.
+  sharedVersion     Int?               @map("shared_version")
+  archivedAt        DateTime?          @map("archived_at")
+  createdById       String?            @map("created_by_id")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+  client            Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project           Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  meeting           Meeting?           @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  versions          DocumentVersion[]
+  offer             Offer?
+  signatureRequests SignatureRequest[]
+  invoice           Invoice?
+  receipt           Receipt?
+  creditNote        CreditNote?
+  changeRequest     ChangeRequest?     @relation("ChangeRequestDocument")
+  retainers         Retainer[]         @relation("RetainerAgreement")
+
+  @@index([clientId, createdAt])
+  @@index([type, status])
+  @@map("documents")
+  careAgreements CareAgreement[] @relation("CareAgreementDocument")
+  careReport     CareReport?     @relation("CareReportDocument")
+}
+
+enum PdfStatus {
+  PENDING
+  RENDERING
+  READY
+  FAILED
+}
+
+/// One version of a document: the resolved text and data are frozen, and the PDF is rendered once.
+model DocumentVersion {
+  id                String                   @id @default(cuid())
+  documentId        String                   @map("document_id")
+  version           Int
+  templateVersionId String?                  @map("template_version_id")
+  /// Resolved body (variables filled in), as edited by the admin.
+  body              String
+  /// Snapshot of the variables at creation, for the record.
+  data              Json
+  pdfStatus         PdfStatus                @default(PENDING) @map("pdf_status")
+  pdfError          String?                  @map("pdf_error")
+  fileId            String?                  @unique @map("file_id")
+  pageCount         Int?                     @map("page_count")
+  createdById       String?                  @map("created_by_id")
+  createdAt         DateTime                 @default(now()) @map("created_at")
+  document          Document                 @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  templateVersion   DocumentTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  file              StoredFile?              @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  offerVersion      OfferVersion?
+  signatureRequests SignatureRequest[]
+
+  @@unique([documentId, version])
+  @@map("document_versions")
+}
+
+// ─── Files ────────────────────────────────────────────────────────────────────
+
+/// File metadata. Bytes live in the configured driver: "db" (file_blobs), "local" (development) or "r2" (Phase 7).
+model StoredFile {
+  id                String             @id @default(cuid())
+  driver            String
+  key               String             @unique
+  filename          String
+  contentType       String             @map("content_type")
+  sizeBytes         Int                @map("size_bytes")
+  /// Null until the bytes have been read back and fingerprinted.
+  sha256            String?
+  clientId          String?            @map("client_id")
+  /// Direct uploads: UPLOADING until the bytes arrive, VERIFYING while checked, then READY or REJECTED.
+  status            FileStatus         @default(READY)
+  purpose           String?
+  projectId         String?            @map("project_id")
+  uploadedById      String?            @map("uploaded_by_id")
+  declaredSize      Int?               @map("declared_size")
+  rejectReason      String?            @map("reject_reason")
+  /// Upload slot expiry. Unfinished uploads are removed after it.
+  expiresAt         DateTime?          @map("expires_at")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  deliverableFile   DeliverableFile?
+  onboardingFile    OnboardingFile?
+  supportAttachment SupportAttachment?
+  blob              FileBlob?
+  documentVersion   DocumentVersion?
+  signedRequest     SignatureRequest?  @relation("SignedPdf")
+  signatureImage    SignatureRecord?
+  upiQrFor          BusinessProfile?   @relation("UpiQr")
+  paymentProof      Payment?           @relation("PaymentProof")
+
+  @@index([clientId])
+  @@index([status, expiresAt])
+  @@map("stored_files")
+  updateRequestFile UpdateRequestFile?
+  activityEvidence  MaintenanceActivity? @relation("ActivityEvidence")
+}
+
+model FileBlob {
+  fileId String     @id @map("file_id")
+  bytes  Bytes
+  file   StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@map("file_blobs")
+}
+
+// ─── Settings ─────────────────────────────────────────────────────────────────
+
+/// Business details used on commercial documents. One row (id "default"). Nothing is assumed:
+/// tax is applied only after the owner records a GST registration and a rate here.
+model BusinessProfile {
+  id                  String      @id @default("default")
+  legalName           String?     @map("legal_name")
+  gstin               String?
+  /// State of registration, compared with the client's state to split GST (CGST + SGST or IGST).
+  state               String?
+  taxRegistered       Boolean     @default(false) @map("tax_registered")
+  /// Default GST rate in basis points (1800 = 18%). Null until configured.
+  defaultTaxRateBps   Int?        @map("default_tax_rate_bps")
+  /// Default validity of a proposal or quotation, in days.
+  offerValidityDays   Int         @default(30) @map("offer_validity_days")
+  defaultTerms        String?     @map("default_terms")
+  defaultPaymentTerms String?     @map("default_payment_terms")
+  /// Days from the invoice date to the due date, by default.
+  invoiceDueDays      Int         @default(15) @map("invoice_due_days")
+  /// Shown to clients on every invoice that allows manual payment.
+  paymentInstructions String?     @map("payment_instructions")
+  upiId               String?     @map("upi_id")
+  upiQrFileId         String?     @unique @map("upi_qr_file_id")
+  bankAccountName     String?     @map("bank_account_name")
+  bankName            String?     @map("bank_name")
+  bankAccountNumber   String?     @map("bank_account_number")
+  bankIfsc            String?     @map("bank_ifsc")
+  /// Razorpay stays off until the owner turns it on, even when keys are configured.
+  razorpayEnabled     Boolean     @default(false) @map("razorpay_enabled")
+  upiQr               StoredFile? @relation("UpiQr", fields: [upiQrFileId], references: [id], onDelete: SetNull)
+  version             Int         @default(1)
+  updatedAt           DateTime    @updatedAt @map("updated_at")
+
+  @@map("business_profile")
+}
+
+// ─── Proposals and quotations ─────────────────────────────────────────────────
+
+enum OfferKind {
+  PROPOSAL
+  QUOTATION
+}
+
+enum OfferStatus {
+  DRAFT
+  SENT
+  VIEWED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  WITHDRAWN
+}
+
+enum OfferVersionStatus {
+  SENT
+  VIEWED
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  SUPERSEDED
+  WITHDRAWN
+}
+
+enum TaxMode {
+  NONE
+  GST_INTRA
+  GST_INTER
+}
+
+/// A proposal or a quotation. The draft fields are editable; each send freezes an OfferVersion.
+model Offer {
+  id                String          @id @default(cuid())
+  /// WB-PR-0001 for proposals, WB-Q-0001 for quotations.
+  reference         String          @unique
+  kind              OfferKind
+  clientId          String          @map("client_id")
+  projectId         String?         @map("project_id")
+  status            OfferStatus     @default(DRAFT)
+  title             String
+  /// Proposal sections (overview, objectives, scope...). Empty for quotations.
+  sections          Json            @default("{}")
+  currency          String          @default("INR")
+  /// Discount on the whole offer, in paise, after line discounts.
+  discountMinor     BigInt          @default(0) @map("discount_minor")
+  taxMode           TaxMode         @default(NONE) @map("tax_mode")
+  taxRateBps        Int             @default(0) @map("tax_rate_bps")
+  validUntil        DateTime        @map("valid_until") @db.Date
+  /// [{ label, percentBps }] summing to 10000, applied to the one time total.
+  paymentSchedule   Json            @default("[]") @map("payment_schedule")
+  terms             String?
+  paymentTerms      String?         @map("payment_terms")
+  internalNotes     String?         @map("internal_notes")
+  /// True when the draft differs from the last sent version.
+  draftChanged      Boolean         @default(true) @map("draft_changed")
+  sentVersion       Int?            @map("sent_version")
+  acceptedVersionId String?         @unique @map("accepted_version_id")
+  documentId        String?         @unique @map("document_id")
+  /// Set once the accepted offer has been turned into project scope (prevents doing it twice).
+  convertedAt       DateTime?       @map("converted_at")
+  /// The offer this one was duplicated from (for example a change to accepted work).
+  parentOfferId     String?         @map("parent_offer_id")
+  version           Int             @default(1)
+  createdById       String?         @map("created_by_id")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+  client            Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project           Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  items             OfferItem[]
+  versions          OfferVersion[]  @relation("OfferVersions")
+  acceptedVersion   OfferVersion?   @relation("AcceptedVersion", fields: [acceptedVersionId], references: [id], onDelete: Restrict)
+  document          Document?       @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  parent            Offer?          @relation("OfferParent", fields: [parentOfferId], references: [id], onDelete: SetNull)
+  children          Offer[]         @relation("OfferParent")
+  feedback          OfferFeedback[]
+  invoices          Invoice[]
+
+  @@index([clientId, createdAt])
+  @@index([kind, status])
+  @@map("offers")
+  updateRequest UpdateRequest? @relation("UpdateRequestOffer")
+}
+
+/// A draft line. Copied by value into the version snapshot when sent, so catalogue changes never alter it.
+model OfferItem {
+  id            String      @id @default(cuid())
+  offerId       String      @map("offer_id")
+  serviceId     String?     @map("service_id")
+  packageId     String?     @map("package_id")
+  name          String
+  description   String?
+  /// Quantity in thousandths (1500 = 1.5).
+  quantityMilli Int         @default(1000) @map("quantity_milli")
+  unitMinor     BigInt      @map("unit_minor")
+  /// Line discount in basis points (1000 = 10%).
+  discountBps   Int         @default(0) @map("discount_bps")
+  billingType   BillingType @default(ONE_TIME) @map("billing_type")
+  optional      Boolean     @default(false)
+  sortOrder     Int         @default(0) @map("sort_order")
+  offer         Offer       @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, sortOrder])
+  @@map("offer_items")
+}
+
+/// An immutable sent version: the exact content, totals and PDF the client saw (enforced by trigger;
+/// only its status and view, response fields may change).
+model OfferVersion {
+  id                String             @id @default(cuid())
+  offerId           String             @map("offer_id")
+  version           Int
+  status            OfferVersionStatus @default(SENT)
+  /// Full snapshot: title, sections, lines with computed amounts, totals, schedule, terms, tax details.
+  snapshot          Json
+  /// SHA-256 of the canonical snapshot: what the client accepts is provably this content.
+  contentHash       String             @map("content_hash")
+  oneTimeTotalMinor BigInt             @map("one_time_total_minor")
+  monthlyTotalMinor BigInt             @default(0) @map("monthly_total_minor")
+  validUntil        DateTime           @map("valid_until") @db.Date
+  documentVersionId String?            @unique @map("document_version_id")
+  sentAt            DateTime           @default(now()) @map("sent_at")
+  sentById          String?            @map("sent_by_id")
+  viewedAt          DateTime?          @map("viewed_at")
+  respondedAt       DateTime?          @map("responded_at")
+  respondedById     String?            @map("responded_by_id")
+  /// Acceptance evidence: typed name, designation, IP, browser. Rejection: reason.
+  response          Json?
+  offer             Offer              @relation("OfferVersions", fields: [offerId], references: [id], onDelete: Restrict)
+  acceptedOf        Offer?             @relation("AcceptedVersion")
+  documentVersion   DocumentVersion?   @relation(fields: [documentVersionId], references: [id], onDelete: Restrict)
+
+  @@unique([offerId, version])
+  @@map("offer_versions")
+}
+
+model OfferFeedback {
+  id         String   @id @default(cuid())
+  offerId    String   @map("offer_id")
+  version    Int?
+  authorId   String?  @map("author_id")
+  authorName String   @map("author_name")
+  fromClient Boolean  @map("from_client")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at")
+  offer      Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, createdAt])
+  @@map("offer_feedback")
+}
+
+/// Reusable starting points for proposals and quotations.
+model OfferTemplate {
+  id              String    @id @default(cuid())
+  kind            OfferKind
+  name            String
+  sections        Json      @default("{}")
+  items           Json      @default("[]")
+  terms           String?
+  paymentTerms    String?   @map("payment_terms")
+  paymentSchedule Json      @default("[]") @map("payment_schedule")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@map("offer_templates")
+}
+
+// ─── Electronic signatures ───────────────────────────────────────────────────
+// Our own typed, drawn or uploaded signatures with an evidence trail. These are electronic
+// signatures, not certificate based digital signatures or Aadhaar eSign.
+
+enum SignatureRequestStatus {
+  PENDING
+  COMPLETED
+  DECLINED
+  CANCELLED
+}
+
+enum SignatoryKind {
+  CLIENT
+  WORKS_BEYOND
+}
+
+enum SignatoryStatus {
+  PENDING
+  SIGNED
+  DECLINED
+}
+
+enum SignatureMethod {
+  TYPED
+  DRAWN
+  UPLOADED
+}
+
+enum SignedPdfStatus {
+  WAITING
+  RENDERING
+  READY
+  FAILED
+}
+
+model SignatureRequest {
+  id                String                 @id @default(cuid())
+  /// Human reference, e.g. WB-S-0003.
+  reference         String                 @unique
+  documentId        String                 @map("document_id")
+  documentVersionId String                 @map("document_version_id")
+  /// SHA-256 of the exact PDF being signed, fixed when the request is created.
+  documentSha256    String                 @map("document_sha256")
+  clientId          String                 @map("client_id")
+  status            SignatureRequestStatus @default(PENDING)
+  message           String?
+  /// Each signer confirms a one time code sent to their verified email before signing.
+  requireEmailCode  Boolean                @default(true) @map("require_email_code")
+  /// The signer chooses the agreement's effective date (recorded separately from the signing time).
+  askEffectiveDate  Boolean                @default(false) @map("ask_effective_date")
+  dueDate           DateTime?              @map("due_date") @db.Date
+  /// Random public code for the verification page. Reveals no contents or personal data.
+  verificationCode  String                 @unique @map("verification_code")
+  pdfStatus         SignedPdfStatus        @default(WAITING) @map("pdf_status")
+  pdfError          String?                @map("pdf_error")
+  signedFileId      String?                @unique @map("signed_file_id")
+  signedSha256      String?                @map("signed_sha256")
+  completedAt       DateTime?              @map("completed_at")
+  cancelledAt       DateTime?              @map("cancelled_at")
+  cancelReason      String?                @map("cancel_reason")
+  createdById       String?                @map("created_by_id")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  document          Document               @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  documentVersion   DocumentVersion        @relation(fields: [documentVersionId], references: [id], onDelete: Restrict)
+  signedFile        StoredFile?            @relation("SignedPdf", fields: [signedFileId], references: [id], onDelete: Restrict)
+  signatories       Signatory[]
+
+  @@index([clientId, createdAt])
+  @@index([documentId])
+  @@map("signature_requests")
+}
+
+model Signatory {
+  id            String             @id @default(cuid())
+  requestId     String             @map("request_id")
+  sortOrder     Int                @default(0) @map("sort_order")
+  kind          SignatoryKind
+  /// For client signers. Only active portal contacts of the request's client.
+  contactId     String?            @map("contact_id")
+  /// The account that must sign (the contact's account, or a Works Beyond admin).
+  userId        String             @map("user_id")
+  name          String
+  email         String
+  designation   String?
+  status        SignatoryStatus    @default(PENDING)
+  declineReason String?            @map("decline_reason")
+  viewedAt      DateTime?          @map("viewed_at")
+  respondedAt   DateTime?          @map("responded_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  request       SignatureRequest   @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  contact       ClientContact?     @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  user          User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  record        SignatureRecord?
+  challenges    SigningChallenge[]
+
+  @@unique([requestId, userId])
+  @@index([userId, status])
+  @@map("signatories")
+}
+
+/// One time code and nonce for a single signing attempt. Consumed on use, so a signing request cannot be replayed.
+model SigningChallenge {
+  id          String    @id @default(cuid())
+  signatoryId String    @map("signatory_id")
+  /// SHA-256 of the 6 digit code; null when the request does not need an email code.
+  codeHash    String?   @map("code_hash")
+  attempts    Int       @default(0)
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  signatory   Signatory @relation(fields: [signatoryId], references: [id], onDelete: Cascade)
+
+  @@index([signatoryId, createdAt])
+  @@map("signing_challenges")
+}
+
+/// The evidence for one signature. Written once, never changed (database trigger).
+model SignatureRecord {
+  id              String          @id @default(cuid())
+  signatoryId     String          @unique @map("signatory_id")
+  method          SignatureMethod
+  legalName       String          @map("legal_name")
+  designation     String?
+  /// Typed: the chosen style key.
+  typedStyle      String?         @map("typed_style")
+  /// Drawn: normalised strokes (points and pressure), rendered as vector paths in the PDF.
+  strokes         Json?
+  /// Uploaded: the cleaned PNG.
+  imageFileId     String?         @unique @map("image_file_id")
+  consentText     String          @map("consent_text")
+  consentVersion  String          @map("consent_version")
+  /// Chosen by the signer, if the request asks for it. Not the signing time.
+  effectiveDate   DateTime?       @map("effective_date") @db.Date
+  /// Set by the database clock. Cannot be supplied or changed by anyone.
+  signedAt        DateTime        @default(now()) @map("signed_at")
+  emailVerifiedAt DateTime?       @map("email_verified_at")
+  verifiedEmail   String          @map("verified_email")
+  documentSha256  String          @map("document_sha256")
+  ip              String?
+  userAgent       String?         @map("user_agent")
+  signatory       Signatory       @relation(fields: [signatoryId], references: [id], onDelete: Restrict)
+  imageFile       StoredFile?     @relation(fields: [imageFileId], references: [id], onDelete: Restrict)
+
+  @@map("signature_records")
+}
+
+// ─── Invoices and payments ────────────────────────────────────────────────────
+
+enum InvoiceKind {
+  RENEWAL
+  ADVANCE
+  PARTIAL
+  MILESTONE
+  FINAL
+  RECURRING
+  CUSTOM
+}
+
+/// Unpaid and Overdue are shown from ISSUED and the due date, so they can never drift out of step.
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+  CREDITED
+}
+
+/// An invoice. Editable only as a draft. Issuing allocates the number, freezes the content and totals
+/// (snapshot plus hash, enforced by trigger) and makes the PDF. Corrections are credit notes or a
+/// cancellation and a new invoice, never an edit.
+model Invoice {
+  id             String          @id @default(cuid())
+  /// WB/2026-27/0001: allocated only when issued, one gap free series per financial year.
+  number         String?         @unique
+  kind           InvoiceKind     @default(CUSTOM)
+  status         InvoiceStatus   @default(DRAFT)
+  clientId       String          @map("client_id")
+  projectId      String?         @map("project_id")
+  offerId        String?         @map("offer_id")
+  title          String
+  currency       String          @default("INR")
+  issueDate      DateTime?       @map("issue_date") @db.Date
+  dueDate        DateTime        @map("due_date") @db.Date
+  discountMinor  BigInt          @default(0) @map("discount_minor")
+  taxMode        TaxMode         @default(NONE) @map("tax_mode")
+  taxRateBps     Int             @default(0) @map("tax_rate_bps")
+  notes          String?
+  paymentTerms   String?         @map("payment_terms")
+  internalNotes  String?         @map("internal_notes")
+  allowManual    Boolean         @default(true) @map("allow_manual")
+  allowRazorpay  Boolean         @default(true) @map("allow_razorpay")
+  /// Clients may pay part of the balance at a time.
+  allowPartial   Boolean         @default(false) @map("allow_partial")
+  /// Frozen at issue.
+  snapshot       Json?
+  contentHash    String?         @map("content_hash")
+  subtotalMinor  BigInt          @default(0) @map("subtotal_minor")
+  taxMinor       BigInt          @default(0) @map("tax_minor")
+  totalMinor     BigInt          @default(0) @map("total_minor")
+  /// Confirmed payments less refunds. Changed only by the payment service, inside the invoice lock.
+  paidMinor      BigInt          @default(0) @map("paid_minor")
+  creditedMinor  BigInt          @default(0) @map("credited_minor")
+  documentId     String?         @unique @map("document_id")
+  /// Repeat monthly: the tick makes the next draft on this date.
+  repeatMonthly  Boolean         @default(false) @map("repeat_monthly")
+  nextRepeatOn   DateTime?       @map("next_repeat_on") @db.Date
+  repeatedFromId String?         @map("repeated_from_id")
+  remindedAt     DateTime?       @map("reminded_at")
+  cancelledAt    DateTime?       @map("cancelled_at")
+  cancelReason   String?         @map("cancel_reason")
+  archivedAt     DateTime?       @map("archived_at")
+  version        Int             @default(1)
+  createdById    String?         @map("created_by_id")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  client         Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project        Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  offer          Offer?          @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  document       Document?       @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  repeatedFrom   Invoice?        @relation("InvoiceRepeat", fields: [repeatedFromId], references: [id], onDelete: SetNull)
+  repeats        Invoice[]       @relation("InvoiceRepeat")
+  items          InvoiceItem[]
+  payments       Payment[]
+  creditNotes    CreditNote[]
+  orders         RazorpayOrder[]
+  changeRequest  ChangeRequest?
+  retainerPeriod RetainerPeriod?
+
+  @@index([clientId, createdAt])
+  @@index([status, dueDate])
+  @@map("invoices")
+  careTerm       CareTerm?       @relation("CareTermInvoice")
+  renewals       Renewal[]       @relation("RenewalInvoice")
+  communications Communication[] @relation("InvoiceCommunications")
+}
+
+model InvoiceItem {
+  id            String  @id @default(cuid())
+  invoiceId     String  @map("invoice_id")
+  name          String
+  description   String?
+  /// SAC code for services, when the owner records one.
+  sacCode       String? @map("sac_code")
+  quantityMilli Int     @default(1000) @map("quantity_milli")
+  unitMinor     BigInt  @map("unit_minor")
+  discountBps   Int     @default(0) @map("discount_bps")
+  sortOrder     Int     @default(0) @map("sort_order")
+  invoice       Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, sortOrder])
+  @@map("invoice_items")
+}
+
+enum PaymentMethod {
+  UPI
+  BANK_TRANSFER
+  CASH
+  CHEQUE
+  OTHER
+  RAZORPAY
+}
+
+enum PaymentSource {
+  CLIENT
+  ADMIN
+  RAZORPAY
+}
+
+/// SUBMITTED waits for the owner to check real bank records; only CONFIRMED counts towards the invoice.
+enum PaymentStatus {
+  SUBMITTED
+  CONFIRMED
+  REJECTED
+}
+
+model Payment {
+  id                String         @id @default(cuid())
+  invoiceId         String         @map("invoice_id")
+  clientId          String         @map("client_id")
+  method            PaymentMethod
+  source            PaymentSource
+  status            PaymentStatus  @default(SUBMITTED)
+  amountMinor       BigInt         @map("amount_minor")
+  currency          String         @default("INR")
+  /// UTR, cheque number or transaction id as entered.
+  reference         String?
+  /// Upper case letters and digits only, for duplicate detection.
+  referenceKey      String?        @map("reference_key")
+  paidOn            DateTime       @map("paid_on") @db.Date
+  proofFileId       String?        @unique @map("proof_file_id")
+  note              String?
+  providerPaymentId String?        @unique @map("provider_payment_id")
+  orderId           String?        @map("order_id")
+  submittedById     String?        @map("submitted_by_id")
+  reviewedById      String?        @map("reviewed_by_id")
+  reviewedAt        DateTime?      @map("reviewed_at")
+  rejectReason      String?        @map("reject_reason")
+  refundedMinor     BigInt         @default(0) @map("refunded_minor")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  invoice           Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  client            Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  proof             StoredFile?    @relation("PaymentProof", fields: [proofFileId], references: [id], onDelete: Restrict)
+  order             RazorpayOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  receipt           Receipt?
+  refunds           Refund[]
+
+  @@index([invoiceId, createdAt])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+/// One per confirmed payment (unique), so a webhook delivered twice can never make two.
+model Receipt {
+  id                String    @id @default(cuid())
+  /// WB-R-0001
+  number            String    @unique
+  paymentId         String    @unique @map("payment_id")
+  invoiceId         String    @map("invoice_id")
+  amountMinor       BigInt    @map("amount_minor")
+  balanceAfterMinor BigInt    @map("balance_after_minor")
+  documentId        String?   @unique @map("document_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  payment           Payment   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  document          Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@map("receipts")
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+/// Money returned. Receipts are never edited; the refund is its own record and lowers the amount paid.
+model Refund {
+  id               String       @id @default(cuid())
+  paymentId        String       @map("payment_id")
+  amountMinor      BigInt       @map("amount_minor")
+  status           RefundStatus @default(PENDING)
+  reason           String
+  providerRefundId String?      @unique @map("provider_refund_id")
+  createdById      String?      @map("created_by_id")
+  processedAt      DateTime?    @map("processed_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  payment          Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@map("refunds")
+}
+
+/// Lowers what the client owes on an issued invoice, with its own number and PDF.
+model CreditNote {
+  id           String    @id @default(cuid())
+  /// CN/2026-27/0001
+  number       String    @unique
+  invoiceId    String    @map("invoice_id")
+  amountMinor  BigInt    @map("amount_minor")
+  taxableMinor BigInt    @map("taxable_minor")
+  taxMinor     BigInt    @map("tax_minor")
+  reason       String
+  documentId   String?   @unique @map("document_id")
+  createdById  String?   @map("created_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  invoice      Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  document     Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@map("credit_notes")
+}
+
+enum RazorpayOrderStatus {
+  CREATED
+  PAID
+  FAILED
+  EXPIRED
+}
+
+/// A Razorpay order for an exact amount the server chose. The provider id ties payments back to it.
+model RazorpayOrder {
+  id              String              @id @default(cuid())
+  providerOrderId String              @unique @map("provider_order_id")
+  invoiceId       String              @map("invoice_id")
+  amountMinor     BigInt              @map("amount_minor")
+  currency        String              @default("INR")
+  status          RazorpayOrderStatus @default(CREATED)
+  /// test or live, from the key in use when the order was made.
+  mode            String
+  lastError       String?             @map("last_error")
+  createdById     String?             @map("created_by_id")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+  invoice         Invoice             @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  payments        Payment[]
+
+  @@index([status, createdAt])
+  @@map("razorpay_orders")
+}
+
+/// Every webhook delivery with a valid signature, keyed by the provider's event id (deduplicates retries and replays).
+model WebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String    @map("event_id")
+  type        String
+  payload     Json
+  receivedAt  DateTime  @default(now()) @map("received_at")
+  processedAt DateTime? @map("processed_at")
+  error       String?
+
+  @@unique([provider, eventId])
+  @@map("webhook_events")
+}
+
+// ─── Phase 7: files, deliverables, change requests, support, retainers ─────────
+
+enum FileStatus {
+  UPLOADING
+  VERIFYING
+  READY
+  REJECTED
+}
+
+enum DeliverableKind {
+  DOCUMENT
+  DESIGN
+  IMAGE
+  VIDEO
+  PREVIEW_LINK
+  ASSET
+  FINAL_FILES
+  SOURCE
+}
+
+enum DeliverableStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  DELIVERED
+}
+
+enum DeliverableVersionStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+/// Work sent to the client for review. Each submission is a numbered, frozen version.
+model Deliverable {
+  id                String               @id @default(cuid())
+  /// Human reference, e.g. WB-D-0003.
+  reference         String               @unique
+  clientId          String               @map("client_id")
+  projectId         String               @map("project_id")
+  milestoneId       String?              @map("milestone_id")
+  title             String
+  description       String?
+  kind              DeliverableKind      @default(DOCUMENT)
+  status            DeliverableStatus    @default(DRAFT)
+  /// Revision rounds included in the agreed scope, if any. Going past it is a prompt for a change request, never automatic.
+  includedRevisions Int?                 @map("included_revisions")
+  revisionCount     Int                  @default(0) @map("revision_count")
+  /// Mark the linked milestone done when the client approves.
+  completeMilestone Boolean              @default(false) @map("complete_milestone")
+  approvedVersionId String?              @unique @map("approved_version_id")
+  approvedAt        DateTime?            @map("approved_at")
+  deliveredAt       DateTime?            @map("delivered_at")
+  receivedAt        DateTime?            @map("received_at")
+  remindedAt        DateTime?            @map("reminded_at")
+  reminderCount     Int                  @default(0) @map("reminder_count")
+  internalNotes     String?              @map("internal_notes")
+  version           Int                  @default(1)
+  createdById       String?              @map("created_by_id")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+  client            Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project           Project              @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  milestone         Milestone?           @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  approvedVersion   DeliverableVersion?  @relation("ApprovedVersion", fields: [approvedVersionId], references: [id], onDelete: Restrict)
+  versions          DeliverableVersion[]
+  comments          DeliverableComment[]
+  changeRequests    ChangeRequest[]
+
+  @@index([clientId, status])
+  @@index([projectId])
+  @@index([status, updatedAt])
+  @@map("deliverables")
+}
+
+model DeliverableVersion {
+  id            String                   @id @default(cuid())
+  deliverableId String                   @map("deliverable_id")
+  version       Int
+  note          String?
+  previewUrl    String?                  @map("preview_url")
+  status        DeliverableVersionStatus @default(DRAFT)
+  /// SHA-256 over the note, link and file fingerprints at submission: what the client approves.
+  contentHash   String?                  @map("content_hash")
+  submittedAt   DateTime?                @map("submitted_at")
+  decidedAt     DateTime?                @map("decided_at")
+  decidedById   String?                  @map("decided_by_id")
+  decidedByName String?                  @map("decided_by_name")
+  decisionNote  String?                  @map("decision_note")
+  createdAt     DateTime                 @default(now()) @map("created_at")
+  deliverable   Deliverable              @relation(fields: [deliverableId], references: [id], onDelete: Restrict)
+  approvedOf    Deliverable?             @relation("ApprovedVersion")
+  files         DeliverableFile[]
+  comments      DeliverableComment[]
+
+  @@unique([deliverableId, version])
+  @@map("deliverable_versions")
+}
+
+model DeliverableFile {
+  id        String             @id @default(cuid())
+  versionId String             @map("version_id")
+  fileId    String             @unique @map("file_id")
+  sortOrder Int                @default(0) @map("sort_order")
+  version   DeliverableVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  file      StoredFile         @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([versionId])
+  @@map("deliverable_files")
+}
+
+/// Comments and decisions on a deliverable. Append only.
+model DeliverableComment {
+  id            String              @id @default(cuid())
+  deliverableId String              @map("deliverable_id")
+  versionId     String?             @map("version_id")
+  authorId      String?             @map("author_id")
+  authorRole    String              @map("author_role")
+  authorName    String              @map("author_name")
+  kind          String              @default("comment")
+  body          String
+  createdAt     DateTime            @default(now()) @map("created_at")
+  deliverable   Deliverable         @relation(fields: [deliverableId], references: [id], onDelete: Restrict)
+  version       DeliverableVersion? @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@index([deliverableId, createdAt])
+  @@map("deliverable_comments")
+}
+
+enum ChangeRequestStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+/// Work outside the accepted scope, with its own price and timeline, approved by the client.
+model ChangeRequest {
+  id            String              @id @default(cuid())
+  reference     String              @unique
+  clientId      String              @map("client_id")
+  projectId     String              @map("project_id")
+  deliverableId String?             @map("deliverable_id")
+  title         String
+  description   String
+  reason        String?
+  /// Price before tax, in paise. Zero is allowed for timeline only changes.
+  amountMinor   BigInt              @default(0) @map("amount_minor")
+  currency      String              @default("INR")
+  taxMode       TaxMode             @default(NONE) @map("tax_mode")
+  taxRateBps    Int                 @default(0) @map("tax_rate_bps")
+  extraDays     Int                 @default(0) @map("extra_days")
+  status        ChangeRequestStatus @default(DRAFT)
+  snapshot      Json?
+  contentHash   String?             @map("content_hash")
+  sentAt        DateTime?           @map("sent_at")
+  decidedAt     DateTime?           @map("decided_at")
+  decidedById   String?             @map("decided_by_id")
+  decidedByName String?             @map("decided_by_name")
+  decisionNote  String?             @map("decision_note")
+  appliedAt     DateTime?           @map("applied_at")
+  invoiceId     String?             @unique @map("invoice_id")
+  documentId    String?             @unique @map("document_id")
+  version       Int                 @default(1)
+  createdById   String?             @map("created_by_id")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+  client        Client              @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project       Project             @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  deliverable   Deliverable?        @relation(fields: [deliverableId], references: [id], onDelete: SetNull)
+  invoice       Invoice?            @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  document      Document?           @relation("ChangeRequestDocument", fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, status])
+  @@index([projectId])
+  @@map("change_requests")
+}
+
+enum SupportCategory {
+  QUESTION
+  SUPPORT
+  ISSUE
+  CLARIFICATION
+  OTHER
+}
+
+enum SupportStatus {
+  OPEN
+  WAITING_ON_CLIENT
+  RESOLVED
+  CLOSED
+}
+
+model SupportRequest {
+  id            String           @id @default(cuid())
+  reference     String           @unique
+  clientId      String           @map("client_id")
+  projectId     String?          @map("project_id")
+  category      SupportCategory  @default(QUESTION)
+  subject       String
+  status        SupportStatus    @default(OPEN)
+  createdById   String?          @map("created_by_id")
+  lastMessageAt DateTime         @default(now()) @map("last_message_at")
+  resolvedAt    DateTime?        @map("resolved_at")
+  closedAt      DateTime?        @map("closed_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  client        Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project       Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  messages      SupportMessage[]
+
+  @@index([clientId, status])
+  @@index([status, lastMessageAt])
+  @@map("support_requests")
+}
+
+/// Append only conversation history.
+model SupportMessage {
+  id          String              @id @default(cuid())
+  requestId   String              @map("request_id")
+  authorId    String?             @map("author_id")
+  authorRole  String              @map("author_role")
+  authorName  String              @map("author_name")
+  body        String
+  createdAt   DateTime            @default(now()) @map("created_at")
+  request     SupportRequest      @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  attachments SupportAttachment[]
+
+  @@index([requestId, createdAt])
+  @@map("support_messages")
+}
+
+model SupportAttachment {
+  id        String         @id @default(cuid())
+  messageId String         @map("message_id")
+  fileId    String         @unique @map("file_id")
+  message   SupportMessage @relation(fields: [messageId], references: [id], onDelete: Restrict)
+  file      StoredFile     @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@map("support_attachments")
+}
+
+enum RetainerStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+enum BillingFrequency {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+/// An ongoing service billed every period with ordinary invoices. Never charges a card by itself.
+model Retainer {
+  id                  String           @id @default(cuid())
+  reference           String           @unique
+  clientId            String           @map("client_id")
+  projectId           String?          @map("project_id")
+  service             String
+  title               String
+  scope               String?
+  unitsIncluded       Int?             @map("units_included")
+  unitLabel           String?          @map("unit_label")
+  amountMinor         BigInt           @map("amount_minor")
+  currency            String           @default("INR")
+  taxMode             TaxMode          @default(NONE) @map("tax_mode")
+  taxRateBps          Int              @default(0) @map("tax_rate_bps")
+  frequency           BillingFrequency @default(MONTHLY)
+  startDate           DateTime         @map("start_date") @db.Date
+  endDate             DateTime?        @map("end_date") @db.Date
+  nextBillingOn       DateTime?        @map("next_billing_on") @db.Date
+  status              RetainerStatus   @default(DRAFT)
+  agreementDocumentId String?          @map("agreement_document_id")
+  renewalNoticeFor    DateTime?        @map("renewal_notice_for") @db.Date
+  cancelledAt         DateTime?        @map("cancelled_at")
+  cancelReason        String?          @map("cancel_reason")
+  internalNotes       String?          @map("internal_notes")
+  version             Int              @default(1)
+  createdById         String?          @map("created_by_id")
+  createdAt           DateTime         @default(now()) @map("created_at")
+  updatedAt           DateTime         @updatedAt @map("updated_at")
+  client              Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project             Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  agreement           Document?        @relation("RetainerAgreement", fields: [agreementDocumentId], references: [id], onDelete: SetNull)
+  periods             RetainerPeriod[]
+  usage               RetainerUsage[]
+
+  @@index([clientId, status])
+  @@index([status, nextBillingOn])
+  @@map("retainers")
+}
+
+/// One billing period. Unique per retainer and start date, so a billing job that runs twice bills once.
+model RetainerPeriod {
+  id          String          @id @default(cuid())
+  retainerId  String          @map("retainer_id")
+  periodStart DateTime        @map("period_start") @db.Date
+  periodEnd   DateTime        @map("period_end") @db.Date
+  invoiceId   String?         @unique @map("invoice_id")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  retainer    Retainer        @relation(fields: [retainerId], references: [id], onDelete: Restrict)
+  invoice     Invoice?        @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  usage       RetainerUsage[]
+
+  @@unique([retainerId, periodStart])
+  @@map("retainer_periods")
+}
+
+model RetainerUsage {
+  id          String          @id @default(cuid())
+  retainerId  String          @map("retainer_id")
+  periodId    String?         @map("period_id")
+  usedOn      DateTime        @map("used_on") @db.Date
+  description String
+  units       Int             @default(1)
+  createdById String?         @map("created_by_id")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  retainer    Retainer        @relation(fields: [retainerId], references: [id], onDelete: Restrict)
+  period      RetainerPeriod? @relation(fields: [periodId], references: [id], onDelete: Restrict)
+
+  @@index([retainerId, usedOn])
+  @@map("retainer_usage")
+}
+
+// ─── Phase 8: onboarding and feedback ────────────────────────────────────────
+
+enum OnboardingStatus {
+  PENDING
+  SUBMITTED
+  REVIEWED
+}
+
+/// One requirement form per client and service ("general" is always included). Questions live in code.
+model OnboardingForm {
+  id              String           @id @default(cuid())
+  clientId        String           @map("client_id")
+  /// A service slug, or "general".
+  service         String
+  /// The question set version the answers were given against.
+  formVersion     Int              @default(1) @map("form_version")
+  status          OnboardingStatus @default(PENDING)
+  answers         Json             @default("{}")
+  /// Shown to the client when the owner asks for more detail.
+  requestNote     String?          @map("request_note")
+  submittedAt     DateTime?        @map("submitted_at")
+  submittedById   String?          @map("submitted_by_id")
+  submittedByName String?          @map("submitted_by_name")
+  reviewedAt      DateTime?        @map("reviewed_at")
+  version         Int              @default(1)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  files           OnboardingFile[]
+
+  @@unique([clientId, service])
+  @@map("onboarding_forms")
+}
+
+model OnboardingFile {
+  id        String         @id @default(cuid())
+  formId    String         @map("form_id")
+  fileId    String         @unique @map("file_id")
+  createdAt DateTime       @default(now()) @map("created_at")
+  form      OnboardingForm @relation(fields: [formId], references: [id], onDelete: Restrict)
+  file      StoredFile     @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([formId])
+  @@map("onboarding_files")
+}
+
+/// The client's feedback when a project is completed. Private: never published without separate consent.
+model ProjectFeedback {
+  id            String   @id @default(cuid())
+  projectId     String   @unique @map("project_id")
+  rating        Int
+  comment       String?
+  /// Consent to quote the comment publicly, asked separately. Default no.
+  mayQuote      Boolean  @default(false) @map("may_quote")
+  createdById   String   @map("created_by_id")
+  createdByName String   @map("created_by_name")
+  createdAt     DateTime @default(now()) @map("created_at")
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@map("project_feedback")
+}
+
+/* ─── Client care: digital assets, renewals, AMC and maintenance ─────────────────────────────────── */
+
+enum AssetKind {
+  WEBSITE
+  WEB_APP
+  MOBILE_APP
+  SOFTWARE
+  BUSINESS_EMAIL
+  SOCIAL_PROFILE
+  ANALYTICS
+  OTHER
+}
+
+enum HealthState {
+  UNKNOWN
+  AVAILABLE
+  UNAVAILABLE
+  CHECK_FAILED
+  NEEDS_VERIFICATION
+}
+
+/// A client's website, app, email service, profile or integration. Never holds passwords or keys.
+model DigitalAsset {
+  id                 String       @id @default(cuid())
+  clientId           String       @map("client_id")
+  projectId          String?      @map("project_id")
+  kind               AssetKind
+  name               String
+  url                String?
+  description        String?
+  launchedOn         DateTime?    @map("launched_on") @db.Date
+  techStack          String?      @map("tech_stack")
+  repository         String?
+  deploymentPlatform String?      @map("deployment_platform")
+  deploymentStatus   String?      @map("deployment_status")
+  productionRef      String?      @map("production_ref")
+  lastMaintenanceOn  DateTime?    @map("last_maintenance_on") @db.Date
+  lastBackupOn       DateTime?    @map("last_backup_on") @db.Date
+  lastUpdateOn       DateTime?    @map("last_update_on") @db.Date
+  supportStatus      String?      @map("support_status")
+  /// Periodic availability and certificate checks. Only for this client's own public website.
+  monitor            Boolean      @default(false)
+  health             HealthState  @default(UNKNOWN)
+  lastCheckedAt      DateTime?    @map("last_checked_at")
+  lastAvailableAt    DateTime?    @map("last_available_at")
+  failedRounds       Int          @default(0) @map("failed_rounds")
+  tlsValidTo         DateTime?    @map("tls_valid_to")
+  internalNotes      String?      @map("internal_notes")
+  archivedAt         DateTime?    @map("archived_at")
+  version            Int          @default(1)
+  createdById        String?      @map("created_by_id")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+  client             Client       @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  project            Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  services           CareService[]
+  coverage           CareCoverage[]
+  checks             HealthCheck[]
+  activities         MaintenanceActivity[]
+  updateRequests     UpdateRequest[]
+
+  @@index([clientId, kind])
+  @@index([monitor, lastCheckedAt])
+  @@map("digital_assets")
+}
+
+enum CareServiceKind {
+  DOMAIN
+  HOSTING
+  SSL
+  BUSINESS_EMAIL
+  SOFTWARE
+  OTHER
+}
+
+enum Responsibility {
+  CLIENT
+  WORKS_BEYOND
+}
+
+enum AutoRenew {
+  UNKNOWN
+  ON
+  OFF
+}
+
+enum CareServiceStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  TRANSFERRED_OUT
+}
+
+/// A third party service that renews on its own date and price: a domain, hosting, SSL, email or software.
+model CareService {
+  id                 String            @id @default(cuid())
+  clientId           String            @map("client_id")
+  assetId            String?           @map("asset_id")
+  kind               CareServiceKind
+  /// The domain name for domains, otherwise the service or plan name.
+  name               String
+  provider           String?
+  accountRef         String?           @map("account_ref")
+  plan               String?
+  registeredOwner    String?           @map("registered_owner")
+  startedOn          DateTime?         @map("started_on") @db.Date
+  /// Provider confirmed expiry or renewal date. Never guessed: null means it still needs to be found.
+  expiresOn          DateTime?         @map("expires_on") @db.Date
+  termMonths         Int?              @map("term_months")
+  estimatedMinor     BigInt?           @map("estimated_minor")
+  currency           String            @default("INR")
+  responsibility     Responsibility    @default(CLIENT)
+  wbMayRenew         Boolean           @default(false) @map("wb_may_renew")
+  autoRenew          AutoRenew         @default(UNKNOWN) @map("auto_renew")
+  manageUrl          String?           @map("manage_url")
+  nameservers        String[]          @default([])
+  dnsProvider        String?           @map("dns_provider")
+  status             CareServiceStatus @default(ACTIVE)
+  lastVerifiedOn     DateTime?         @map("last_verified_on") @db.Date
+  verificationSource String?           @map("verification_source")
+  internalNotes      String?           @map("internal_notes")
+  version            Int               @default(1)
+  createdById        String?           @map("created_by_id")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+  client             Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  asset              DigitalAsset?     @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  renewals           Renewal[]
+
+  @@index([clientId, kind])
+  @@index([status, expiresOn])
+  @@map("care_services")
+}
+
+/// AMC plan template. Agreements copy its values into a version, so editing a plan changes nothing signed.
+model CarePlan {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  description String?
+  /// Null uses the default fee from settings at the moment an agreement is offered.
+  feeMinor    BigInt?         @map("fee_minor")
+  allowance   Int             @default(4)
+  inclusions  String[]        @default([])
+  exclusions  String[]        @default([])
+  active      Boolean         @default(true)
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  agreements  CareAgreement[]
+
+  @@map("care_plans")
+}
+
+enum CareAgreementStatus {
+  DRAFT
+  OPEN
+  CANCELLED
+}
+
+/// An Annual Maintenance Contract with one client (WB-AMC-0001). Its years are terms; its prices are versions.
+model CareAgreement {
+  id                  String               @id @default(cuid())
+  reference           String               @unique
+  clientId            String               @map("client_id")
+  planId              String?              @map("plan_id")
+  title               String
+  status              CareAgreementStatus  @default(DRAFT)
+  /// A signed agreement document from the documents module, when the owner uses one.
+  documentId          String?              @map("document_id")
+  internalNotes       String?              @map("internal_notes")
+  cancelledAt         DateTime?            @map("cancelled_at")
+  cancelReason        String?              @map("cancel_reason")
+  version             Int                  @default(1)
+  createdById         String?              @map("created_by_id")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  client              Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  plan                CarePlan?            @relation(fields: [planId], references: [id], onDelete: SetNull)
+  document            Document?            @relation("CareAgreementDocument", fields: [documentId], references: [id], onDelete: SetNull)
+  versions            CareAgreementVersion[]
+  terms               CareTerm[]
+  coverage            CareCoverage[]
+  renewals            Renewal[]
+  reports             CareReport[]
+
+  @@index([clientId, status])
+  @@map("care_agreements")
+}
+
+model CareCoverage {
+  agreementId String        @map("agreement_id")
+  assetId     String        @map("asset_id")
+  agreement   CareAgreement @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  asset       DigitalAsset  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@id([agreementId, assetId])
+  @@map("care_coverage")
+}
+
+/// Frozen terms of an agreement: fee, discount, allowance, inclusions and exclusions. Never edited.
+model CareAgreementVersion {
+  id              String        @id @default(cuid())
+  agreementId     String        @map("agreement_id")
+  number          Int
+  planName        String        @map("plan_name")
+  feeMinor        BigInt        @map("fee_minor")
+  discountMinor   BigInt        @default(0) @map("discount_minor")
+  discountReason  String?       @map("discount_reason")
+  currency        String        @default("INR")
+  allowance       Int
+  inclusions      String[]      @default([])
+  exclusions      String[]      @default([])
+  minorDefinition String        @map("minor_definition")
+  needsAcceptance Boolean       @default(true) @map("needs_acceptance")
+  contentHash     String        @map("content_hash")
+  acceptedAt      DateTime?     @map("accepted_at")
+  acceptedById    String?       @map("accepted_by_id")
+  acceptedByName  String?       @map("accepted_by_name")
+  createdById     String?       @map("created_by_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  agreement       CareAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  terms           CareTerm[]
+
+  @@unique([agreementId, number])
+  @@map("care_agreement_versions")
+}
+
+enum CareTermStatus {
+  PENDING
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
+/// One AMC year. Confirmed (ACTIVE) only after payment and any required acceptance; the database refuses
+/// two live terms of one agreement whose dates overlap.
+model CareTerm {
+  id          String               @id @default(cuid())
+  agreementId String               @map("agreement_id")
+  versionId   String               @map("version_id")
+  number      Int
+  startsOn    DateTime             @map("starts_on") @db.Date
+  /// Exclusive: the day the next term would start.
+  endsOn      DateTime             @map("ends_on") @db.Date
+  status      CareTermStatus       @default(PENDING)
+  invoiceId   String?              @unique @map("invoice_id")
+  activatedAt DateTime?            @map("activated_at")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+  agreement   CareAgreement        @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  termVersion CareAgreementVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  invoice     Invoice?             @relation("CareTermInvoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+  allowance   AllowanceEntry[]
+  requests    UpdateRequest[]
+  activities  MaintenanceActivity[]
+
+  @@unique([agreementId, number])
+  @@index([status, endsOn])
+  @@map("care_terms")
+}
+
+enum AllowanceKind {
+  GRANT
+  RESERVE
+  RELEASE
+  CONSUME
+  ADJUST
+}
+
+/// Complimentary update ledger for one term. Append only. Reserve takes one, release gives it back,
+/// consume turns a reservation into a used update, adjust needs a reason.
+model AllowanceEntry {
+  id          String         @id @default(cuid())
+  termId      String         @map("term_id")
+  kind        AllowanceKind
+  units       Int
+  requestId   String?        @map("request_id")
+  reason      String?
+  createdById String?        @map("created_by_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  term        CareTerm       @relation(fields: [termId], references: [id], onDelete: Restrict)
+  request     UpdateRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([termId])
+  @@index([requestId])
+  @@map("allowance_entries")
+}
+
+enum UpdateRequestStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  NEEDS_INFO
+  ACCEPTED
+  AWAITING_QUOTE_APPROVAL
+  AWAITING_PAYMENT
+  IN_PROGRESS
+  READY_FOR_REVIEW
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum UpdateClass {
+  MINOR
+  MAJOR
+  /// Work Works Beyond already owes: a warranty fix or something the AMC covers. Never charged or counted.
+  INCLUDED
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+/// A client's website change request (WB-UR-0001).
+model UpdateRequest {
+  id             String              @id @default(cuid())
+  reference      String              @unique
+  clientId       String              @map("client_id")
+  assetId        String?             @map("asset_id")
+  termId         String?             @map("term_id")
+  title          String
+  description    String
+  pageUrl        String?             @map("page_url")
+  currentContent String?             @map("current_content")
+  newContent     String?             @map("new_content")
+  instructions   String?
+  priority       Priority            @default(NORMAL)
+  status         UpdateRequestStatus @default(SUBMITTED)
+  classification UpdateClass?
+  complimentary  Boolean             @default(false)
+  offerId        String?             @unique @map("offer_id")
+  submittedById  String?             @map("submitted_by_id")
+  submittedByName String?            @map("submitted_by_name")
+  completedAt    DateTime?           @map("completed_at")
+  confirmedAt    DateTime?           @map("confirmed_at")
+  version        Int                 @default(1)
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+  client         Client              @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  asset          DigitalAsset?       @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  term           CareTerm?           @relation(fields: [termId], references: [id], onDelete: Restrict)
+  offer          Offer?              @relation("UpdateRequestOffer", fields: [offerId], references: [id], onDelete: Restrict)
+  events         UpdateRequestEvent[]
+  files          UpdateRequestFile[]
+  allowance      AllowanceEntry[]
+  activities     MaintenanceActivity[]
+  communications Communication[]
+
+  @@index([clientId, status])
+  @@index([status, updatedAt])
+  @@map("update_requests")
+}
+
+/// The history and conversation of a request. Append only.
+model UpdateRequestEvent {
+  id         String        @id @default(cuid())
+  requestId  String        @map("request_id")
+  status     UpdateRequestStatus?
+  note       String?
+  internal   Boolean       @default(false)
+  authorRole String        @map("author_role")
+  authorId   String?       @map("author_id")
+  authorName String        @map("author_name")
+  createdAt  DateTime      @default(now()) @map("created_at")
+  request    UpdateRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([requestId, createdAt])
+  @@map("update_request_events")
+}
+
+model UpdateRequestFile {
+  requestId String        @map("request_id")
+  fileId    String        @unique @map("file_id")
+  request   UpdateRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  file      StoredFile    @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@id([requestId, fileId])
+  @@map("update_request_files")
+}
+
+enum ActivityStatus {
+  DONE
+  ISSUE_FOUND
+  FOLLOW_UP
+}
+
+/// Genuine maintenance work, entered by the owner or written by a completed request or a real check.
+/// Append only: a mistake is withdrawn with a reason, never edited.
+model MaintenanceActivity {
+  id             String         @id @default(cuid())
+  clientId       String         @map("client_id")
+  assetId        String?        @map("asset_id")
+  termId         String?        @map("term_id")
+  requestId      String?        @map("request_id")
+  performedOn    DateTime       @map("performed_on") @db.Date
+  category       String
+  title          String
+  found          String?
+  action         String?
+  outcome        String?
+  previousState  String?        @map("previous_state")
+  newState       String?        @map("new_state")
+  nextAction     String?        @map("next_action")
+  status         ActivityStatus @default(DONE)
+  clientVisible  Boolean        @default(true) @map("client_visible")
+  evidenceFileId String?        @unique @map("evidence_file_id")
+  source         String         @default("manual")
+  createdById    String?        @map("created_by_id")
+  createdByName  String?        @map("created_by_name")
+  withdrawnAt    DateTime?      @map("withdrawn_at")
+  withdrawReason String?        @map("withdraw_reason")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  client         Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  asset          DigitalAsset?  @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  term           CareTerm?      @relation(fields: [termId], references: [id], onDelete: Restrict)
+  request        UpdateRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  evidence       StoredFile?    @relation("ActivityEvidence", fields: [evidenceFileId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, performedOn])
+  @@index([assetId, performedOn])
+  @@map("maintenance_activities")
+}
+
+enum CheckResult {
+  AVAILABLE
+  UNAVAILABLE
+  CHECK_FAILED
+  REFUSED
+}
+
+/// One real availability check of a monitored website. Append only.
+model HealthCheck {
+  id         String       @id @default(cuid())
+  assetId    String       @map("asset_id")
+  checkedAt  DateTime     @default(now()) @map("checked_at")
+  result     CheckResult
+  httpStatus Int?         @map("http_status")
+  responseMs Int?         @map("response_ms")
+  tlsValidTo DateTime?    @map("tls_valid_to")
+  detail     String?
+  asset      DigitalAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([assetId, checkedAt])
+  @@map("health_checks")
+}
+
+enum RenewalCategory {
+  DOMAIN
+  HOSTING
+  SSL
+  BUSINESS_EMAIL
+  SOFTWARE
+  OTHER
+  AMC
+}
+
+enum RenewalStatus {
+  UPCOMING
+  INVOICED
+  PAID
+  COMPLETED
+  LAPSED
+  CANCELLED
+}
+
+/// One renewal cycle of a service (by its expiry date) or of an AMC (by its term end). Payment never
+/// completes an external renewal: the owner confirms the provider's new expiry date.
+model Renewal {
+  id             String          @id @default(cuid())
+  clientId       String          @map("client_id")
+  category       RenewalCategory
+  serviceId      String?         @map("service_id")
+  agreementId    String?         @map("agreement_id")
+  dueOn          DateTime        @map("due_on") @db.Date
+  amountMinor    BigInt?         @map("amount_minor")
+  currency       String          @default("INR")
+  responsibility Responsibility  @default(WORKS_BEYOND)
+  status         RenewalStatus   @default(UPCOMING)
+  invoiceId      String?         @map("invoice_id")
+  lastRemindedAt DateTime?       @map("last_reminded_at")
+  completedAt    DateTime?       @map("completed_at")
+  completedById  String?         @map("completed_by_id")
+  newExpiresOn   DateTime?       @map("new_expires_on") @db.Date
+  evidence       String?
+  note           String?
+  version        Int             @default(1)
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  client         Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  service        CareService?    @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  agreement      CareAgreement?  @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  invoice        Invoice?        @relation("RenewalInvoice", fields: [invoiceId], references: [id], onDelete: SetNull)
+  reminders      RenewalReminder[]
+  communications Communication[]
+
+  @@unique([serviceId, dueOn])
+  @@unique([agreementId, dueOn])
+  @@index([status, dueOn])
+  @@index([clientId, dueOn])
+  @@map("renewals")
+}
+
+/// One row per renewal and reminder offset, so a retried job can never alert twice.
+model RenewalReminder {
+  id         String   @id @default(cuid())
+  renewalId  String   @map("renewal_id")
+  /// "admin" for the owner's alerts, "client" for automatic client emails.
+  audience   String   @default("admin")
+  offsetDays Int      @map("offset_days")
+  notified   Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  renewal    Renewal  @relation(fields: [renewalId], references: [id], onDelete: Cascade)
+
+  @@unique([renewalId, audience, offsetDays])
+  @@map("renewal_reminders")
+}
+
+enum CommChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum CommStatus {
+  QUEUED
+  /// A WhatsApp chat was opened with the message; nothing is known about whether it was sent.
+  OPENED
+  /// The owner confirmed the WhatsApp message was sent.
+  CONFIRMED
+}
+
+/// A client communication about a renewal, an invoice or a request. Email delivery is read from its email.
+model Communication {
+  id          String         @id @default(cuid())
+  clientId    String         @map("client_id")
+  channel     CommChannel
+  purpose     String
+  renewalId   String?        @map("renewal_id")
+  invoiceId   String?        @map("invoice_id")
+  requestId   String?        @map("request_id")
+  toAddress   String         @map("to_address")
+  subject     String?
+  body        String
+  status      CommStatus     @default(QUEUED)
+  emailId     String?        @unique @map("email_id")
+  automatic   Boolean        @default(false)
+  createdById String?        @map("created_by_id")
+  confirmedAt DateTime?      @map("confirmed_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  client      Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  renewal     Renewal?       @relation(fields: [renewalId], references: [id], onDelete: SetNull)
+  invoice     Invoice?       @relation("InvoiceCommunications", fields: [invoiceId], references: [id], onDelete: SetNull)
+  request     UpdateRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  email       EmailMessage?  @relation(fields: [emailId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, createdAt])
+  @@index([renewalId])
+  @@map("communications")
+}
+
+enum CareReportKind {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  RENEWAL
+}
+
+enum CareReportStatus {
+  DRAFT
+  PUBLISHED
+}
+
+/// A website care report built from recorded work and checks, reviewed by the owner, then published.
+model CareReport {
+  id              String           @id @default(cuid())
+  reference       String           @unique
+  clientId        String           @map("client_id")
+  agreementId     String?          @map("agreement_id")
+  kind            CareReportKind
+  periodStart     DateTime         @map("period_start") @db.Date
+  periodEnd       DateTime         @map("period_end") @db.Date
+  status          CareReportStatus @default(DRAFT)
+  summary         String?
+  recommendations String?
+  data            Json
+  documentId      String?          @unique @map("document_id")
+  publishedAt     DateTime?        @map("published_at")
+  version         Int              @default(1)
+  createdById     String?          @map("created_by_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  agreement       CareAgreement?   @relation(fields: [agreementId], references: [id], onDelete: SetNull)
+  document        Document?        @relation("CareReportDocument", fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, periodEnd])
+  @@map("care_reports")
+}

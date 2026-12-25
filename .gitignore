@@ -42,3 +42,11 @@ next-env.d.ts
 
 # allow the documented template
 !.env.example
+
+# client portal: generated database client, local database cluster, local files and mail, backups
+/src/portal/generated/
+/.pgdata/
+/portal/
+/.storage/
+/backups/
+/test-results/

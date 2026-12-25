@@ -11,10 +11,10 @@ type PageMeta = {
 };
 
 /**
- * The site-wide share card (app/opengraph-image.tsx). A page that sets its own `openGraph` object
+ * The site-wide share card (app/opengraph-image/route.tsx). A page that sets its own `openGraph` object
  * replaces the inherited one, so the card is attached explicitly whenever a page has no image.
  */
-const DEFAULT_SHARE_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: `${siteConfig.name}. From Idea to Impact`, type: "image/png" };
+export const DEFAULT_SHARE_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, alt: `${siteConfig.name}. From Idea to Impact`, type: "image/png" };
 
 /** Builds consistent, unique metadata for every route. */
 export function pageMetadata({ title, description, path, image, type = "website", publishedTime }: PageMeta): Metadata {

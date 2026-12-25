@@ -3,7 +3,7 @@
 The studio's own site: a cinematic, scroll-driven Next.js build around one idea from the logo:
 **fourteen dots in a grid, and one orange dot that went beyond it.** That dot leads the eye through every page.
 
-- **Stack:** Next.js 16.5 (App Router, Turbopack, Cache Components), React 19, TypeScript, Tailwind CSS v4,
+- **Stack:** Next.js 16.5 (App Router, Turbopack, every page prerendered as static HTML), React 19, TypeScript, Tailwind CSS v4,
   Three.js via React Three Fiber + drei, GSAP 3.15 + ScrollTrigger, Lenis smooth scroll, Zod.
 - **Pages (34 prerendered routes):** Home, Studio (`/about`), Services + 8 service pages, Work + 3 case studies,
   Process, Insights + 3 articles, Contact (with a working enquiry API), Privacy, Terms and a branded 404.
@@ -28,6 +28,7 @@ npm run dev                    # http://localhost:3000
 | `npm run lint` | ESLint (Next.js + React Hooks rules) |
 | `npm run typecheck` | Type-check only |
 | `npm test` | Regression tests against the production build (run `npm run build` first). Email is always disabled in tests. |
+| `npm run test:portal` | The client portal's end to end suite (needs PostgreSQL; see `docs/portal/DEVELOPMENT.md`) |
 | `npm run verify` | Lint + type-check + build + tests: what CI runs on every push |
 
 ## 2. Environment variables

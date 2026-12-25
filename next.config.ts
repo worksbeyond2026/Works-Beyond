@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
-import { PORTAL_SOURCE_EXCLUSION } from "./src/lib/portal-proxy";
+import path from "node:path";
+import { PORTAL_SOURCE, portalConfigured } from "./src/portal/paths";
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -50,6 +51,21 @@ const securityHeaders = [
 ];
 
 /**
+ * The client portal's pages (src/app/(portal)) get their own headers: the Content-Security-Policy is set
+ * per request with a fresh nonce in src/proxy.ts, payments may run, and nothing may be cached or indexed.
+ */
+const portalHeaders = [
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(self), usb=(), interest-cohort=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
+  { key: "Cache-Control", value: "private, no-store, max-age=0" },
+];
+
+/**
  * One canonical host. The canonical origin is www (siteConfig.url); the bare domain answers with a
  * permanent redirect so search engines never see two copies of the site.
  */
@@ -60,12 +76,26 @@ const redirectBareHost = canonical.hostname.startsWith("www.");
 const nextConfig: NextConfig = {
   // hide the floating Next.js badge in development (errors still open the full overlay)
   devIndicators: false,
-  // Shows "Client login" only when the portal is connected (PORTAL_ORIGIN is set for this deployment).
-  env: { NEXT_PUBLIC_CLIENT_LOGIN: process.env.PORTAL_ORIGIN ? "1" : "" },
+  // Shows "Client login" only where the client portal is configured (its database and sign-in secret are set).
+  env: { NEXT_PUBLIC_CLIENT_LOGIN: portalConfigured() ? "1" : "" },
+  outputFileTracingRoot: path.join(import.meta.dirname),
+  experimental: {
+    // Two root layouts (the website and the client portal) share one 404: src/app/global-not-found.tsx.
+    globalNotFound: true,
+    // Portal signing sends a drawn signature or a cleaned signature image (at most 700 KB) with the form.
+    serverActions: { bodySizeLimit: "2mb" },
+  },
+  // Portal: the database driver and headless Chromium for PDFs are loaded at runtime, never bundled.
+  serverExternalPackages: ["pg", "playwright-core", "@sparticuz/chromium"],
+  // Portal PDF fonts and the logo are read from disk at render time; ship them with the portal's functions.
+  outputFileTracingIncludes: Object.fromEntries(
+    ["/admin/**", "/portal/**", "/api/**", "/sign-in", "/invite/**", "/verify/**"].map((r) => [r, ["./src/portal/server/pdf/fonts/*", "./public/portal-assets/brand/logo-primary-dark.svg", "./public/portal-assets/fonts/signature/*.woff2"]]),
+  ),
   // don't advertise the framework in every response
   poweredByHeader: false,
-  cacheComponents: true,
-  partialPrefetching: true,
+  // No cacheComponents: every website page is prerendered as static HTML at build time anyway (nothing on
+  // the site reads request data), and the client portal in the same app needs ordinary per-request
+  // rendering so its sign-in redirects are real HTTP redirects and its nonce CSP covers every script.
   turbopack: {
     rules: {
       "*.css": {
@@ -81,13 +111,14 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      // The client portal's pages (forwarded to the portal app) carry the portal's own, stricter headers.
-      { source: `/((?!${PORTAL_SOURCE_EXCLUSION}).*)`, headers: securityHeaders },
+      // The website's headers everywhere except the client portal, which has its own stricter ones.
+      { source: `/((?!${PORTAL_SOURCE}$).*)`, headers: securityHeaders },
+      { source: `/:path(${PORTAL_SOURCE})`, headers: portalHeaders },
       // Vercel's own *.vercel.app addresses (production aliases and previews) serve the same pages:
       // keep them out of search so only the real domain is indexed.
       { source: "/:path*", has: [{ type: "host", value: "(?<vhost>.*\\.vercel\\.app)" }], headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       // API answers are per-request and may contain personal data: never cache them anywhere.
-      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }, { key: "X-Robots-Tag", value: "noindex" }] },
+      { source: "/api/:path(enquiry.*)", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }, { key: "X-Robots-Tag", value: "noindex" }] },
       // Media keeps its file name when replaced, so cache for a day and revalidate in the background.
       { source: "/media/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
       { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },

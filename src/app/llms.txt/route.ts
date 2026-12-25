@@ -8,6 +8,9 @@ import { articles } from "@/content/insights";
  * It is optional and not a ranking signal; it just gives answer engines an accurate, citable
  * summary. Built from the same content modules as the pages, so it never drifts from the site.
  */
+// Built once at build time from the content files, like the pages it describes.
+export const dynamic = "force-static";
+
 export function GET() {
   const { email, phone, whatsapp } = siteConfig.contact;
   const lines = [

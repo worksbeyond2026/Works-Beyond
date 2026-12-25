@@ -2,12 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { services } from "@/content/services";
 import { projects } from "@/content/work";
 import { articles } from "@/content/insights";
-import { forwardedIpHeaders, isPortalPath, portalOrigin } from "@/lib/portal-proxy";
+import { isPortalPath, portalConfigured } from "@/portal/paths";
+import { portalProxy } from "@/portal/proxy-portal";
 
 /**
  * Real 404s for unknown slugs.
  *
- * With Cache Components, a page that calls notFound() for a slug that wasn't prerendered does so
+ * (Written for Cache Components, which is now off; still the fastest path.) A page that calls notFound() for a slug that wasn't prerendered does so
  * after the static shell has started streaming, so the status is already 200 (the page still
  * carries noindex). Crawlers and uptime tools read that as a "soft 404". Checking the slug here,
  * before rendering starts, lets an unknown URL answer with a proper 404 status and the normal
@@ -28,16 +29,11 @@ const safeDecode = (s: string) => {
   }
 };
 
-export async function proxy(req: NextRequest) {
-  // The client portal's paths go to the portal app, with the visitor's address signed for it.
+export function proxy(req: NextRequest) {
+  // The client portal (src/app/(portal)) has its own front door. Where it is not configured, its
+  // addresses are an ordinary 404, exactly as before the portal existed.
   if (isPortalPath(req.nextUrl.pathname)) {
-    const origin = portalOrigin();
-    if (!origin) return; // portal not connected: the website answers (404)
-    const headers = new Headers(req.headers);
-    for (const k of ["x-wb-forwarded-ip", "x-wb-forwarded-at", "x-wb-forwarded-sig", "x-wb-client-ip"]) headers.delete(k);
-    const signed = await forwardedIpHeaders(req.headers);
-    if (signed) for (const [k, v] of Object.entries(signed)) headers.set(k, v);
-    return NextResponse.rewrite(new URL(`${req.nextUrl.pathname}${req.nextUrl.search}`, origin), { request: { headers } });
+    return portalConfigured() ? portalProxy(req) : NextResponse.rewrite(new URL("/_unknown", req.url), { status: 404 });
   }
   const [, section, slug, ...rest] = req.nextUrl.pathname.split("/");
   const slugs = known[section];
@@ -53,7 +49,7 @@ export async function proxy(req: NextRequest) {
 export const config = {
   matcher: [
     "/services/:path+", "/work/:path+", "/insights/:path+",
-    // Client portal (see src/lib/portal-proxy.ts)
-    "/admin/:path*", "/portal/:path*", "/portal-assets/:path*", "/sign-in/:path*", "/invite/:path*", "/verify/:path*", "/api/:path*",
+    // Client portal (see src/portal/paths.ts): every page and API route, so each gets its nonce and IP.
+    "/admin/:path*", "/portal/:path*", "/sign-in/:path*", "/invite/:path*", "/verify/:path*", "/api/:path*",
   ],
 };
