@@ -7,6 +7,7 @@ import { UnreadBadge } from "./UnreadBadge";
 
 const NAV = [
   { href: "/portal", label: "Home", exact: true },
+  { href: "/portal/onboarding", label: "Onboarding" },
   { href: "/portal/projects", label: "Projects" },
   { href: "/portal/deliverables", label: "Deliverables" },
   { href: "/portal/offers", label: "Proposals" },

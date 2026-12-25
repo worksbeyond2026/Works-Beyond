@@ -1,3 +1,4 @@
+import { log } from "@/server/log";
 import { getActor } from "@/server/auth/session";
 import { getPdfForDownload } from "@/server/documents/service";
 import { AppError } from "@/server/errors";
@@ -31,7 +32,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ versionI
   } catch (e) {
     if (e instanceof AppError && (e.code === "NOT_FOUND" || e.code === "FORBIDDEN")) return new Response("Not found.", { status: 404 });
     if (e instanceof IntegrityError) {
-      console.error("[files] integrity check failed", versionId);
+      log("error", "files.integrity_failed", { versionId });
       return new Response("This file failed its integrity check. Please contact us.", { status: 500 });
     }
     throw e;

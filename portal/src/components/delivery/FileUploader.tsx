@@ -11,7 +11,7 @@ type Item = { key: string; name: string; size: number; progress: number; state: 
  * the file. `mode="refresh"` reloads the page after each file (deliverable drafts); `mode="attach"`
  * collects the checked files as hidden `fileIds` inputs for the surrounding form (support messages).
  */
-export function FileUploader({ purpose, targetId, maxMb, mode = "refresh", label = "Add files", accept }: { purpose: "deliverable" | "support"; targetId?: string; maxMb: number; mode?: "refresh" | "attach"; label?: string; accept?: string }) {
+export function FileUploader({ purpose, targetId, maxMb, mode = "refresh", label = "Add files", accept }: { purpose: "deliverable" | "support" | "onboarding"; targetId?: string; maxMb: number; mode?: "refresh" | "attach"; label?: string; accept?: string }) {
   const [items, setItems] = useState<Item[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();

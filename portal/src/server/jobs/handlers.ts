@@ -1,4 +1,5 @@
 import "server-only";
+import { evaluateProjectStart, feedbackReminder } from "../projects/automation";
 import { processQueuedEmail } from "../email/send";
 import { renderDocumentVersion } from "../documents/service";
 import { sendReminder } from "../meetings/service";
@@ -13,4 +14,6 @@ export const handlers: Record<string, (payload: never) => Promise<void>> = {
   "signature.finalize": async (p: { requestId: string }) => finalizeSignedPdf(p.requestId),
   "signature.remind": async (p: { requestId: string }) => remindSigners(p.requestId),
   "file.verify": async (p: { fileId: string }) => { await verifyFile(p.fileId); },
+  "project.evaluate": async (p: { projectId: string }) => evaluateProjectStart(p.projectId),
+  "project.feedback_reminder": async (p: { projectId: string }) => feedbackReminder(p.projectId),
 };

@@ -22,6 +22,8 @@ const NAV = [
   { href: "/admin/notifications", label: "Notifications" },
   { href: "/admin/settings", label: "Settings" },
   { href: "/admin/security", label: "Security" },
+  { href: "/admin/activity", label: "Activity log" },
+  { href: "/admin/system", label: "System" },
 ];
 
 export async function AdminShell({ userId, name, children }: { userId: string; name: string; children: ReactNode }) {

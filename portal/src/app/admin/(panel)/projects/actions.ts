@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getActor } from "@/server/auth/session";
 import { addMilestone, createProject, deleteMilestone, moveMilestone, postUpdate, setMilestoneStatus, setProjectStatus, updateProject } from "@/server/projects/service";
 import { projectStatuses } from "@/server/projects/rules";
+import { setStartRules } from "@/server/projects/automation";
 import { toActionError, type ActionResult } from "@/server/errors";
 import { kickJobs } from "@/server/jobs/kick";
 
@@ -54,6 +55,7 @@ export async function setProjectStatusAction(id: string, _p: ActionResult | null
   } catch (e) {
     return toActionError(e);
   }
+  kickJobs();
   revalidatePath(`/admin/projects/${id}`);
   return { ok: true, message: "Status updated." };
 }
@@ -91,4 +93,12 @@ export async function postUpdateAction(projectId: string, _p: FormState, f: Form
   kickJobs();
   revalidatePath(`/admin/projects/${projectId}`);
   return { ok: true, message: "Update posted." };
+}
+
+export async function startRulesAction(id: string, _p: FormState, f: FormData): Promise<FormState> {
+  const actor = await getActor();
+  try { await setStartRules(actor, id, Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string"))); } catch (e) { return fail(e, f); }
+  kickJobs();
+  revalidatePath(`/admin/projects/${id}`);
+  redirect(`/admin/projects/${id}?done=rules`);
 }

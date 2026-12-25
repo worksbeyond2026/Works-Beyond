@@ -1,4 +1,5 @@
 import "server-only";
+import { log } from "../log";
 import { after } from "next/server";
 import { runDueJobs } from "./worker";
 
@@ -11,7 +12,7 @@ export function kickJobs() {
     try {
       await runDueJobs({ limit: 5, deadlineMs: 10_000 });
     } catch (err) {
-      console.error("[jobs] kick failed", err instanceof Error ? err.message : "unknown");
+      log("error", "jobs.kick_failed", { error: err instanceof Error ? err : "unknown" });
     }
   });
 }

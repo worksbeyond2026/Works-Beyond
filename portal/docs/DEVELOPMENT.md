@@ -163,12 +163,8 @@ already made, hostile markup (`<script>`, remote images) staying plain text, and
 
 ## Production checklist (not done yet: needs the owner's approval)
 
-* Choose hosting that allows commercial use (Vercel Hobby does not), and a managed PostgreSQL.
-* Set every variable from `.env.example` with `APP_ENV=production`, a real Brevo key and a fresh `BETTER_AUTH_SECRET`.
-* Run `npm run db:deploy`, then `npm run db:seed` once with a strong temporary password; sign in, set up two factor,
-  then change the password.
-* Schedule `GET /api/jobs/tick` with `Authorization: Bearer <CRON_SECRET>` every 5 minutes.
-* Point `app.worksbeyond.com` at the host. Do not link the portal from the public site until this checklist is done.
+Follow `docs/DEPLOYMENT.md` step by step, and set up backups from `docs/BACKUP-AND-RECOVERY.md` before the first
+real client is invited. Revisit the hosting decision before live payments.
 
 ## Phase 5 notes
 
@@ -253,3 +249,43 @@ already made, hostile markup (`<script>`, remote images) staying plain text, and
   twice, or two ticks at once, draft one invoice. Invoices are drafted for the owner to check and issue; nothing is
   charged automatically. Pausing skips the periods missed; cancelled and ended retainers cannot restart. The tick sends
   renewal notices 14 days before the end date and ends retainers whose last period is over.
+
+## Phase 8 notes
+
+* **Onboarding.** Each client gets one requirement form per requested service plus "About your business"
+  (`src/server/onboarding/forms.ts`; change questions there and bump `version`). Forms are created when the client
+  is registered and when services are added later; the owner can also ask for any other service's form. The
+  client saves drafts (shared by everyone on their team, with a version check against overwrites), attaches brand
+  files (checked like every upload, 50 MB each) and sends each form in. When the last one is in, the client is
+  marked onboarded and the owner is told in app and by email. The owner reviews each form or sends it back with a
+  note. Answers are validated against the question set (unknown keys dropped, choices must be real options) and
+  anything that looks like a password or key is refused with a pointer to invite hello@worksbeyond.com instead.
+  Forms cannot be deleted (trigger).
+* **Overview dashboard.** Real aggregates only (`src/server/dashboard/service.ts`): outstanding and overdue money,
+  payments received, projects, approvals, quotes, signatures, onboarding, the next two weeks, unread notifications
+  and recent activity, filtered by period and client. Money sums run in SQL; nothing is totalled in the browser.
+  Pages render per request, so figures change on the next load.
+* **Client home** shows "What needs you": signatures, unpaid invoices (not ones with a payment waiting for our
+  check), proposals, deliverables, scope changes, support replies and onboarding, urgent first, from the client's
+  own records only. The journey steps reflect where they really are.
+* **Automatic start.** A project in planning can start by itself when the rules the owner ticks are met: an
+  agreement for the project signed by everyone, and/or the advance invoice for the project paid in full. The check
+  is a job (`project.evaluate`) queued in the same transaction as the payment or signature, so it cannot be lost,
+  and it is idempotent. The client gets a "project has started" email.
+* **Completion and feedback.** Completing a project emails the client and asks for feedback, with one reminder
+  after 5 days if none came. Feedback (rating 1 to 5, comment) is append only; quoting it publicly needs its own
+  tick, which defaults to no. Nothing is published automatically.
+* **Operations.** Admin, System shows configuration (names and states, never values), the job queue, failed and
+  stopped jobs (retry or dismiss, both audited) and emails that failed or whose outcome is unknown (stuck while
+  sending: resending warns about a possible duplicate). Admin, Activity log filters and pages the audit log and
+  exports CSV (formula characters neutralised, at most 5000 rows, the export itself logged). Each client page has
+  Export data (JSON of everything held about that client, internal notes excluded, logged).
+* **Logs and health.** `src/server/log.ts` writes one JSON line per operational event and redacts emails, codes,
+  keys and bearer tokens. Every page response carries `x-request-id`, which is also stored on audit rows.
+  `/api/health?ready=1` with the cron bearer reports whether mail, storage and the scheduler are configured and
+  whether the queue is keeping up.
+* **Fixed in passing.** Recording a payment that settles an invoice now shows its confirmation (the form used to
+  disappear with the message). Status changes start background work at once instead of waiting for the tick.
+* **Backups.** `npm run db:backup` and `npm run db:restore-check -- <file>`; see `docs/BACKUP-AND-RECOVERY.md`.
+* **Known limits.** No malware scanning of uploads (as in Phase 7). Dependency and static scans are `npm audit` and
+  ESLint only; an authorised dynamic scan (for example OWASP ZAP) should run against staging before launch.

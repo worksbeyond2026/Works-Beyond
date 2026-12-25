@@ -67,6 +67,12 @@
   }
   textarea.input { min-height: 6rem; resize: vertical; }
   .input:hover { background: #f1f1f3; }
+  /* Multiple choice as pill checkboxes; the real checkbox stays focusable for keyboards. */
+  .chip-check { position: relative; display: inline-flex; cursor: pointer; }
+  .chip-check span { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 999px; background: var(--color-panel); font-size: .92rem; font-weight: 500; transition: background-color .2s, color .2s, box-shadow .2s; }
+  .chip-check:hover span { background: #ececef; }
+  .chip-check input:checked + span { background: var(--color-ink); color: #fff; }
+  .chip-check input:focus-visible + span { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--color-orange); }
   .upload-bar { display: block; width: 100%; height: .375rem; border: 0; border-radius: 999px; overflow: hidden; background: #e7e7ea; appearance: none; }
   .upload-bar::-webkit-progress-bar { background: #e7e7ea; border-radius: 999px; }
   .upload-bar::-webkit-progress-value { background: var(--color-orange); border-radius: 999px; }

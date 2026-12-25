@@ -6,12 +6,15 @@ import { getOwnProject } from "@/server/projects/service";
 import { progressOf, projectStatusLabel } from "@/server/projects/rules";
 import { AppError } from "@/server/errors";
 import { ProgressBar, StatusBadge, formatDate } from "@/components/ui";
+import { db } from "@/server/db";
+import { FeedbackForm } from "@/components/onboarding/Feedback";
+import { feedbackAction } from "../../delivery-actions";
 
 export const metadata: Metadata = { title: "Project" };
 
-export default async function PortalProject({ params }: { params: Promise<{ id: string }> }) {
+export default async function PortalProject({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> }) {
   const me = await requireClient();
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   let p;
   try {
     p = await getOwnProject(me, id);
@@ -20,6 +23,7 @@ export default async function PortalProject({ params }: { params: Promise<{ id: 
     throw e;
   }
   const done = p.milestones.filter((m) => m.status === "DONE").length;
+  const feedback = p.status === "COMPLETED" ? await db.projectFeedback.findUnique({ where: { projectId: p.id }, select: { rating: true, createdByName: true } }) : null;
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/portal/projects" className="hover:text-ink">Projects</Link> <span aria-hidden>/</span> {p.reference}</nav>
@@ -73,6 +77,14 @@ export default async function PortalProject({ params }: { params: Promise<{ id: 
           ) : <p className="mt-4 text-slate">No updates yet. You will get an email whenever we post one.</p>}
         </section>
       </div>
+
+      {p.status === "COMPLETED" ? (
+        <section id="feedback" className="card mt-6 scroll-mt-6 p-6 md:p-8" aria-labelledby="fb-h">
+          <h2 id="fb-h" className="text-xl font-semibold">{feedback ? "Thank you for your feedback" : "Tell us how it went"}</h2>
+          {sp.done === "feedback" ? <p role="status" className="alert alert-success mt-4">Thank you. Your feedback has reached the team.</p> : null}
+          {feedback ? <p className="mt-2 text-slate">{feedback.createdByName} rated this project {feedback.rating} out of 5.</p> : <div className="mt-5 max-w-2xl"><FeedbackForm action={feedbackAction.bind(null, p.id)} /></div>}
+        </section>
+      ) : null}
     </>
   );
 }

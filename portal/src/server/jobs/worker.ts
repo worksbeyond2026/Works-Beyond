@@ -1,4 +1,5 @@
 import "server-only";
+import { log } from "../log";
 import { randomUUID } from "node:crypto";
 import { db } from "../db";
 import { handlers } from "./handlers";
@@ -58,8 +59,10 @@ export async function runDueJobs({ limit = 10, deadlineMs = 25_000 } = {}) {
         },
       });
       failed++;
+      log(dead ? "error" : "warn", dead ? "job.dead" : "job.failed", { jobId: job.id, type: job.type, attempt: job.attempts, error: err instanceof Error ? err : "unknown" });
     }
   }
+  if (processed || failed) log("info", "jobs.run", { workerId, processed, failed, ms: Date.now() - started });
   return { processed, failed };
 }
 

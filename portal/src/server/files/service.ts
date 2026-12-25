@@ -26,13 +26,15 @@ import { detectType, type Detected } from "./detect";
 const MB = 1024 * 1024;
 /** Without R2 the bytes travel through this app; serverless hosts cap request bodies near 4.5 MB. */
 export const DB_UPLOAD_LIMIT = 4 * MB;
-const PURPOSE_LIMIT = { deliverable: 500 * MB, support: 25 * MB } as const;
+const PURPOSE_LIMIT = { deliverable: 500 * MB, support: 25 * MB, onboarding: 50 * MB } as const;
 const CLIENT_QUOTA = (Number(process.env.STORAGE_CLIENT_QUOTA_MB) || 5120) * MB;
 const INLINE_VERIFY_LIMIT = 50 * MB;
 
 type Purpose = keyof typeof PURPOSE_LIMIT;
 const ALLOWED: Record<Purpose, (d: Detected) => boolean> = {
   deliverable: () => true,
+  // Brand files come in many design formats; programs and unknown formats are still refused.
+  onboarding: () => true,
   support: (d) => ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain", "text/csv", "video/mp4", "video/webm", "video/quicktime", "application/zip"].includes(d.type) || d.type.startsWith("application/vnd.openxmlformats"),
 };
 
@@ -49,7 +51,7 @@ export function safeFilename(name: string) {
 }
 
 const requestSchema = z.object({
-  purpose: z.enum(["deliverable", "support"]),
+  purpose: z.enum(["deliverable", "support", "onboarding"]),
   targetId: z.string().trim().max(40).optional(),
   filename: z.string().trim().min(1, "Choose a file.").max(300),
   size: z.coerce.number().int().positive("The file is empty.").max(2 * 1024 * MB),
@@ -77,6 +79,12 @@ export async function requestUpload(actor: Actor | null, raw: unknown) {
     clientId = ver.deliverable.clientId;
     projectId = ver.deliverable.projectId;
     purpose = `deliverable:${ver.id}`;
+  } else if (v.purpose === "onboarding") {
+    const form = await db.onboardingForm.findUnique({ where: { id: v.targetId ?? "" }, select: { id: true, clientId: true, status: true } });
+    if (!form || (actor.role === "CLIENT" && form.clientId !== actor.clientId)) throw notFound("Onboarding form");
+    if (form.status !== "PENDING") throw new AppError("CONFLICT", "This form was already sent in.");
+    clientId = form.clientId;
+    purpose = `onboarding:${form.id}`;
   } else if (actor.role === "CLIENT") {
     clientId = actor.clientId;
   } else {
@@ -194,6 +202,11 @@ export async function verifyFile(fileId: string) {
       const ver = await tx.deliverableVersion.findUnique({ where: { id: target }, select: { status: true, _count: { select: { files: true } } } });
       if (ver?.status === "DRAFT") await tx.deliverableFile.create({ data: { versionId: target, fileId, sortOrder: ver._count.files } });
     }
+    const form = f.purpose?.startsWith("onboarding:") ? f.purpose.slice(11) : null;
+    if (form) {
+      const o = await tx.onboardingForm.findUnique({ where: { id: form }, select: { status: true } });
+      if (o?.status === "PENDING") await tx.onboardingFile.create({ data: { formId: form, fileId } });
+    }
   });
   return uploadState(fileId);
 }
@@ -207,6 +220,7 @@ export async function fileForDownload(actor: Actor | null, fileId: string, inlin
       blob: true,
       deliverableFile: { select: { version: { select: { status: true, deliverable: { select: { clientId: true } } } } } },
       supportAttachment: { select: { message: { select: { request: { select: { clientId: true } } } } } },
+      onboardingFile: { select: { form: { select: { clientId: true } } } },
     },
   });
   if (!f || f.status !== "READY") throw notFound("File");
@@ -214,6 +228,7 @@ export async function fileForDownload(actor: Actor | null, fileId: string, inlin
     const shared =
       (f.deliverableFile && f.deliverableFile.version.status !== "DRAFT" && f.deliverableFile.version.deliverable.clientId === actor.clientId) ||
       (f.supportAttachment && f.supportAttachment.message.request.clientId === actor.clientId) ||
+      (f.onboardingFile && f.onboardingFile.form.clientId === actor.clientId) ||
       (f.uploadedById === actor.userId && f.clientId === actor.clientId);
     if (!shared) throw notFound("File");
   }
@@ -238,7 +253,7 @@ export async function cleanupFiles() {
       OR: [
         { status: { in: ["UPLOADING", "VERIFYING"] }, expiresAt: { lt: new Date(now - 3600_000) } },
         { status: "REJECTED", createdAt: { lt: new Date(now - 7 * 86_400_000) } },
-        { status: "READY", purpose: { not: null }, deliverableFile: null, supportAttachment: null, createdAt: { lt: new Date(now - 24 * 3600_000) } },
+        { status: "READY", purpose: { not: null }, deliverableFile: null, supportAttachment: null, onboardingFile: null, createdAt: { lt: new Date(now - 24 * 3600_000) } },
       ],
     },
     select: { id: true, driver: true, key: true, status: true },

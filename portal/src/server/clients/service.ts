@@ -1,4 +1,5 @@
 import "server-only";
+import { ensureForms } from "../onboarding/service";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
@@ -134,6 +135,7 @@ export async function createClient(actor: Actor | null, raw: unknown) {
         select: { id: true, reference: true },
       });
       const contact = await createContact(tx, c.id, input, true);
+      await ensureForms(tx, c.id, input.servicesRequested);
       await audit(actor, { action: "client.created", entityType: "Client", entityId: c.id, clientId: c.id, details: { reference: c.reference } }, tx);
       if (input.sendInvitation) await issueInvitation(tx, actor, contact.id);
       return c;
@@ -219,6 +221,7 @@ export async function updateClient(actor: Actor | null, id: string, raw: unknown
       if (!exists) throw notFound("Client");
       throw new AppError("STALE", "This client was changed somewhere else since you opened it. Reload to see the latest details.");
     }
+    if (data.servicesRequested) await ensureForms(tx, id, data.servicesRequested);
     await audit(actor, { action: "client.updated", entityType: "Client", entityId: id, clientId: id }, tx);
   });
 }
@@ -376,7 +379,7 @@ export async function adminOverview(actor: Actor | null) {
     db.client.count({ where: { createdAt: { gte: since } } }),
     db.clientContact.count({ where: { status: "INVITED" } }),
     db.clientContact.count({ where: { status: "ACTIVE" } }),
-    db.job.count({ where: { status: "DEAD" } }),
+    db.job.count({ where: { status: "DEAD", dismissedAt: null } }),
     db.emailMessage.count({ where: { status: { in: ["FAILED", "BOUNCED"] } } }),
     db.auditLog.findMany({ where: { clientId: { not: null } }, orderBy: { at: "desc" }, take: 8, select: { id: true, at: true, action: true, clientId: true } }),
     db.project.count({ where: { status: { in: ["PLANNING", "IN_PROGRESS", "IN_REVIEW"] } } }),

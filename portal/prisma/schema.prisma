@@ -180,6 +180,9 @@ model Client {
   changeRequests  ChangeRequest[]
   supportRequests SupportRequest[]
   retainers       Retainer[]
+  onboardingForms OnboardingForm[]
+  /// Set when every onboarding form has been sent in.
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at")
 
   /// Which ways this client may pay. Each invoice can narrow these further.
   allowManualPayment Boolean @default(true) @map("allow_manual_payment")
@@ -353,6 +356,8 @@ model Job {
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
   completedAt DateTime? @map("completed_at")
+  /// The owner looked at a dead job and decided it needs no retry. It stays for the record.
+  dismissedAt DateTime? @map("dismissed_at")
 
   @@index([status, runAt])
   @@map("jobs")
@@ -436,11 +441,17 @@ model Project {
   internalNotes   String?          @map("internal_notes")
   completedAt     DateTime?        @map("completed_at")
   cancelledAt     DateTime?        @map("cancelled_at")
+  /// Start rules: when the project is in planning and every rule chosen here is met, it starts by itself.
+  autoStart           Boolean      @default(false) @map("auto_start")
+  startNeedsSignature Boolean      @default(false) @map("start_needs_signature")
+  startNeedsAdvance   Boolean      @default(false) @map("start_needs_advance")
+  startedAt           DateTime?    @map("started_at")
   version         Int              @default(1)
   createdById     String?          @map("created_by_id")
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
   client          Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  feedback        ProjectFeedback?
   services        ProjectService[]
   milestones      Milestone[]
   updates         ProjectUpdate[]
@@ -771,6 +782,7 @@ model StoredFile {
   expiresAt         DateTime?          @map("expires_at")
   createdAt         DateTime           @default(now()) @map("created_at")
   deliverableFile   DeliverableFile?
+  onboardingFile    OnboardingFile?
   supportAttachment SupportAttachment?
   blob              FileBlob?
   documentVersion   DocumentVersion?
@@ -1738,4 +1750,66 @@ model RetainerUsage {
 
   @@index([retainerId, usedOn])
   @@map("retainer_usage")
+}
+
+// ─── Phase 8: onboarding and feedback ────────────────────────────────────────
+
+enum OnboardingStatus {
+  PENDING
+  SUBMITTED
+  REVIEWED
+}
+
+/// One requirement form per client and service ("general" is always included). Questions live in code.
+model OnboardingForm {
+  id              String           @id @default(cuid())
+  clientId        String           @map("client_id")
+  /// A service slug, or "general".
+  service         String
+  /// The question set version the answers were given against.
+  formVersion     Int              @default(1) @map("form_version")
+  status          OnboardingStatus @default(PENDING)
+  answers         Json             @default("{}")
+  /// Shown to the client when the owner asks for more detail.
+  requestNote     String?          @map("request_note")
+  submittedAt     DateTime?        @map("submitted_at")
+  submittedById   String?          @map("submitted_by_id")
+  submittedByName String?          @map("submitted_by_name")
+  reviewedAt      DateTime?        @map("reviewed_at")
+  version         Int              @default(1)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  client          Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  files           OnboardingFile[]
+
+  @@unique([clientId, service])
+  @@map("onboarding_forms")
+}
+
+model OnboardingFile {
+  id        String         @id @default(cuid())
+  formId    String         @map("form_id")
+  fileId    String         @unique @map("file_id")
+  createdAt DateTime       @default(now()) @map("created_at")
+  form      OnboardingForm @relation(fields: [formId], references: [id], onDelete: Restrict)
+  file      StoredFile     @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@index([formId])
+  @@map("onboarding_files")
+}
+
+/// The client's feedback when a project is completed. Private: never published without separate consent.
+model ProjectFeedback {
+  id            String   @id @default(cuid())
+  projectId     String   @unique @map("project_id")
+  rating        Int
+  comment       String?
+  /// Consent to quote the comment publicly, asked separately. Default no.
+  mayQuote      Boolean  @default(false) @map("may_quote")
+  createdById   String   @map("created_by_id")
+  createdByName String   @map("created_by_name")
+  createdAt     DateTime @default(now()) @map("created_at")
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@map("project_feedback")
 }

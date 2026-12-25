@@ -3,11 +3,13 @@ import { useFormStatus } from "react-dom";
 import type { ReactNode } from "react";
 
 /** Submit button that disables itself while the form is submitting (prevents double submits). */
-export function SubmitButton({ children, pendingText, className = "btn btn-dark" }: { children: ReactNode; pendingText?: string; className?: string }) {
-  const { pending } = useFormStatus();
+export function SubmitButton({ children, pendingText, className = "btn btn-dark", name, value }: { children: ReactNode; pendingText?: string; className?: string; name?: string; value?: string }) {
+  const { pending, data } = useFormStatus();
+  // With several submit buttons only the one that was pressed shows the pending text.
+  const mine = pending && (!name || data?.get(name) === value);
   return (
-    <button type="submit" className={className} disabled={pending} aria-busy={pending}>
-      {pending ? <><Spinner />{pendingText ?? "Saving"}</> : children}
+    <button type="submit" name={name} value={value} className={className} disabled={pending} aria-busy={mine}>
+      {mine ? <><Spinner />{pendingText ?? "Saving"}</> : children}
     </button>
   );
 }

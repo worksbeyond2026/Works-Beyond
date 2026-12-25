@@ -1,4 +1,5 @@
 import "server-only";
+import { onProjectCompleted } from "./automation";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { db, type Tx } from "../db";
@@ -173,7 +174,7 @@ export async function setProjectStatus(actor: Actor | null, id: string, next: Pr
   assertAdmin(actor);
   await db.$transaction(async (tx) => {
     // Lock the row so two status changes cannot race past the transition check.
-    const rows = await tx.$queryRaw<{ status: ProjectStatusValue; client_id: string }[]>`SELECT status, client_id FROM projects WHERE id = ${id} FOR UPDATE`;
+    const rows = await tx.$queryRaw<{ status: ProjectStatusValue; client_id: string; started_at: Date | null }[]>`SELECT status, client_id, started_at FROM projects WHERE id = ${id} FOR UPDATE`;
     const cur = rows[0];
     if (!cur) throw notFound("Project");
     if (cur.status === next) return;
@@ -187,10 +188,15 @@ export async function setProjectStatus(actor: Actor | null, id: string, next: Pr
         status: next,
         completedAt: next === "COMPLETED" ? new Date() : null,
         cancelledAt: next === "CANCELLED" ? new Date() : null,
+        ...(next === "IN_PROGRESS" ? { startedAt: cur.started_at ?? new Date() } : {}),
         version: { increment: 1 },
       },
     });
     await audit(actor, { action: "project.status.changed", entityType: "Project", entityId: id, clientId: cur.client_id, details: { from: cur.status, to: next } }, tx);
+    if (next === "COMPLETED") {
+      const n = await tx.auditLog.count({ where: { entityType: "Project", entityId: id, action: "project.completed" } });
+      await onProjectCompleted(tx, actor, id, n);
+    }
   });
 }
 

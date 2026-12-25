@@ -1,3 +1,4 @@
+import { log } from "./log";
 /**
  * Expected business errors. Their messages are safe to show to the user.
  * Anything else is treated as an internal error and shown as a generic message.
@@ -23,6 +24,6 @@ export type ActionResult<T = undefined> =
 /** Converts a thrown error into a safe ActionResult. Internal errors are logged, not exposed. */
 export function toActionError(err: unknown): { ok: false; error: string; fields?: Record<string, string> } {
   if (err instanceof AppError) return { ok: false, error: err.message, fields: err.fields };
-  console.error("[action] unexpected error", err instanceof Error ? err.name + ": " + err.message : "unknown");
+  log("error", "action.unexpected", { error: err instanceof Error ? err : "unknown" });
   return { ok: false, error: "Something went wrong. Please try again." };
 }

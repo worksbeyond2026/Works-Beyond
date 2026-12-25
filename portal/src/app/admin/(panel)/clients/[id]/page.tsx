@@ -11,6 +11,11 @@ import { ClientForm } from "../ClientForm";
 import { addContactAction, setStatusAction, updateClientAction } from "../actions";
 import { AddContactForm, ContactActions, PaymentOptionsForm, StatusForm } from "./ClientControls";
 import { clientPaymentOptionsAction } from "../../invoices/actions";
+import { onboardingProgress } from "@/server/onboarding/service";
+import { FORMS, formTitle } from "@/server/onboarding/forms";
+import { onboardingStatusLabel, onboardingStatusTone } from "@/server/onboarding/types";
+import { SimpleForm } from "@/components/delivery/Forms";
+import { addOnboardingFormAction } from "./onboarding/actions";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -33,6 +38,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     throw e;
   }
   const { client: c, timeline, emails, projects } = data;
+  const ob = await onboardingProgress(c.id);
+  const missing = FORMS.filter((f) => f.service !== "general" && !ob.rows.some((r) => r.service === f.service));
   const editing = tab === "edit";
   const place = [c.city, c.state].filter(Boolean).join(", ");
 
@@ -66,6 +73,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
           <div className="flex gap-2" role="tablist" aria-label="Client views">
             <Link href={`/admin/clients/${c.id}`} role="tab" aria-selected={!editing} className={`btn btn-sm ${!editing ? "btn-dark" : "btn-light"}`}>Overview</Link>
             <Link href={`/admin/clients/${c.id}?tab=edit`} role="tab" aria-selected={editing} className={`btn btn-sm ${editing ? "btn-dark" : "btn-light"}`}>Edit details</Link>
+            <a href={`/api/admin/clients/${c.id}/export`} className="btn btn-sm btn-light ml-auto" title="Everything the portal holds about this client, as a JSON file. The export is logged.">Export data</a>
           </div>
 
           {editing ? (
@@ -117,6 +125,31 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                     ))}
                   </ul>
                 ) : <p className="mt-4 text-slate">No projects yet.</p>}
+              </section>
+
+              <section id="onboarding" className="card scroll-mt-24 p-6 md:p-8" aria-labelledby="onboarding-h">
+                <div className="flex flex-wrap items-baseline justify-between gap-3">
+                  <h2 id="onboarding-h" className="text-xl font-semibold">Onboarding</h2>
+                  <span className="text-sm text-slate">{ob.total ? `${ob.done} of ${ob.total} sent in${c.onboardingCompletedAt ? ` · complete ${formatDate(c.onboardingCompletedAt)}` : ""}` : "No forms yet"}</span>
+                </div>
+                {ob.rows.length ? (
+                  <ul className="mt-5 grid gap-2">
+                    {ob.rows.map((r) => (
+                      <li key={r.id}>
+                        <Link href={`/admin/clients/${c.id}/onboarding/${r.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-panel p-4 transition-colors hover:bg-[#f1f1f3]">
+                          <span className="min-w-0"><span className="block font-semibold">{formTitle(r.service)}</span><span className="text-sm text-slate">{r.submittedAt ? `Sent in ${formatDate(r.submittedAt, true)}` : r.requestNote ? "More detail requested" : "Waiting for the client"}</span></span>
+                          <StatusBadge status={onboardingStatusTone[r.status]!} label={r.status === "SUBMITTED" ? "To review" : onboardingStatusLabel[r.status]} />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {missing.length && c.status !== "ARCHIVED" ? (
+                  <div className="mt-5 border-t border-line pt-5">
+                    <SimpleForm idPrefix="ob" action={addOnboardingFormAction.bind(null, c.id)} submit="Ask for this form" tone="btn-light" pendingText="Adding" className="flex flex-wrap items-end gap-3"
+                      fields={[{ name: "service", label: "Ask for another requirement form", type: "select", options: missing.map((f) => [f.service, f.title] as const) }]} />
+                  </div>
+                ) : null}
               </section>
 
               <section className="card p-6 md:p-8" aria-labelledby="details-h">

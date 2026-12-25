@@ -83,7 +83,9 @@ export async function recordPaymentAction(id: string, _p: FormState, f: FormData
   } catch (e) {
     return fail(e, f);
   }
-  return done(id, "Payment recorded. A receipt has been issued and emailed.");
+  // A payment that settles the invoice removes this form, so the confirmation is shown on the page.
+  done(id, "");
+  redirect(`/admin/invoices/${id}?recorded=1`);
 }
 
 export async function reviewPaymentAction(invoiceId: string, paymentId: string, _p: FormState, f: FormData): Promise<FormState> {

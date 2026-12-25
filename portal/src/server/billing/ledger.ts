@@ -1,4 +1,5 @@
 import "server-only";
+import { queueStartCheck } from "../projects/automation";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Tx } from "../db";
 import { env } from "../env";
@@ -104,6 +105,8 @@ export async function applyConfirmedPayment(tx: Tx, actor: Actor | null, inv: Lo
       note: frozen ? `This invoice is ${inv.status.toLowerCase()}. Refund the payment.` : `The client paid ${formatMoney(-balance, p.currency)} more than they owed. Refund the difference or keep it as credit by agreement.`,
     });
   }
+  // A paid advance may be the last thing a project was waiting for.
+  if (status === "PAID" && inv.projectId) await queueStartCheck(tx, inv.projectId, `paid:${inv.id}`);
   return { receiptId: receipt.id, duplicate: false };
 }
 

@@ -12,6 +12,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:seed": "node --env-file=.env scripts/seed-admin.mjs",
+    "db:backup": "node --env-file=.env scripts/db-backup.mjs",
+    "db:restore-check": "node --env-file=.env scripts/db-restore-check.mjs",
     "test": "node --env-file=.env.test --test --test-concurrency=1 \"tests/*.test.mjs\""
   },
   "engines": {

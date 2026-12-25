@@ -85,10 +85,10 @@ export function Stat({ label, value, note, href, dark }: { label: string; value:
 }
 
 /** Milestone progress. `null` means no milestones yet: shown as such, never as a made up number. */
-export function ProgressBar({ value, dark }: { value: number | null; dark?: boolean }) {
+export function ProgressBar({ value, dark, label = "Milestones done" }: { value: number | null; dark?: boolean; label?: string }) {
   if (value === null) return <span className={`text-sm ${dark ? "text-mist" : "text-slate"}`}>No milestones yet</span>;
   return (
-    <span className="flex items-center gap-3" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label="Milestones done">
+    <span className="flex items-center gap-3" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
       {/* SVG width attribute, not an inline style: the Content-Security-Policy blocks style attributes. */}
       <svg className="h-2 w-0 min-w-0 flex-1 overflow-hidden rounded-full" aria-hidden preserveAspectRatio="none">
         <rect width="100%" height="100%" rx="4" className={dark ? "fill-white/10" : "fill-panel"} />
@@ -195,6 +195,19 @@ export const ACTION_LABEL: Record<string, string> = {
   "retainer.usage": "Retainer work recorded",
   "retainer.billed": "Retainer invoice drafted",
   "retainer.expired": "Retainer ended",
+  "onboarding.submitted": "Onboarding form sent in",
+  "onboarding.completed": "Onboarding completed",
+  "onboarding.reviewed": "Onboarding form reviewed",
+  "onboarding.reopened": "More onboarding detail requested",
+  "onboarding.requested": "Onboarding form requested",
+  "project.started": "Project started automatically",
+  "project.completed": "Project completed",
+  "project.feedback": "Feedback received",
+  "system.job_retried": "Background job retried",
+  "system.job_dismissed": "Background job dismissed",
+  "system.email_resent": "Email sent again",
+  "system.activity_exported": "Activity log exported",
+  "client.exported": "Client data exported",
   "payment.submitted": "Client reported a payment",
   "payment.confirmed": "Payment confirmed, receipt issued",
   "payment.rejected": "Reported payment rejected",

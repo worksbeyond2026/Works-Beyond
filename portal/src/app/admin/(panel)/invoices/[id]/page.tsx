@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Invoice" };
 const payTone = { SUBMITTED: "ONBOARDING", CONFIRMED: "COMPLETED", REJECTED: "FAILED" } as const;
 const payLabel = { SUBMITTED: "To verify", CONFIRMED: "Confirmed", REJECTED: "Rejected" } as const;
 
-export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; created?: string; issued?: string }> }) {
+export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; created?: string; issued?: string; recorded?: string }> }) {
   const admin = await requireAdmin();
   const { id } = await params;
   const sp = await searchParams;
@@ -50,6 +50,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/invoices" className="hover:text-ink">Invoices</Link> <span aria-hidden>/</span> {inv.number ?? "Draft"}</nav>
       {sp.issued && !draft ? <p role="status" className="alert alert-success mb-5">Issued as {inv.number}. The client has been emailed and can pay in the portal.</p> : null}
       {sp.created ? <p role="status" className="alert alert-success mb-5">Draft created. It has no number and the client sees nothing until you issue it.</p> : null}
+      {sp.recorded ? <p role="status" className="alert alert-success mb-5">Payment recorded. A receipt has been issued and emailed.</p> : null}
 
       <header className="card-dark p-7 md:p-10">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">

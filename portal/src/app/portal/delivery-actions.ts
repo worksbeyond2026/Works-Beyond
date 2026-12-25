@@ -5,6 +5,7 @@ import { requireClient } from "@/server/auth/session";
 import { addClientComment, approveVersion, confirmReceived, requestChanges } from "@/server/deliverables/service";
 import { decideChange } from "@/server/deliverables/changes";
 import { clientReply, openRequest } from "@/server/support/service";
+import { submitFeedback } from "@/server/projects/automation";
 import { limit } from "@/server/rate-limit";
 import { AppError } from "@/server/errors";
 
@@ -59,4 +60,12 @@ export async function supportReplyAction(id: string, _s: FormState, f: FormData)
   const me = await requireClient();
   try { await throttle(`support-reply:${me.userId}`, 30, 600); await clientReply(me, id, echo(f, ["fileIds"])); } catch (e) { return fail(e, f, ["fileIds"]); }
   return done("Sent. We will reply here and by email.", `/portal/support/${id}`);
+}
+
+export async function feedbackAction(projectId: string, _s: FormState, f: FormData): Promise<FormState> {
+  const me = await requireClient();
+  try { await throttle(`feedback:${me.userId}`, 10, 3600); await submitFeedback(me, projectId, echo(f)); } catch (e) { return fail(e, f); }
+  kickJobs();
+  revalidatePath(`/portal/projects/${projectId}`);
+  redirect(`/portal/projects/${projectId}?done=feedback#feedback`);
 }

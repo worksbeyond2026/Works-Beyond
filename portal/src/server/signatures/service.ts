@@ -1,4 +1,5 @@
 import "server-only";
+import { queueStartCheck } from "../projects/automation";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
@@ -304,6 +305,8 @@ export async function signDocument(actor: Actor | null, requestId: string, raw: 
     if (!pending) {
       await tx.signatureRequest.update({ where: { id: requestId }, data: { status: "COMPLETED", completedAt: now, pdfStatus: "RENDERING" } });
       await enqueueJob(tx, { type: "signature.finalize", payload: { requestId }, dedupeKey: `signature.finalize:${requestId}` });
+      const d = await tx.signatureRequest.findUniqueOrThrow({ where: { id: requestId }, select: { document: { select: { projectId: true } } } });
+      await queueStartCheck(tx, d.document.projectId, `signed:${requestId}`);
     }
     await audit(actor, { action: "signature.signed", entityType: "SignatureRequest", entityId: requestId, clientId: s.request.clientId, details: { signer: input.legalName, method: input.method, emailVerified: needsCode, sha256: s.request.documentSha256 } }, tx);
     if (!pending) await audit(actor, { action: "signature.completed", entityType: "SignatureRequest", entityId: requestId, clientId: s.request.clientId }, tx);

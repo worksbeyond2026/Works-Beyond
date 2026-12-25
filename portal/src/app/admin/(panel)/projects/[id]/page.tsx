@@ -17,13 +17,16 @@ import { listChanges } from "@/server/deliverables/changes";
 import { changeStatusLabel, changeStatusTone, deliverableKinds, deliverableStatusLabel, deliverableStatusTone } from "@/server/deliverables/types";
 import { Reveal, SimpleForm } from "@/components/delivery/Forms";
 import { createChangeAction, createDeliverableAction } from "../../deliverables/actions";
+import { startConditions } from "@/server/projects/automation";
+import { db } from "@/server/db";
+import { startRulesAction } from "../actions";
 
 export const metadata: Metadata = { title: "Project" };
 
-export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; tab?: string }> }) {
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; tab?: string; done?: string }> }) {
   const admin = await requireAdmin();
   const { id } = await params;
-  const { created, tab } = await searchParams;
+  const { created, tab, done } = await searchParams;
   let data;
   try {
     data = await getProjectForAdmin(admin, id);
@@ -37,6 +40,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const closed = p.status === "CANCELLED";
   const services = editing ? await activeServices(admin) : [];
   const [deliverables, changes] = editing ? [[], []] : await Promise.all([listDeliverables(admin, { projectId: p.id }), listChanges(admin, { projectId: p.id })]);
+  const [start, feedback] = await Promise.all([startConditions(db, p.id), db.projectFeedback.findUnique({ where: { projectId: p.id } })]);
 
   return (
     <>
@@ -173,6 +177,35 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             ) : <p className="mt-3 text-sm text-slate">Cancelled projects are kept on record and cannot be reopened.</p>}
             {p.status === "DRAFT" ? <p className="hint mt-3">Drafts are hidden from the client.</p> : null}
           </section>
+
+          {p.status === "DRAFT" || p.status === "PLANNING" ? (
+            <section className="card p-6" aria-labelledby="sr-h">
+              <h2 id="sr-h" className="text-lg font-semibold">Automatic start</h2>
+              <p className="mt-1 text-sm text-slate">Once the project is in planning, it moves to in progress by itself when every rule you tick is met, and the client is told.</p>
+              {done === "rules" ? <p role="status" className="alert alert-success mt-3">Start rules saved.</p> : null}
+              {start?.autoStart && start.rules.length ? (
+                <ul className="mt-3 grid gap-1.5 text-sm">{start.rules.map((r) => <li key={r.key} className="flex items-center gap-2"><span aria-hidden className={`h-2 w-2 rounded-full ${r.met ? "bg-[#1f9d55]" : "bg-mist"}`} />{r.label}<span className="text-slate">{r.met ? " · met" : " · waiting"}</span></li>)}</ul>
+              ) : null}
+              <div className="mt-4">
+                <SimpleForm idPrefix="sr" action={startRulesAction.bind(null, p.id)} submit="Save rules" tone="btn-light" pendingText="Saving"
+                  fields={[
+                    { name: "version", label: "", type: "hidden", value: String(p.version) },
+                    { name: "autoStart", label: "Start automatically", type: "checkbox", value: p.autoStart ? "on" : "" },
+                    { name: "startNeedsSignature", label: "After an agreement for this project is signed by everyone", type: "checkbox", value: p.startNeedsSignature ? "on" : "" },
+                    { name: "startNeedsAdvance", label: "After the advance invoice for this project is paid in full", type: "checkbox", value: p.startNeedsAdvance ? "on" : "" },
+                  ]} />
+              </div>
+            </section>
+          ) : null}
+
+          {feedback ? (
+            <section id="feedback" className="card scroll-mt-6 p-6" aria-labelledby="fb-h">
+              <h2 id="fb-h" className="text-lg font-semibold">Client feedback</h2>
+              <p className="mt-2 text-2xl font-semibold" aria-label={`${feedback.rating} out of 5`}>{feedback.rating} <span className="text-base font-medium text-slate">of 5</span></p>
+              {feedback.comment ? <blockquote className="mt-3 whitespace-pre-line border-l-4 border-orange pl-4 text-[.95rem]">{feedback.comment}</blockquote> : null}
+              <p className="mt-3 text-sm text-slate">{feedback.createdByName}, {formatDate(feedback.createdAt)} · {feedback.mayQuote ? "may be quoted publicly" : "private, do not quote"}</p>
+            </section>
+          ) : null}
 
           <section className="card p-6" aria-labelledby="dt-h">
             <h2 id="dt-h" className="text-lg font-semibold">Details</h2>

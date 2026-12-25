@@ -1745,6 +1745,297 @@ test("retainers draft exactly one invoice per period, even when billing runs twi
   await ctx.close();
 });
 
+/* ─── Phase 8: onboarding, automation, operations ────────────────────────── */
+
+test("onboarding asks for the requested services, keeps drafts, refuses passwords and tells the owner when it is complete", async () => {
+  const forms = await sql("SELECT id, service, status FROM onboarding_forms WHERE client_id = $1 ORDER BY service", [ids.a]);
+  assert.deepEqual(forms.map((f) => f.service), ["general", "websites"], "general plus the service asked for at registration");
+  ids.obGeneral = forms[0].id; ids.obWeb = forms[1].id;
+  const c = await clientPage();
+  confirmDialogs(c.page);
+  await c.page.goto(`${BASE}/portal`);
+  await c.page.waitForSelector("text=Complete your onboarding (2 forms)");
+
+  await c.page.goto(`${BASE}/portal/onboarding/general`);
+  await c.page.fill("#ob-about", "We design interiors for homes and offices.");
+  await c.page.click("button:has-text('Save and finish later')");
+  await c.page.waitForSelector("text=Saved. You or anyone on your team can finish it later.");
+  await c.page.reload();
+  assert.equal(await c.page.inputValue("#ob-about"), "We design interiors for homes and offices.", "a saved draft is there for the whole team");
+
+  // Sending in checks the required answers and keeps what was typed.
+  await c.page.click("button:has-text('Send in')");
+  await c.page.waitForSelector("text=A few answers need attention before you send this in.");
+  assert.equal(await c.page.inputValue("#ob-about"), "We design interiors for homes and offices.");
+  await c.page.fill("#ob-audience", "Homeowners and small offices in Hyderabad.");
+  await c.page.fill("#ob-goals", "More enquiries. Hosting password: hunter22secret");
+  await c.page.click("button:has-text('Send in')");
+  await c.page.waitForSelector("text=Please remove passwords or keys");
+  await c.page.fill("#ob-goals", "More enquiries from the website.");
+  await c.page.click("button:has-text('Send in')");
+  await c.page.waitForURL(/\/portal\/onboarding\?done=sent/);
+  await c.page.waitForSelector("text=1 of 2 sent in");
+  const [g] = await sql("SELECT status, submitted_by_name, answers FROM onboarding_forms WHERE id = $1", [ids.obGeneral]);
+  assert.deepEqual([g.status, g.submitted_by_name, g.answers.audience], ["SUBMITTED", "Asha Alpha", "Homeowners and small offices in Hyderabad."]);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM onboarding_forms WHERE answers::text ILIKE '%hunter22%'"))[0].n, 0, "the password never reached the database");
+
+  // The website form: choices, a file, then completion.
+  const since = new Date();
+  await c.page.goto(`${BASE}/portal/onboarding/websites`);
+  await c.page.fill("#ob-objectives", "Show our portfolio and get enquiries.");
+  await c.page.fill("#ob-pages", "Home, Projects, About, Contact");
+  await c.page.click("label.chip-check:has-text('Contact form')");
+  await c.page.click("label.chip-check:has-text('Booking')");
+  await c.page.selectOption("#ob-content", { label: "We will provide all text and photos" });
+  await upload(c.page, [pngNamed("brand-logo.png")]);
+  assert.equal(await c.page.inputValue("#ob-objectives"), "Show our portfolio and get enquiries.", "an upload does not lose typed answers");
+  await c.page.click("button:has-text('Send in')");
+  await c.page.waitForURL(/done=complete/);
+  await c.page.waitForSelector("text=that was the last form");
+  const [w] = await sql("SELECT status, answers FROM onboarding_forms WHERE id = $1", [ids.obWeb]);
+  assert.deepEqual(w.answers.features, ["Contact form", "Booking"]);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM onboarding_files WHERE form_id = $1", [ids.obWeb]))[0].n, 1);
+  assert.ok((await sql("SELECT onboarding_completed_at FROM clients WHERE id = $1", [ids.a]))[0].onboarding_completed_at);
+  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, since, (m) => m.subject.includes("completed onboarding"));
+  assert.equal((await sql("SELECT count(*)::int AS n FROM notifications WHERE kind = 'onboarding.completed'"))[0].n >= 1, true);
+  await c.page.goto(`${BASE}/portal/onboarding/websites`);
+  assert.equal(await c.page.locator("button:has-text('Send in')").count(), 0, "a sent in form is read only");
+  assert.ok((await c.page.textContent("main")).includes("Contact form, Booking"));
+  await rejects("DELETE FROM onboarding_forms WHERE id = $1", [ids.obGeneral], /cannot be deleted/);
+
+  // The owner asks for more; the client is told, keeps the answers and sends it in again.
+  const { ctx, page, errors } = await adminPage();
+  await page.goto(`${BASE}/admin/clients/${ids.a}`);
+  await page.waitForSelector("#onboarding >> text=2 of 2 sent in");
+  await page.goto(`${BASE}/admin/clients/${ids.a}/onboarding/${ids.obWeb}`);
+  assert.ok((await page.textContent("main")).includes("brand-logo.png"));
+  const since2 = new Date();
+  await page.click("button:has-text('Ask for more detail')");
+  await page.fill("#mr-note", "Which booking system do you use today?");
+  await page.click("button:has-text('Send back to the client')");
+  await page.waitForSelector("text=Sent back to the client with your note.");
+  await waitForMail("asha@alpha.example.test", since2, (m) => m.subject.startsWith("A little more detail please"));
+  assert.equal((await sql("SELECT onboarding_completed_at FROM clients WHERE id = $1", [ids.a]))[0].onboarding_completed_at, null);
+  await c.page.goto(`${BASE}/portal/onboarding/websites`);
+  await c.page.waitForSelector("text=Which booking system do you use today?");
+  assert.equal(await c.page.inputValue("#ob-objectives"), "Show our portfolio and get enquiries.");
+  await c.page.fill("#ob-integrations", "We use Calendly for bookings.");
+  await c.page.click("button:has-text('Send in')");
+  await c.page.waitForURL(/done=complete/);
+  await page.goto(`${BASE}/admin/clients/${ids.a}/onboarding/${ids.obGeneral}`);
+  await page.click("button:has-text('Mark as reviewed')");
+  await page.waitForSelector("text=Marked as reviewed.");
+  assert.equal((await sql("SELECT status FROM onboarding_forms WHERE id = $1", [ids.obGeneral]))[0].status, "REVIEWED");
+
+  // The owner can ask for another service's form; the client is told.
+  await page.goto(`${BASE}/admin/clients/${ids.a}`);
+  await page.selectOption("#ob-service", "branding");
+  await page.click("button:has-text('Ask for this form')");
+  await page.waitForSelector("text=Form added. The client has been told.");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM onboarding_forms WHERE client_id = $1 AND service = 'branding' AND status = 'PENDING'", [ids.a]))[0].n, 1);
+
+  // Forms belong to one client: the wrong client path is a 404, and clients never reach the owner's view.
+  assert.equal((await admin.get(`/admin/clients/${ids.b}/onboarding/${ids.obWeb}`)).status, 404);
+  const r = await clientA.get(`/admin/clients/${ids.a}/onboarding/${ids.obWeb}`);
+  assert.ok([303, 307].includes(r.status));
+  assert.equal((await clientA.get("/portal/onboarding/not-a-service")).status, 404);
+  assert.deepEqual(errors.concat(c.errors), []);
+  await ctx.close(); await c.ctx.close();
+});
+
+test("a project starts by itself once its advance is paid, and completion asks the client for feedback once", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await page.goto(`${BASE}/admin/projects/new?clientId=${ids.a}`);
+  await page.fill("#name", "Alpha booking page");
+  await page.click("button:has-text('Create project')");
+  await page.waitForURL(/\/admin\/projects\/[^/?]+\?created=1/);
+  ids.pAuto = idFromUrl(page);
+  await page.selectOption("#pstatus", { label: "Planning" });
+  await page.click("button:has-text('Update status')");
+  await page.waitForSelector("text=Status updated.");
+  await page.reload();
+
+  // A rule is required, then the rules show what is still waiting.
+  await page.check("#sr-autoStart");
+  await page.click("button:has-text('Save rules')");
+  await page.waitForSelector("text=Choose at least one rule below.");
+  await page.check("#sr-startNeedsAdvance");
+  await page.click("button:has-text('Save rules')");
+  await page.waitForSelector("text=Start rules saved.");
+  await page.waitForSelector("text=Advance invoice paid in full");
+  await tick();
+  assert.equal((await sql("SELECT status FROM projects WHERE id = $1", [ids.pAuto]))[0].status, "PLANNING", "nothing is paid yet");
+
+  // The advance invoice for this project, paid in two parts.
+  await page.goto(`${BASE}/admin/invoices/new?clientId=${ids.a}`);
+  await page.click("label:has-text('Advance')");
+  await page.selectOption("#projectId", ids.pAuto);
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/invoices\/[^/?]+\?created=1/);
+  const invId = idFromUrl(page);
+  await page.fill("#item-name-0", "Booking page advance");
+  await page.fill("#item-unit-0", "4000");
+  await page.fill("#item-sac-0", "998314");
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector("text=Draft saved.");
+  await page.click("button:has-text('Issue invoice')");
+  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  const [inv] = await sql("SELECT total_minor::text AS total FROM invoices WHERE id = $1", [invId]);
+  const rupees = Number(inv.total) / 100;
+  await page.click("button:has-text('Record a payment')");
+  await page.selectOption("#rp-method", "CASH");
+  await page.fill("#rp-amount", String(Math.floor(rupees / 2)));
+  await page.click("button:has-text('Record payment')");
+  await page.locator("text=Payment recorded.").or(page.locator(".alert-error, .field-error")).first().waitFor();
+  assert.equal(await page.locator(".alert-error, .field-error").count(), 0, `record payment: ${await page.locator(".alert-error, .field-error").allTextContents()} (total ${inv.total})`);
+  await tick();
+  assert.equal((await sql("SELECT status FROM projects WHERE id = $1", [ids.pAuto]))[0].status, "PLANNING", "a part payment does not start it");
+  const since = new Date();
+  await page.goto(`${BASE}/admin/invoices/${invId}`);
+  await page.click("button:has-text('Record a payment')");
+  await page.selectOption("#rp-method", "CASH");
+  await page.fill("#rp-amount", String(rupees - Math.floor(rupees / 2)));
+  await page.click("button:has-text('Record payment')");
+  await page.locator("text=Payment recorded.").or(page.locator(".alert-error, .field-error")).first().waitFor();
+  assert.equal(await page.locator(".alert-error, .field-error").count(), 0, `second payment: ${await page.locator(".alert-error, .field-error").allTextContents()}`);
+  await tick(); await tick();
+  const [p] = await sql("SELECT status, started_at FROM projects WHERE id = $1", [ids.pAuto]);
+  assert.deepEqual([p.status, !!p.started_at], ["IN_PROGRESS", true]);
+  await waitForMail("asha@alpha.example.test", since, (m) => m.subject === "Alpha booking page has started");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE action = 'project.started' AND entity_id = $1", [ids.pAuto]))[0].n, 1);
+  await tick();
+  assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE action = 'project.started' AND entity_id = $1", [ids.pAuto]))[0].n, 1, "running the check again changes nothing");
+
+  // Completing it tells the client and asks for feedback, which is kept as given.
+  await page.goto(`${BASE}/admin/projects/${ids.pAuto}`);
+  await page.selectOption("#pstatus", { label: "In review" });
+  await page.click("button:has-text('Update status')");
+  await page.waitForSelector("text=Status updated.");
+  await page.reload();
+  const since2 = new Date();
+  await page.selectOption("#pstatus", { label: "Completed" });
+  await page.click("button:has-text('Update status')");
+  await page.waitForSelector("text=Status updated.");
+  await waitForMail("asha@alpha.example.test", since2, (m) => m.subject === "Alpha booking page is complete");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM jobs WHERE type = 'project.feedback_reminder' AND dedupe_key = $1", [`project.feedback_reminder:${ids.pAuto}`]))[0].n, 1);
+
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal/projects/${ids.pAuto}#feedback`);
+  await c.page.click("button:has-text('Send feedback')");
+  await c.page.waitForSelector("text=Choose a rating.");
+  await c.page.fill("#fb-comment", "Clear updates and on time.");
+  await c.page.click("label.chip-check:has-text('5 · Excellent')");
+  await c.page.click("button:has-text('Send feedback')");
+  await c.page.waitForSelector("text=Thank you. Your feedback has reached the team.");
+  const [fb] = await sql("SELECT rating, comment, may_quote FROM project_feedback WHERE project_id = $1", [ids.pAuto]);
+  assert.deepEqual([fb.rating, fb.comment, fb.may_quote], [5, "Clear updates and on time.", false], "quoting needs its own consent");
+  await rejects("UPDATE project_feedback SET rating = 1 WHERE project_id = $1", [ids.pAuto], /append only|cannot be changed|immutable/i);
+  await rejects("INSERT INTO project_feedback (id, project_id, rating, created_by_id, created_by_name) VALUES ('x1', 'nope', 9, 'u', 'n')", [], /project_feedback_rating|violates/);
+  await page.goto(`${BASE}/admin/projects/${ids.pAuto}`);
+  await page.waitForSelector("#feedback >> text=private, do not quote");
+  // Feedback is the client's own: another client's project is a 404 for them.
+  assert.equal((await clientA.get(`/portal/projects/${ids.pb}`)).status, 404);
+  assert.deepEqual(errors.concat(c.errors), []);
+  await ctx.close(); await c.ctx.close();
+});
+
+test("the owner sees real figures, failed work can be retried or dismissed, and the activity log exports safely", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  await page.goto(`${BASE}/admin`);
+  const main = await page.textContent("main");
+  for (const s of ["Outstanding", "Received", "Active projects", "Awaiting client approval", "Recent client activity"]) assert.ok(main.includes(s), `overview shows ${s}`);
+  // Figures match the database.
+  const [o] = await sql("SELECT COALESCE(SUM(total_minor - paid_minor - credited_minor), 0)::text AS due FROM invoices WHERE status IN ('ISSUED', 'PARTIALLY_PAID')");
+  const v = BigInt(o.due);
+  const due = `₹${new Intl.NumberFormat("en-IN").format(v / 100n)}${v % 100n ? `.${String(v % 100n).padStart(2, "0")}` : ""}`;
+  assert.ok(main.includes(due), `outstanding ${due} is shown`);
+  await page.selectOption("#d-client", ids.b);
+  await page.click("button:has-text('Apply')");
+  await page.waitForURL(/client=/);
+  assert.doesNotMatch(await page.textContent("section[aria-labelledby=recent]"), /Alpha Test Studio/, "the client filter applies");
+
+  // A job that keeps failing stops; the owner retries it or dismisses it.
+  await sql("INSERT INTO jobs (id, type, payload, status, attempts, max_attempts, last_error, updated_at) VALUES ('job-dead-1', 'no.such.job', '{}', 'DEAD', 6, 6, 'no handler for job type no.such.job', now()), ('job-dead-2', 'no.such.job', '{}', 'DEAD', 6, 6, 'boom', now())");
+  await page.goto(`${BASE}/admin`);
+  await page.waitForSelector("text=failed automations or emails");
+  await page.goto(`${BASE}/admin/system`);
+  const sys = await page.textContent("main");
+  for (const s of ["Database", "Connected", "Email", "File storage", "Razorpay", "Test mode", "no handler for job type"]) assert.ok(sys.includes(s), `system shows ${s}`);
+  assert.doesNotMatch(sys, new RegExp(process.env.RAZORPAY_KEY_SECRET), "no secret values");
+  await page.locator("li:has-text('boom') >> button:has-text('Dismiss')").click();
+  await page.waitForSelector("text=Dismissed. It stays in the record.");
+  await page.locator("li:has-text('no handler for job type') >> button:has-text('Retry now')").click();
+  await page.waitForSelector("text=Queued again.");
+  const jobs = await sql("SELECT id, status, dismissed_at FROM jobs WHERE id IN ('job-dead-1', 'job-dead-2') ORDER BY id");
+  assert.equal(jobs[1].dismissed_at !== null, true);
+  assert.ok(["PENDING", "FAILED", "RUNNING"].includes(jobs[0].status), jobs[0].status);
+  await sql("UPDATE jobs SET dismissed_at = now(), status = 'DEAD' WHERE id = 'job-dead-1'");
+
+  // An email whose outcome is unknown is offered for resending only with a warning.
+  await sql("INSERT INTO email_messages (id, template, to_email, subject, payload, status, attempts, updated_at) VALUES ('mail-stuck-1', 'portal.notice', 'asha@alpha.example.test', 'Stuck test email', '{\"name\":\"Asha\",\"subject\":\"Stuck test email\",\"heading\":\"Hello\",\"intro\":\"test\",\"cta\":\"Open\",\"url\":\"http://127.0.0.1:3201/portal\"}', 'SENDING', 1, now() - interval '1 hour')");
+  await page.goto(`${BASE}/admin/system`);
+  await page.waitForSelector("text=Outcome unknown");
+  const since = new Date();
+  await page.locator("li:has-text('Stuck test email') >> button:has-text('Send again')").click();
+  await page.waitForSelector("text=Queued to send again.");
+  await tick();
+  await waitForMail("asha@alpha.example.test", since, (m) => m.subject === "Stuck test email");
+
+  // The activity log filters, pages and exports; exports neutralise spreadsheet formulas and are logged.
+  await page.goto(`${BASE}/admin/activity?client=${ids.a}&type=OnboardingForm`);
+  const act = await page.textContent("main section.card");
+  assert.ok(act.includes("Onboarding form sent in"));
+  assert.doesNotMatch(act, /Beta Test Foods/);
+  const csv = await admin.get(`/api/admin/activity?client=${ids.a}`);
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get("content-type") ?? "", /text\/csv/);
+  assert.match(csv.text, /onboarding\.submitted/);
+  assert.doesNotMatch(csv.text, /(^|,)"[=+@-]/m, "no cell starts with a formula character");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE action = 'system.activity_exported'"))[0].n >= 1, true);
+
+  // Client data export: complete for one client, nothing internal, logged.
+  const ex = await admin.get(`/api/admin/clients/${ids.a}/export`);
+  assert.equal(ex.status, 200);
+  const data = JSON.parse(ex.text);
+  assert.equal(data.client.companyName, "Alpha Test Studio");
+  assert.ok(data.onboarding.length >= 2 && data.invoices.length >= 1);
+  assert.equal("internalNotes" in data.client, false);
+  assert.doesNotMatch(ex.text, /Beta Test Foods|bala@beta/);
+
+  // None of this is reachable by a client or a signed out visitor.
+  for (const p of ["/api/admin/activity", `/api/admin/clients/${ids.a}/export`]) {
+    assert.equal((await clientA.get(p)).status, 404, `${p} for a client`);
+    assert.equal((await agent().get(p)).status, 404, `${p} signed out`);
+  }
+  for (const p of ["/admin/system", "/admin/activity"]) assert.ok([303, 307].includes((await clientA.get(p)).status));
+
+  // Readiness needs the cron secret and reveals only booleans.
+  assert.equal((await agent().get("/api/health?ready=1")).status, 401);
+  const ready = await agent().get("/api/health?ready=1", { authorization: `Bearer ${process.env.CRON_SECRET}` });
+  const rj = JSON.parse(ready.text);
+  assert.deepEqual(Object.keys(rj).sort(), ["cron", "database", "deadJobs", "mail", "ms", "payments", "queueLagSeconds", "status", "storage"]);
+  const pageRes = await admin.get("/admin");
+  assert.match(pageRes.headers.get("x-request-id") ?? "", /^[0-9a-f-]{36}$/, "responses carry a request id");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("the client home shows the next thing to do, from real records", async () => {
+  const c = await clientPage();
+  await c.page.goto(`${BASE}/portal`);
+  const t = await c.page.textContent("main");
+  assert.ok(t.includes("What needs you") || t.includes("Nothing needs you right now"));
+  assert.ok(t.includes("Complete your onboarding (1 form)"), "the new branding form is waiting");
+  assert.doesNotMatch(t, /coming soon/i);
+  // A Beta invoice never appears as a next step for Alpha.
+  const [b] = await sql("SELECT number FROM invoices WHERE client_id = $1 AND number IS NOT NULL LIMIT 1", [ids.b]);
+  if (b) assert.ok(!t.includes(b.number));
+  assert.deepEqual(c.errors, []);
+  await c.ctx.close();
+});
+
 test("uninvited or inactive contacts never get a code, and wrong codes are limited", async () => {
   const since = new Date();
   const r = await agent("203.0.113.30").post("/api/auth/email-otp/send-verification-otp", { email: "bala@beta.example.test", type: "sign-in" });
@@ -1810,7 +2101,7 @@ test("queued emails were all delivered", async () => {
   const c = db(); await c.connect();
   const { rows } = await c.query("SELECT status, count(*)::int AS n, max(last_error) AS err FROM email_messages GROUP BY status");
   // Meeting reminders scheduled for later are expected to be waiting.
-  const { rows: jobs } = await c.query("SELECT type, status, count(*)::int AS n FROM jobs WHERE status <> 'SUCCEEDED' AND NOT (type IN ('meeting.reminder', 'signature.remind') AND run_at > now()) GROUP BY type, status");
+  const { rows: jobs } = await c.query("SELECT type, status, count(*)::int AS n FROM jobs WHERE status <> 'SUCCEEDED' AND dismissed_at IS NULL AND NOT (type IN ('meeting.reminder', 'signature.remind', 'project.feedback_reminder') AND run_at > now()) GROUP BY type, status");
   await c.end();
   assert.deepEqual(rows.map((r) => r.status), ["SENT"], JSON.stringify(rows));
   assert.deepEqual(jobs, []);
@@ -1821,7 +2112,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: admin.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"], ["admin-signatures", "/admin/signatures"], ["admin-signature", `/admin/signatures/${ids.sr}`], ["admin-signature-upload", `/admin/signatures/${ids.sr2}`], ["admin-signature-new", `/admin/signatures/new?documentId=${ids.dl}`], ["admin-invoices", "/admin/invoices"], ["admin-invoice", `/admin/invoices/${ids.inv1}`], ["admin-invoice-edit", `/admin/invoices/${ids.invDraft}`], ["admin-invoice-new", `/admin/invoices/new?offerId=${ids.qa}`], ["admin-invoice-cancelled", `/admin/invoices/${ids.invB}`], ["admin-deliverables", "/admin/deliverables"], ["admin-deliverable", `/admin/deliverables/${ids.del}`], ["admin-change", `/admin/changes/${ids.cr}`], ["admin-support", "/admin/support?view=all"], ["admin-support-request", `/admin/support/${ids.sup}`], ["admin-retainers", "/admin/retainers?view=all"], ["admin-retainer", `/admin/retainers/${ids.rt}`], ["admin-retainer-new", `/admin/retainers/new?clientId=${ids.a}`]]) {
+    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"], ["admin-signatures", "/admin/signatures"], ["admin-signature", `/admin/signatures/${ids.sr}`], ["admin-signature-upload", `/admin/signatures/${ids.sr2}`], ["admin-signature-new", `/admin/signatures/new?documentId=${ids.dl}`], ["admin-invoices", "/admin/invoices"], ["admin-invoice", `/admin/invoices/${ids.inv1}`], ["admin-invoice-edit", `/admin/invoices/${ids.invDraft}`], ["admin-invoice-new", `/admin/invoices/new?offerId=${ids.qa}`], ["admin-invoice-cancelled", `/admin/invoices/${ids.invB}`], ["admin-deliverables", "/admin/deliverables"], ["admin-deliverable", `/admin/deliverables/${ids.del}`], ["admin-change", `/admin/changes/${ids.cr}`], ["admin-support", "/admin/support?view=all"], ["admin-support-request", `/admin/support/${ids.sup}`], ["admin-retainers", "/admin/retainers?view=all"], ["admin-retainer", `/admin/retainers/${ids.rt}`], ["admin-retainer-new", `/admin/retainers/new?clientId=${ids.a}`], ["admin-client-a", `/admin/clients/${ids.a}`], ["admin-onboarding", `/admin/clients/${ids.a}/onboarding/${ids.obWeb}`], ["admin-project-auto", `/admin/projects/${ids.pAuto}`], ["admin-system", "/admin/system"], ["admin-activity", "/admin/activity"]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -1859,7 +2150,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: asha.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`], ["portal-signatures", "/portal/signatures"], ["portal-signature", `/portal/signatures/${ids.sr}`], ["portal-invoices", "/portal/invoices"], ["portal-invoice", `/portal/invoices/${ids.inv1}`], ["portal-invoice-paid", `/portal/invoices/${ids.inv2}`], ["portal-deliverables", "/portal/deliverables"], ["portal-deliverable", `/portal/deliverables/${ids.del}`], ["portal-change", `/portal/changes/${ids.cr}`], ["portal-support", "/portal/support"], ["portal-support-request", `/portal/support/${ids.sup}`], ["portal-support-new", "/portal/support/new"], ["portal-retainers", "/portal/retainers"], ["portal-retainer", `/portal/retainers/${ids.rt}`]]) {
+    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`], ["portal-signatures", "/portal/signatures"], ["portal-signature", `/portal/signatures/${ids.sr}`], ["portal-invoices", "/portal/invoices"], ["portal-invoice", `/portal/invoices/${ids.inv1}`], ["portal-invoice-paid", `/portal/invoices/${ids.inv2}`], ["portal-deliverables", "/portal/deliverables"], ["portal-deliverable", `/portal/deliverables/${ids.del}`], ["portal-change", `/portal/changes/${ids.cr}`], ["portal-support", "/portal/support"], ["portal-support-request", `/portal/support/${ids.sup}`], ["portal-support-new", "/portal/support/new"], ["portal-retainers", "/portal/retainers"], ["portal-retainer", `/portal/retainers/${ids.rt}`], ["portal-onboarding", "/portal/onboarding"], ["portal-onboarding-form", "/portal/onboarding/branding"], ["portal-onboarding-done", "/portal/onboarding/websites"], ["portal-project-feedback", `/portal/projects/${ids.pAuto}`]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
