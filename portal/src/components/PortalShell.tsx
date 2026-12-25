@@ -1,0 +1,33 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Logo } from "./ui";
+import { NavLink } from "./NavLink";
+import { SignOutButton } from "./SignOutButton";
+
+const NAV = [
+  { href: "/portal", label: "Home", exact: true },
+  { href: "/portal/company", label: "Company" },
+  { href: "/portal/account", label: "Account" },
+];
+
+export function PortalShell({ companyName, children }: { companyName: string; children: ReactNode }) {
+  return (
+    <div className="min-h-dvh px-3 pt-3 sm:px-4 sm:pt-4">
+      <header className="card-dark mx-auto flex max-w-[72rem] flex-wrap items-center justify-between gap-3 !rounded-[2rem] px-4 py-3 sm:px-6">
+        <Link href="/portal" aria-label="Portal home" className="flex items-center gap-4">
+          <Logo tone="dark" className="h-8 w-auto sm:h-9" />
+          <span className="hidden border-l border-white/15 pl-4 text-sm text-mist md:block">{companyName}</span>
+        </Link>
+        <nav aria-label="Portal" className="order-3 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
+          {NAV.map((n) => (
+            <NavLink key={n.href} href={n.href} exact={n.exact} className="rounded-full px-4 py-2 text-sm font-medium text-mist transition-colors hover:text-white" activeClassName="!bg-white/[.1] !text-white">
+              {n.label}
+            </NavLink>
+          ))}
+        </nav>
+        <SignOutButton to="/sign-in" className="btn btn-sm bg-white/[.08] text-white hover:bg-white/[.14]" />
+      </header>
+      <main id="main" className="mx-auto w-full max-w-[72rem] px-1 py-8 sm:py-12">{children}</main>
+    </div>
+  );
+}

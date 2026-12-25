@@ -1,0 +1,67 @@
+# Works Beyond Client Portal: architecture and phased plan
+
+Status: Phase 1 (Foundation) complete and tested locally on branch `feature/client-portal` (18 end to end tests passing). Nothing is deployed. Phase 2 is next. See docs/DEVELOPMENT.md for setup, tests and the security model.
+
+## 1. What exists today (review findings)
+
+| Area | Finding | Consequence for the portal |
+|---|---|---|
+| Website | Next.js 16.5.3 (App Router, `cacheComponents`, Turbopack), React 19.3, Tailwind v4, mostly static pages, one API route (`/api/enquiry`) | The marketing site must stay static and fast; the portal is dynamic and authenticated, so it is built as a separate app |
+| Data | No database, no auth, no file storage | Everything in the portal is new: no existing records to migrate or overwrite |
+| Email | nodemailer through Brevo SMTP (or the Brevo API), branded HTML templates in `src/lib/email` | Reuse the same Brevo account and the same visual language |
+| Security | Strict CSP, consent-gated analytics, rate-limited enquiry endpoint, real 404s via `src/proxy.ts` | The portal gets its own stricter CSP (no analytics at all) and its own cookies |
+| Hosting | Vercel project "works-beyond" | Vercel Hobby is non-commercial only (see section 6) |
+| Local tools | Node 24, PostgreSQL 18 installed, no Docker | Development and tests run against a real local PostgreSQL |
+
+## 2. Key architecture decisions
+
+1. **A separate Next.js app in `portal/`**, deployed on its own subdomain (planned: `app.worksbeyond.com`).
+   - The website stays static, cached and fast; the portal is fully dynamic and `no-store`.
+   - Separate CSP, cookies scoped to the portal host, separate secrets: a portal bug cannot break the marketing site, and the marketing site carries no admin code.
+   - The same design tokens (white, black, orange "Soft Studio", Urbanist) so it feels like one brand.
+2. **Modular monolith.** `src/server/<domain>/` holds each business domain (clients, projects, meetings, documents, signatures, billing, payments, files, notifications, automation). Each domain has `schema.ts` (Zod), `service.ts` (business rules), and talks to Prisma only through its service. Route handlers and server actions stay thin: authenticate, authorize, validate, call a service. This keeps a later move to NestJS mechanical.
+3. **Prisma 7.10 with PostgreSQL** (Neon in production). Prisma 8 is newer, but Better Auth 1.7 supports Prisma up to 7, so 7.10 is the stable choice.
+4. **Better Auth 1.7**: admin email + password with mandatory TOTP two-factor; clients sign in passwordless with email OTP after accepting a single-use, expiring invitation. Public sign-up is disabled for everyone.
+5. **Authorization in one place**: `src/server/auth/policy.ts`. Every service function receives an `Actor` (`ADMIN` or `CLIENT` + clientId resolved from the session, never from the request). Client queries are always scoped by the actor's own clientId. Deny by default.
+6. **Money in integer minor units** (paise) stored as PostgreSQL `BIGINT`, never floats, and every total computed on the server. A 32 bit integer would cap at about ₹2.1 crore, so `BIGINT` is used.
+7. **Database outbox + job table** for automation: business changes and their follow-up jobs are written in the same transaction; a worker leases jobs with `FOR UPDATE SKIP LOCKED`, retries with backoff, and dead-letters after the limit. The worker runs after each request (Next.js `after()`) and on a scheduled tick.
+8. **PDFs**: HTML/CSS templates rendered by headless Chromium (`playwright-core` + `@sparticuz/chromium` on serverless, local Chrome in development), with request interception that blocks every network request except bundled assets (SSRF guard), then `pdf-lib` for signature stamping and the audit page. Finalized PDFs are stored once with a SHA-256 hash and never regenerated on download.
+9. **Files**: Cloudflare R2 (S3 API) private bucket, short-lived presigned URLs, every access authorized against ownership. In development a local filesystem driver with the same interface.
+10. **Payments**: manual (UPI/bank/cash/cheque with admin verification) always available; Razorpay test mode first, live only after your approval.
+11. **Signatures**: typed (bundled OFL handwritten fonts), drawn (`signature_pad`) or uploaded (PNG/JPEG only, re-encoded). Evidence: document hash before and after, consent text version, OTP verification, server timestamp. Described honestly as electronic signatures, not certificate-backed digital signatures or Aadhaar eSign.
+
+## 3. Phases
+
+Each phase ends working end to end with tests, and is committed on the feature branch.
+
+| Phase | Scope |
+|---|---|
+| **1. Foundation** | Portal app scaffold with brand design system; Prisma schema for users, sessions, clients, contacts, invitations, settings, audit log, outbox/jobs, notifications, email log; Better Auth (admin password + 2FA, client invitation + email OTP); policy layer; admin client registration with reference numbers and duplicate detection; client portal shell; email queue through Brevo; health check; tests including cross-client access |
+| **2. Services and projects** | Service catalogue and packages; projects with reference numbers and a state machine with configurable prerequisites; milestones; project updates; in-app notifications with polling |
+| **3. Meetings and documents** | Meetings (schedule, reschedule, cancel, complete, ICS invites with meeting link fallback; Google Calendar optional); structured notes; document templates with versions and variables; PDF engine; meeting summary PDF |
+| **4. Commercial** | Proposals and quotations with versions, line items, server totals, acceptance; immutable accepted versions; change requests |
+| **5. Signatures** | Signature requests, signatories, typed/drawn/uploaded signing, OTP verification, evidence, final signed PDF, verification page |
+| **6. Billing and payments** | Invoices (advance, milestone, final, recurring), atomic numbering, tax configuration, manual payment submissions and verification, Razorpay orders, checkout, webhooks, receipts, refunds |
+| **7. Delivery** | R2 storage, deliverables with versions, approvals per version, revision tracking, support requests, retainers |
+| **8. Hardening** | Dashboard metrics, onboarding forms per service, reminders, audit review screens, full lifecycle Playwright test, security tests, performance and accessibility checks, deployment, backup and recovery documents |
+
+## 4. Accounts needed (only when we deploy, not for development)
+
+| Service | Why | Who creates it |
+|---|---|---|
+| Neon | Production PostgreSQL | You |
+| Cloudflare R2 | Private file storage | You |
+| Razorpay | Test keys first, live keys only after approval | You |
+| Brevo | Already exists; same account | Done |
+| Hosting | See section 6 | You decide |
+
+## 5. Assumptions (reversible, documented)
+
+- Currency INR by default; amounts in paise. GST is off until you configure your GSTIN and rates in Settings.
+- One admin account (the owner). The data model allows more admins later without an employee portal.
+- Client contact persons each get their own sign-in for the same client company; all see the same company records.
+- Timezone Asia/Kolkata by default, stored in UTC.
+
+## 6. Hosting decision needed
+
+Vercel's Hobby plan is restricted to non-commercial personal use, so a business portal (and the business website) belongs on Vercel Pro or on another host that allows commercial use. Options are listed in the chat message that accompanies this plan. Development continues locally meanwhile.

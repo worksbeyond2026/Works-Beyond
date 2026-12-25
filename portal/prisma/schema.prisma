@@ -1,0 +1,342 @@
+// Works Beyond Client Portal: database schema.
+// Conventions: tables and columns are snake_case in PostgreSQL; ids are random strings (cuid);
+// money is BIGINT minor units (paise); every timestamp is UTC.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Identity (tables required by Better Auth) ────────────────────────────────
+
+enum Role {
+  ADMIN
+  CLIENT
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+model User {
+  id               String     @id @default(cuid())
+  name             String
+  email            String     @unique
+  emailVerified    Boolean    @default(false) @map("email_verified")
+  image            String?
+  role             Role       @default(CLIENT)
+  status           UserStatus @default(INVITED)
+  twoFactorEnabled Boolean?   @default(false) @map("two_factor_enabled")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  sessions      Session[]
+  accounts      Account[]
+  twoFactors    TwoFactor[]
+  contact       ClientContact?
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+model TwoFactor {
+  id                      String    @id @default(cuid())
+  secret                  String
+  backupCodes             String    @map("backup_codes")
+  userId                  String    @map("user_id")
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0) @map("failed_verification_count")
+  lockedUntil             DateTime? @map("locked_until")
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([secret])
+  @@map("two_factors")
+}
+
+model RateLimit {
+  id          String @id @default(cuid())
+  key         String @unique
+  count       Int
+  lastRequest BigInt @map("last_request")
+
+  @@map("rate_limits")
+}
+
+// ─── Clients ──────────────────────────────────────────────────────────────────
+
+enum ClientStatus {
+  NEW
+  ONBOARDING
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum ContactChannel {
+  EMAIL
+  PHONE
+  WHATSAPP
+}
+
+model Client {
+  id                 String         @id @default(cuid())
+  /// Human reference, e.g. WB-C-0007. Allocated atomically from Counter.
+  reference          String         @unique
+  companyName        String         @map("company_name")
+  /// Lower-cased, whitespace-collapsed company name, for duplicate detection.
+  companyKey         String         @map("company_key")
+  industry           String?
+  website            String?
+  email              String
+  /// Lower-cased email for duplicate detection.
+  emailKey           String         @unique @map("email_key")
+  phone              String?
+  altPhone           String?        @map("alt_phone")
+  addressLine1       String?        @map("address_line1")
+  addressLine2       String?        @map("address_line2")
+  city               String?
+  state              String?
+  postalCode         String?        @map("postal_code")
+  country            String         @default("IN")
+  gstin              String?        @unique
+  registrationNumber String?        @map("registration_number")
+  source             String?
+  preferredChannel   ContactChannel @default(EMAIL) @map("preferred_channel")
+  servicesRequested  String[]       @default([]) @map("services_requested")
+  status             ClientStatus   @default(NEW)
+  /// Internal only. Never returned to the client portal.
+  internalNotes      String?        @map("internal_notes")
+  archivedAt         DateTime?      @map("archived_at")
+  /// Optimistic concurrency: incremented on every update.
+  version            Int            @default(1)
+  createdById        String?        @map("created_by_id")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  contacts ClientContact[]
+
+  @@index([status, createdAt])
+  @@index([companyKey])
+  @@map("clients")
+}
+
+enum ContactStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+model ClientContact {
+  id          String             @id @default(cuid())
+  clientId    String             @map("client_id")
+  /// The sign-in account. Created at invitation time, inactive until the invitation is accepted.
+  userId      String?            @unique @map("user_id")
+  name        String
+  email       String
+  emailKey    String             @unique @map("email_key")
+  phone       String?
+  designation String?
+  isPrimary   Boolean            @default(false) @map("is_primary")
+  status      ContactStatus      @default(INVITED)
+  activatedAt DateTime?          @map("activated_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+  client      Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  user        User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  invitations ClientInvitation[]
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+model ClientInvitation {
+  id          String        @id @default(cuid())
+  contactId   String        @map("contact_id")
+  /// SHA-256 of the token. The token itself exists only in the email link.
+  tokenHash   String        @unique @map("token_hash")
+  expiresAt   DateTime      @map("expires_at")
+  acceptedAt  DateTime?     @map("accepted_at")
+  revokedAt   DateTime?     @map("revoked_at")
+  createdById String?       @map("created_by_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  contact     ClientContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId, createdAt])
+  @@map("client_invitations")
+}
+
+// ─── Platform ─────────────────────────────────────────────────────────────────
+
+/// Gap-free, concurrency-safe numbering (clients, projects, invoices...). Incremented with UPDATE ... RETURNING.
+model Counter {
+  key   String @id
+  value Int    @default(0)
+
+  @@map("counters")
+}
+
+/// Business configuration editable from the admin panel (company details, numbering formats...).
+/// Secrets are never stored here; they live in server environment variables.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by")
+
+  @@map("settings")
+}
+
+/// Append-only security and business audit trail. UPDATE and DELETE are blocked by a trigger.
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  at         DateTime @default(now())
+  actorId    String?  @map("actor_id")
+  actorRole  String?  @map("actor_role")
+  action     String
+  entityType String?  @map("entity_type")
+  entityId   String?  @map("entity_id")
+  clientId   String?  @map("client_id")
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  requestId  String?  @map("request_id")
+  /// Small structured context. Never secrets, tokens, OTPs or passwords.
+  details    Json?
+
+  @@index([clientId, at])
+  @@index([entityType, entityId, at])
+  @@index([action, at])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  kind      String
+  title     String
+  body      String?
+  href      String?
+  /// Prevents the same event notifying twice.
+  dedupeKey String?   @unique @map("dedupe_key")
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+enum EmailStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  BOUNCED
+  FAILED
+}
+
+model EmailMessage {
+  id                String      @id @default(cuid())
+  template          String
+  toEmail           String      @map("to_email")
+  subject           String
+  /// Template variables. Never contains OTPs, tokens or passwords (those are sent directly, not queued).
+  payload           Json
+  status            EmailStatus @default(QUEUED)
+  dedupeKey         String?     @unique @map("dedupe_key")
+  providerMessageId String?     @map("provider_message_id")
+  attempts          Int         @default(0)
+  lastError         String?     @map("last_error")
+  clientId          String?     @map("client_id")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  sentAt            DateTime?   @map("sent_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([clientId, createdAt])
+  @@map("email_messages")
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  DEAD
+}
+
+/// Durable outbox and job queue. Written in the same transaction as the business change that causes it.
+model Job {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  status      JobStatus @default(PENDING)
+  runAt       DateTime  @default(now()) @map("run_at")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(6) @map("max_attempts")
+  lockedUntil DateTime? @map("locked_until")
+  lockedBy    String?   @map("locked_by")
+  lastError   String?   @map("last_error")
+  /// Idempotency: the same logical job is enqueued only once.
+  dedupeKey   String?   @unique @map("dedupe_key")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  completedAt DateTime? @map("completed_at")
+
+  @@index([status, runAt])
+  @@map("jobs")
+}

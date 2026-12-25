@@ -1,0 +1,41 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { db } from "@/server/db";
+import { Logo } from "./ui";
+import { SignOutButton } from "./SignOutButton";
+import { NavLink } from "./NavLink";
+
+const NAV = [
+  { href: "/admin", label: "Overview", exact: true },
+  { href: "/admin/clients", label: "Clients" },
+  { href: "/admin/notifications", label: "Notifications" },
+  { href: "/admin/security", label: "Security" },
+];
+
+export async function AdminShell({ userId, name, children }: { userId: string; name: string; children: ReactNode }) {
+  const unread = await db.notification.count({ where: { userId, readAt: null } });
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
+      <aside className="card-dark !rounded-none lg:sticky lg:top-0 lg:h-dvh lg:!rounded-r-[2rem]">
+        <div className="flex items-center justify-between gap-4 px-5 py-4 lg:block lg:px-7 lg:py-8">
+          <Link href="/admin" aria-label="Admin overview"><Logo tone="dark" className="h-9 w-auto lg:h-11" /></Link>
+          <p className="hidden text-xs font-semibold uppercase tracking-[.16em] text-orange lg:mt-3 lg:block">Admin panel</p>
+        </div>
+        <nav aria-label="Admin" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:grid lg:gap-1 lg:px-4">
+          {NAV.map((n) => (
+            <NavLink key={n.href} href={n.href} exact={n.exact} className="flex items-center justify-between gap-3 rounded-full px-4 py-2.5 text-[.95rem] font-medium text-mist transition-colors hover:bg-white/[.07] hover:text-white" activeClassName="!bg-white/[.1] !text-white">
+              <span>{n.label}</span>
+              {n.href === "/admin/notifications" && unread > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-orange px-1.5 text-[.7rem] font-bold text-white" aria-label={`${unread} unread`}>{unread}</span> : null}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="hidden px-7 lg:absolute lg:bottom-8 lg:block">
+          <p className="text-sm text-mist">Signed in as</p>
+          <p className="mt-1 font-semibold text-white">{name}</p>
+          <div className="mt-4"><SignOutButton to="/admin/sign-in" className="btn btn-sm bg-white/[.08] text-white hover:bg-white/[.14]" /></div>
+        </div>
+      </aside>
+      <main id="main" className="mx-auto w-full max-w-[78rem] px-4 py-8 sm:px-6 lg:px-10 lg:py-12">{children}</main>
+    </div>
+  );
+}

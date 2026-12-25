@@ -1,0 +1,115 @@
+import "server-only";
+
+/**
+ * Branded transactional emails for the portal, in the website's v3 "Soft Studio" look:
+ * light canvas, white rounded card with a soft orange glow, black pill buttons.
+ * Table layout and inline styles for email clients; every dynamic value is escaped.
+ * Copy rule for the brand: no dash characters in visible text.
+ */
+
+const INK = "#0D0D0F";
+const ORANGE = "#F2521D";
+const CANVAS = "#ECECEE";
+const SLATE = "#5E5E66";
+const LINE = "#E6E6EA";
+const FONT = "'Urbanist','Helvetica Neue',Helvetica,Arial,sans-serif";
+const LOGO = "https://www.worksbeyond.com/brand/email/logo-white.png";
+
+export const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const first = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+type Rendered = { subject: string; html: string; text: string };
+
+function layout(opts: { preheader: string; heading: string; body: string; cta?: { label: string; url: string }; footnote?: string }) {
+  const button = opts.cta
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 8px;"><tr><td style="border-radius:999px;background:${INK};">
+        <a href="${esc(opts.cta.url)}" style="display:inline-block;padding:15px 28px;font-family:${FONT};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:999px;">${esc(opts.cta.label)} &rarr;</a>
+      </td></tr></table>`
+    : "";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(opts.heading)}</title></head>
+<body style="margin:0;padding:0;background:${CANVAS};">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${esc(opts.preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${CANVAS};"><tr><td align="center" style="padding:28px 14px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
+    <tr><td style="padding:0 0 14px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="background:${INK};border-radius:999px;"><tr><td style="padding:12px 22px;"><img src="${LOGO}" width="150" alt="Works Beyond" style="display:block;border:0;height:auto;"></td></tr></table>
+    </td></tr>
+    <tr><td style="background:#ffffff;background-image:radial-gradient(70% 60% at 100% 0%,rgba(242,82,29,.18) 0%,rgba(242,82,29,.05) 45%,rgba(255,255,255,0) 70%);border-radius:28px;padding:40px 36px;font-family:${FONT};color:${INK};">
+      <p style="margin:0 0 14px;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:${ORANGE};">Client portal</p>
+      <h1 style="margin:0 0 18px;font-size:28px;line-height:1.15;font-weight:600;letter-spacing:-.02em;">${esc(opts.heading)}</h1>
+      <div style="font-size:16px;line-height:1.65;color:#2B2B30;">${opts.body}</div>
+      ${button}
+      ${opts.footnote ? `<div style="height:1px;background:${LINE};margin:28px 0 18px;"></div><p style="margin:0;font-size:13px;line-height:1.6;color:${SLATE};">${opts.footnote}</p>` : ""}
+    </td></tr>
+    <tr><td style="padding:18px 8px;font-family:${FONT};font-size:12px;line-height:1.6;color:${SLATE};text-align:center;">
+      Works Beyond &middot; From Idea to Impact &middot; Hyderabad, India<br>This is a transactional email about your account. Please do not share it.
+    </td></tr>
+  </table>
+</td></tr></table></body></html>`;
+}
+
+/* ── Sent directly (never stored): one-time codes and reset links ─────────────── */
+
+export function otpEmail({ name, otp }: { name: string; otp: string }): Rendered {
+  const html = layout({
+    preheader: `Your Works Beyond sign in code is ${otp}`,
+    heading: "Your sign in code",
+    body: `<p style="margin:0 0 18px;">Hi ${esc(first(name))}, use this code to sign in to your Works Beyond client portal.</p>
+      <p style="margin:0;font-size:38px;font-weight:700;letter-spacing:.28em;color:${INK};font-family:${FONT};">${esc(otp)}</p>`,
+    footnote: "The code works once and expires in 10 minutes. If you did not try to sign in, you can ignore this email.",
+  });
+  return { subject: `${otp} is your Works Beyond sign in code`, html, text: `Hi ${first(name)},\n\nYour Works Beyond sign in code is ${otp}\n\nIt works once and expires in 10 minutes. If you did not try to sign in, ignore this email.` };
+}
+
+export function passwordResetEmail({ name, url }: { name: string; url: string }): Rendered {
+  const html = layout({
+    preheader: "Reset your Works Beyond admin password",
+    heading: "Reset your password",
+    body: `<p style="margin:0;">Hi ${esc(first(name))}, a password reset was requested for your Works Beyond admin account.</p>`,
+    cta: { label: "Choose a new password", url },
+    footnote: "This link works once and expires in 30 minutes. All signed in sessions are signed out after the reset. If you did not ask for this, you can ignore this email and your password stays the same.",
+  });
+  return { subject: "Reset your Works Beyond admin password", html, text: `Hi ${first(name)},\n\nReset your Works Beyond admin password: ${url}\n\nThe link works once and expires in 30 minutes.` };
+}
+
+/* ── Queued templates (content stored in email_messages) ──────────────────────── */
+
+type Templates = {
+  "client.invitation": { name: string; companyName: string; reference: string; url: string; expiresOn: string };
+  "admin.contact-activated": { contactName: string; companyName: string; reference: string; url: string };
+};
+export type TemplateName = keyof Templates;
+export type TemplateData<T extends TemplateName> = Templates[T];
+
+const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
+  "client.invitation": (d) => ({
+    subject: `Welcome to Works Beyond, ${first(d.name)}: activate your client portal`,
+    html: layout({
+      preheader: "Your private Works Beyond client portal is ready",
+      heading: `Welcome to Works Beyond, ${first(d.name)}`,
+      body: `<p style="margin:0 0 14px;">We are delighted to be working with <strong>${esc(d.companyName)}</strong>.</p>
+        <p style="margin:0 0 14px;">Your private client portal is where everything for your project lives: requirements, meetings, proposals, agreements, invoices, files and updates, in one secure place.</p>
+        <p style="margin:0;">Your client reference is <strong>${esc(d.reference)}</strong>.</p>`,
+      cta: { label: "Activate my portal", url: d.url },
+      footnote: `This invitation is personal to you, works once and expires on ${esc(d.expiresOn)}. There is no password: each time you sign in we email you a one time code.`,
+    }),
+    text: `Welcome to Works Beyond, ${first(d.name)}.\n\nYour private client portal for ${d.companyName} is ready. Client reference: ${d.reference}\n\nActivate it here: ${d.url}\n\nThe invitation works once and expires on ${d.expiresOn}.`,
+  }),
+  "admin.contact-activated": (d) => ({
+    subject: `${d.contactName} activated the portal for ${d.companyName}`,
+    html: layout({
+      preheader: `${d.companyName} is now active in the client portal`,
+      heading: "Client portal activated",
+      body: `<p style="margin:0;"><strong>${esc(d.contactName)}</strong> from <strong>${esc(d.companyName)}</strong> (${esc(d.reference)}) has activated their client portal.</p>`,
+      cta: { label: "Open the client", url: d.url },
+    }),
+    text: `${d.contactName} from ${d.companyName} (${d.reference}) activated their client portal.\n${d.url}`,
+  }),
+};
+
+export function renderTemplate<T extends TemplateName>(name: T, data: Templates[T]): Rendered {
+  const fn = render[name] as (d: Templates[T]) => Rendered;
+  if (!fn) throw new Error(`unknown email template ${String(name)}`);
+  return fn(data);
+}

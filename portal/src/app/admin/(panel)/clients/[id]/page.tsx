@@ -1,0 +1,159 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound as nextNotFound } from "next/navigation";
+import { requireAdmin } from "@/server/auth/session";
+import { getClientForAdmin } from "@/server/clients/service";
+import { statusTransitions } from "@/server/clients/schema";
+import { AppError } from "@/server/errors";
+import { ACTION_LABEL, StatusBadge, formatDate, statusLabel } from "@/components/ui";
+import { ClientForm } from "../ClientForm";
+import { addContactAction, setStatusAction, updateClientAction } from "../actions";
+import { AddContactForm, ContactActions, StatusForm } from "./ClientControls";
+
+export const metadata: Metadata = { title: "Client" };
+
+const SERVICE_NAMES: Record<string, string> = {
+  branding: "Branding", "ui-ux-design": "UI/UX design", websites: "Websites", "mobile-apps": "Mobile apps",
+  software: "Custom software", "ai-automation": "AI automation", "video-editing": "Video editing", "digital-marketing": "Digital marketing",
+};
+
+const COUNTRY: Record<string, string> = { IN: "India", AE: "United Arab Emirates", US: "United States", GB: "United Kingdom", SG: "Singapore", AU: "Australia", CA: "Canada" };
+
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; tab?: string }> }) {
+  const admin = await requireAdmin();
+  const { id } = await params;
+  const { created, tab } = await searchParams;
+  let data;
+  try {
+    data = await getClientForAdmin(admin, id);
+  } catch (e) {
+    if (e instanceof AppError && e.code === "NOT_FOUND") nextNotFound();
+    throw e;
+  }
+  const { client: c, timeline, emails } = data;
+  const editing = tab === "edit";
+  const place = [c.city, c.state].filter(Boolean).join(", ");
+
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/clients" className="hover:text-ink">Clients</Link> <span aria-hidden>/</span> {c.reference}</nav>
+
+      {created ? <p role="status" className="alert alert-success mb-5">Client registered as {c.reference}. {c.contacts[0]?.invitations[0] ? "The portal invitation is on its way." : "No invitation was sent yet."}</p> : null}
+
+      <header className="card-dark relative overflow-hidden p-7 md:p-10">
+        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p className="eyebrow">{c.reference}</p>
+            <h1 className="mt-2 text-[clamp(2rem,4vw,3.1rem)] font-semibold leading-[1.02]">{c.companyName}</h1>
+            <p className="mt-3 text-mist">{[c.industry, place].filter(Boolean).join(" · ") || "Details to be added"}</p>
+            {c.servicesRequested.length ? (
+              <ul className="mt-5 flex flex-wrap gap-2" aria-label="Services requested">
+                {c.servicesRequested.map((s) => <li key={s} className="rounded-full bg-white/[.08] px-3.5 py-1.5 text-sm text-white">{SERVICE_NAMES[s] ?? s}</li>)}
+              </ul>
+            ) : null}
+          </div>
+          <div className="flex flex-col items-start gap-3 md:items-end">
+            <StatusBadge status={c.status} />
+            <span className="text-sm text-mist">Registered {formatDate(c.createdAt)}</span>
+          </div>
+        </div>
+      </header>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
+        <div className="grid min-w-0 content-start gap-6">
+          <div className="flex gap-2" role="tablist" aria-label="Client views">
+            <Link href={`/admin/clients/${c.id}`} role="tab" aria-selected={!editing} className={`btn btn-sm ${!editing ? "btn-dark" : "btn-light"}`}>Overview</Link>
+            <Link href={`/admin/clients/${c.id}?tab=edit`} role="tab" aria-selected={editing} className={`btn btn-sm ${editing ? "btn-dark" : "btn-light"}`}>Edit details</Link>
+          </div>
+
+          {editing ? (
+            <ClientForm mode="edit" action={updateClientAction.bind(null, c.id)} values={c} />
+          ) : (
+            <>
+              <section className="card p-6 md:p-8" aria-labelledby="contacts-h">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 id="contacts-h" className="text-xl font-semibold">Contacts and portal access</h2>
+                </div>
+                <ul className="mt-5 grid gap-3">
+                  {c.contacts.map((p) => {
+                    const inv = p.invitations[0];
+                    const invState = p.status === "ACTIVE" ? `Activated ${p.activatedAt ? formatDate(p.activatedAt) : ""}`
+                      : !inv ? "No invitation sent"
+                      : inv.revokedAt ? "Invitation withdrawn"
+                      : inv.expiresAt < new Date() ? `Invitation expired ${formatDate(inv.expiresAt)}`
+                      : `Invited ${formatDate(inv.createdAt)}, expires ${formatDate(inv.expiresAt)}`;
+                    return (
+                      <li key={p.id} className="flex flex-col gap-4 rounded-2xl bg-panel p-5 md:flex-row md:items-center md:justify-between">
+                        <div className="min-w-0">
+                          <p className="font-semibold">{p.name}{p.isPrimary ? <span className="ml-2 text-xs font-bold uppercase tracking-wider text-ember">Primary</span> : null}</p>
+                          <p className="truncate text-sm text-slate">{p.email}{p.phone ? ` · ${p.phone}` : ""}{p.designation ? ` · ${p.designation}` : ""}</p>
+                          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm"><StatusBadge status={p.status} /><span className="text-slate">{invState}</span></p>
+                        </div>
+                        <ContactActions clientId={c.id} contactId={p.id} status={p.status} archived={c.status === "ARCHIVED"} />
+                      </li>
+                    );
+                  })}
+                </ul>
+                {c.status !== "ARCHIVED" ? <AddContactForm action={addContactAction.bind(null, c.id)} /> : null}
+              </section>
+
+              <section className="card p-6 md:p-8" aria-labelledby="details-h">
+                <h2 id="details-h" className="text-xl font-semibold">Business details</h2>
+                <dl className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                  {[
+                    ["Business email", c.email], ["Business phone", c.phone], ["Alternate phone", c.altPhone],
+                    ["Website", c.website], ["Preferred communication", statusLabel(c.preferredChannel)], ["Source", c.source],
+                    ["Address", c.addressLine1 || c.city ? [c.addressLine1, c.addressLine2, c.city, c.state, c.postalCode, COUNTRY[c.country] ?? c.country].filter(Boolean).join(", ") : null],
+                    ["GSTIN", c.gstin], ["Registration number", c.registrationNumber],
+                  ].map(([k, v]) => (
+                    <div key={k}><dt className="text-sm text-slate">{k}</dt><dd className="mt-1 break-words font-medium">{v || <span className="text-mist">Not added</span>}</dd></div>
+                  ))}
+                </dl>
+                {c.internalNotes ? (
+                  <div className="mt-6 rounded-2xl bg-[#fff8f3] p-5">
+                    <p className="text-sm font-semibold text-ember">Internal notes (not visible to the client)</p>
+                    <p className="mt-2 whitespace-pre-wrap text-[.95rem]">{c.internalNotes}</p>
+                  </div>
+                ) : null}
+              </section>
+            </>
+          )}
+        </div>
+
+        <aside className="grid content-start gap-6">
+          <section className="card p-6" aria-labelledby="status-h">
+            <h2 id="status-h" className="text-lg font-semibold">Status</h2>
+            <StatusForm action={setStatusAction.bind(null, c.id)} current={c.status} options={statusTransitions[c.status]} />
+          </section>
+
+          <section className="card p-6" aria-labelledby="timeline-h">
+            <h2 id="timeline-h" className="text-lg font-semibold">Timeline</h2>
+            <ol className="mt-4 grid gap-4 border-l border-line pl-5">
+              {timeline.map((t) => (
+                <li key={String(t.id)} className="relative">
+                  <span aria-hidden className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-orange ring-4 ring-white" />
+                  <p className="text-[.95rem] font-medium">{ACTION_LABEL[t.action] ?? t.action}</p>
+                  <p className="text-xs text-slate">{formatDate(t.at, true)} · {t.actorRole === "CLIENT" ? "Client" : t.actorRole === "ADMIN" ? "Admin" : "System"}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section className="card p-6" aria-labelledby="emails-h">
+            <h2 id="emails-h" className="text-lg font-semibold">Emails</h2>
+            {emails.length ? (
+              <ul className="mt-4 grid gap-3">
+                {emails.map((m) => (
+                  <li key={m.id} className="text-sm">
+                    <p className="font-medium">{m.subject}</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-slate"><StatusBadge status={m.status} />{formatDate(m.createdAt, true)}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="mt-3 text-sm text-slate">No emails yet.</p>}
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}

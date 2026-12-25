@@ -1,0 +1,82 @@
+/* eslint-disable @next/next/no-img-element -- brand SVGs are vector */
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+export function Logo({ tone = "dark", className = "h-9 w-auto" }: { tone?: "dark" | "light"; className?: string }) {
+  return <img src={tone === "dark" ? "/brand/logo-primary-dark.svg" : "/brand/logo-primary-light.svg"} alt="Works Beyond" width={1905} height={520} className={className} />;
+}
+
+const STATUS_STYLE: Record<string, string> = {
+  NEW: "bg-[#eef0ff] text-[#3b45b8]",
+  ONBOARDING: "bg-[#fff3e6] text-[#a4520a]",
+  ACTIVE: "bg-[#e9f6ef] text-[#1f7a4d]",
+  INACTIVE: "bg-[#f1f1f3] text-[#606067]",
+  ARCHIVED: "bg-[#f1f1f3] text-[#7b7b82]",
+  INVITED: "bg-[#fff3e6] text-[#a4520a]",
+  DISABLED: "bg-[#fdeceb] text-[#b42318]",
+  QUEUED: "bg-[#f1f1f3] text-[#606067]",
+  SENDING: "bg-[#eef0ff] text-[#3b45b8]",
+  SENT: "bg-[#e9f6ef] text-[#1f7a4d]",
+  DELIVERED: "bg-[#e9f6ef] text-[#1f7a4d]",
+  BOUNCED: "bg-[#fdeceb] text-[#b42318]",
+  FAILED: "bg-[#fdeceb] text-[#b42318]",
+};
+
+export const statusLabel = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
+
+export function StatusBadge({ status, label }: { status: string; label?: string }) {
+  return <span className={`badge ${STATUS_STYLE[status] ?? "bg-[#f1f1f3] text-[#606067]"}`}>{label ?? statusLabel(status)}</span>;
+}
+
+export function PageHead({ eyebrow, title, intro, actions }: { eyebrow?: string; title: string; intro?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="mb-8 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+      <div>
+        {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
+        <h1 className="mt-2 text-[clamp(1.9rem,3.2vw,2.6rem)] font-semibold leading-[1.05]">{title}</h1>
+        {intro ? <p className="mt-3 max-w-[60ch] text-slate">{intro}</p> : null}
+      </div>
+      {actions ? <div className="flex flex-wrap gap-2.5">{actions}</div> : null}
+    </div>
+  );
+}
+
+export function EmptyState({ title, body, action }: { title: string; body: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="grid place-items-center px-6 py-14 text-center">
+      <span aria-hidden className="mb-5 grid h-14 w-14 place-items-center rounded-full bg-panel">
+        <span className="h-3 w-3 rounded-full bg-orange shadow-[0_0_18px_rgb(242_82_29/.7)]" />
+      </span>
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="mt-2 max-w-[44ch] text-slate">{body}</p>
+      {action ? <div className="mt-6">{action}</div> : null}
+    </div>
+  );
+}
+
+export function Stat({ label, value, note, href, dark }: { label: string; value: ReactNode; note?: string; href?: string; dark?: boolean }) {
+  const inner = (
+    <>
+      <span className={`text-sm font-semibold ${dark ? "text-mist" : "text-slate"}`}>{label}</span>
+      <span className="mt-4 block text-[2.6rem] font-semibold leading-none tracking-[-0.04em]">{value}</span>
+      {note ? <span className={`mt-3 block text-sm ${dark ? "text-mist" : "text-slate"}`}>{note}</span> : null}
+    </>
+  );
+  const cls = `${dark ? "card-dark" : "card"} block p-6 transition-transform duration-300 ${href ? "hover:-translate-y-0.5" : ""}`;
+  return href ? <Link href={href} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>;
+}
+
+export const formatDate = (d: Date | string, withTime = false) =>
+  new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", ...(withTime ? { timeStyle: "short" } : {}) }).format(new Date(d));
+
+/** Human labels for audit actions shown in timelines. */
+export const ACTION_LABEL: Record<string, string> = {
+  "client.created": "Client registered",
+  "client.updated": "Details updated",
+  "client.status.changed": "Status changed",
+  "client.invitation.sent": "Portal invitation sent",
+  "client.invitation.accepted": "Portal activated",
+  "client.contact.added": "Contact added",
+  "client.contact.enabled": "Contact access turned on",
+  "client.contact.disabled": "Contact access turned off",
+};

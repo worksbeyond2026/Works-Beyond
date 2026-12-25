@@ -1,0 +1,99 @@
+# Works Beyond Portal: development guide
+
+The portal is a separate Next.js app in `website/portal`, planned for `app.worksbeyond.com`.
+It never shares code, cookies or a database with the public website.
+
+## Stack
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| App | Next.js 16.5 (App Router, server actions), React 19, TypeScript strict | Same as the website |
+| Database | PostgreSQL with Prisma 7.10 (`@prisma/adapter-pg`) | Better Auth 1.7 supports Prisma up to 7 |
+| Auth | Better Auth 1.7: password plus TOTP for admins, email one time codes for clients | Free, self hosted, no per user fees |
+| Email | Brevo API, any SMTP, or local files (development only) | Brevo is already used by the website |
+| Validation | Zod 4 on the server for every input | One rule set for actions and services |
+| Tests | `node:test` plus `playwright-core` driving the installed Chrome | No browser download, no paid service |
+
+Forms use React server actions with `useActionState` instead of React Hook Form, to keep dependencies down.
+
+## First time setup (Windows)
+
+1. Install PostgreSQL 16 or newer. The examples use a private cluster in `portal/.pgdata` on port 5433:
+
+   ```powershell
+   initdb -D .pgdata -U portal --auth=trust -E UTF8 --locale=C
+   pg_ctl -D .pgdata -o "-p 5433 -c listen_addresses=localhost" -l .pgdata/server.log start
+   psql -h localhost -p 5433 -U portal -d postgres -c "create database wb_portal" -c "create database wb_portal_test"
+   ```
+
+   Trust authentication is only acceptable because the cluster listens on localhost. Never use it on a server.
+
+2. Copy `.env.example` to `.env` and fill it in. For local work set `APP_ENV=local`, `PORTAL_URL=http://localhost:3200`
+   and `MAIL_TRANSPORT=file`. Generate secrets with
+   `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+3. `npm install`, then `npm run db:deploy` (applies migrations) and `npm run db:seed` (creates the first admin from
+   `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_INITIAL_PASSWORD`; it refuses if an admin already exists).
+4. `npm run dev` and open http://localhost:3200/admin/sign-in. The first sign in asks you to set up two factor.
+
+With `MAIL_TRANSPORT=file`, every email (invitations, sign in codes) is written to `.storage/mail/*.json`.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` / `npm run build` / `npm start` | Port 3200 |
+| `npm run db:migrate` | Create a new migration during development |
+| `npm run db:deploy` | Apply migrations (safe, never drops data) |
+| `npm run db:seed` | Create the first admin |
+| `npm test` | Full end to end suite (build first) |
+| `SCREENSHOTS=1 npm test` | Also saves key screens to `test-results/` |
+
+## Tests
+
+`npm test` needs a production build (`npm run build`) and `.env.test`, a copy of `.env` with `APP_ENV=test`,
+`PORTAL_URL=http://127.0.0.1:3201` and a `DATABASE_URL` whose database name contains `wb_portal_test`.
+
+Each run creates a brand new database `wb_portal_test_run_<timestamp>` next to it, applies the migrations with
+`migrate deploy`, seeds an admin, starts the built app on port 3201, runs the suite in Chrome and over HTTP, and then
+drops only that run database. Existing databases are never reset or truncated.
+
+Covered today: security headers and nonce CSP, route guards and forged cookies, sign up lockout, admin password plus
+TOTP (including that a password alone gives no session), sign in rate limits, no email codes for admins, client
+registration in the browser (reference numbers, duplicate email, similar name confirmation, values kept after an
+error), invitation emails, invitation links not being used up by viewing, single use invitations, client email code
+sign in, wrong code limits, tenant isolation (client A cannot see client B or reach any admin page), turning off
+access ending sessions at once, audit log immutability, concurrent numbering, and the email queue delivering
+everything.
+
+## Security model
+
+* **Authorization is on the server, every time.** Pages call `requireAdmin()` or `requireClient()`; services call
+  `assertAdmin()` or scope queries to the actor's own `clientId`. A client ID from the browser is never trusted.
+  Layouts are not relied on, because Next.js does not rerun them on every navigation.
+* **Sessions are checked against the database on each request**, so disabling a contact, archiving a client or a
+  suspended account takes effect immediately.
+* **Admins**: password (12+ characters, scrypt) plus TOTP, mandatory. Backup codes are shown once.
+* **Clients**: no passwords. Invitation links are 256 bit random tokens stored only as SHA-256 hashes, valid 7 days,
+  single use, and used only by pressing the button (so email scanners opening the link cannot use it).
+  Sign in codes are 6 digits, hashed at rest, 10 minutes, 3 attempts.
+* **No account enumeration**: unknown emails get the same responses as real ones.
+* **Rate limits** are stored in PostgreSQL so they hold across serverless instances. They key on the client IP from
+  `x-forwarded-for`, which is only trustworthy behind a proxy that sets it (Vercel does). On any other host, configure
+  the proxy to overwrite that header.
+* **Headers**: per request nonce CSP with `strict-dynamic`, HSTS, frame denial, `no-store` caching, `noindex`.
+* **Audit log** is append only, enforced by a database trigger that blocks UPDATE, DELETE and TRUNCATE.
+* **Durable work** (emails now; PDFs, reminders and webhooks later) goes through the `jobs` table, created in the same
+  transaction as the change that caused it. Workers lease jobs with `FOR UPDATE SKIP LOCKED`, retry with backoff and
+  mark a job DEAD after its last attempt. `after()` only speeds things up; `/api/jobs/tick` (Bearer `CRON_SECRET`)
+  is the guaranteed path and must be called by a scheduler every few minutes in production.
+* **Environment**: validated at start up; errors list variable names, never values. `APP_ENV=production` is required
+  on the live host. File email is refused unless `APP_ENV` is local or test and the URL is localhost.
+
+## Production checklist (not done yet: needs the owner's approval)
+
+* Choose hosting that allows commercial use (Vercel Hobby does not), and a managed PostgreSQL.
+* Set every variable from `.env.example` with `APP_ENV=production`, a real Brevo key and a fresh `BETTER_AUTH_SECRET`.
+* Run `npm run db:deploy`, then `npm run db:seed` once with a strong temporary password; sign in, set up two factor,
+  then change the password.
+* Schedule `GET /api/jobs/tick` with `Authorization: Bearer <CRON_SECRET>` every 5 minutes.
+* Point `app.worksbeyond.com` at the host. Do not link the portal from the public site until this checklist is done.
