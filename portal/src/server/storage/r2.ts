@@ -56,3 +56,19 @@ export async function inspectObject(t: S3Target, key: string, maxBytes: number) 
   }
   return { size, sha256: hash.digest("hex"), head: Buffer.concat(head) };
 }
+
+/** Server side write of a small object the app made itself (PDFs, signature images, payment proofs). */
+export async function putObject(t: S3Target, key: string, bytes: Uint8Array, contentType: string) {
+  const res = await fetch(presign(t, { method: "PUT", key, expiresSeconds: 300 }), { method: "PUT", headers: { "content-type": contentType }, body: Buffer.from(bytes), signal: AbortSignal.timeout(60_000) });
+  if (!res.ok) throw new Error(`storage write failed: ${res.status}`);
+}
+
+/** Server side read of a whole object, refused above maxBytes. */
+export async function getObject(t: S3Target, key: string, maxBytes: number) {
+  const res = await fetch(presign(t, { method: "GET", key, expiresSeconds: 300 }), { signal: AbortSignal.timeout(60_000) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`storage read failed: ${res.status}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength > maxBytes) throw new Error("stored object is larger than expected");
+  return bytes;
+}
