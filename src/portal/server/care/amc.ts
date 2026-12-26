@@ -128,7 +128,8 @@ async function versionData(tx: Tx, clientId: string, raw: unknown) {
   const inclusions = v.inclusions !== undefined ? lines(v.inclusions) : plan?.inclusions ?? s.inclusions;
   if (!inclusions.length) throw new AppError("INVALID", "List what is included, one per line.", { inclusions: "One per line." });
   const exclusions = v.exclusions !== undefined ? lines(v.exclusions) : plan?.exclusions ?? s.exclusions;
-  for (const id of v.assetIds) if (!(await tx.digitalAsset.findFirst({ where: { id, clientId, archivedAt: null }, select: { id: true } }))) throw new AppError("INVALID", "Choose this client's own websites.", { assetIds: "Not this client's asset." });
+  const assetIds = [...new Set(v.assetIds)];
+  if (assetIds.length && (await tx.digitalAsset.count({ where: { id: { in: assetIds }, clientId, archivedAt: null } })) !== assetIds.length) throw new AppError("INVALID", "Choose this client's own websites.", { assetIds: "Not this client's asset." });
   if (v.documentId && !(await tx.document.findFirst({ where: { id: v.documentId, clientId }, select: { id: true } }))) throw new AppError("INVALID", "Choose one of this client's documents.", { documentId: "Not this client's document." });
   const terms = { planName: plan?.name ?? "Website Care", feeMinor, discountMinor, discountReason: discountMinor > 0n ? v.discountReason! : null, currency: "INR", allowance: v.allowance ?? plan?.allowance ?? s.defaultAllowance, inclusions, exclusions, minorDefinition: s.minorDefinition, needsAcceptance: v.needsAcceptance };
   return { v, plan, terms: { ...terms, contentHash: hashTerms(terms) } };

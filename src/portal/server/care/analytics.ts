@@ -48,8 +48,13 @@ export async function careAnalytics(actor: Actor | null, period: "12m" | "fy" = 
     db.careTerm.findMany({ where: { endsOn: { gte: from, lte: t }, status: { in: ["ACTIVE", "ENDED"] } }, select: { agreementId: true, endsOn: true } }),
   ]);
   // Renewal rate: of the AMC years that ended in the period, how many were followed by a confirmed year.
-  let renewed = 0;
-  for (const e of ended) if (await db.careTerm.findFirst({ where: { agreementId: e.agreementId, startsOn: e.endsOn, status: { in: ["ACTIVE", "ENDED"] } }, select: { id: true } })) renewed++;
+  // One query for every follow-on year, matched in memory (was one query per ended year).
+  const next = ended.length ? await db.careTerm.findMany({
+    where: { agreementId: { in: [...new Set(ended.map((e) => e.agreementId))] }, startsOn: { in: [...new Set(ended.map((e) => e.endsOn.getTime()))].map((ms) => new Date(ms)) }, status: { in: ["ACTIVE", "ENDED"] } },
+    select: { agreementId: true, startsOn: true },
+  }) : [];
+  const followed = new Set(next.map((n) => `${n.agreementId}|${n.startsOn.getTime()}`));
+  const renewed = ended.filter((e) => followed.has(`${e.agreementId}|${e.endsOn.getTime()}`)).length;
   return {
     from, period,
     activeClients, withoutAmc: Math.max(0, clients - activeClients), dueThisMonth, domains30, hosting30, overdue, cancelled,

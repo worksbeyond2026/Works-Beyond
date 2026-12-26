@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { authClient } from "@/portal/lib/auth-client";
@@ -13,6 +13,13 @@ export function TwoFactorSetup() {
   const [codes, setCodes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const [opening, startOpening] = useTransition();
+
+  async function copyCodes() {
+    try { await navigator.clipboard.writeText(codes.join("\n")); setCopied("yes"); }
+    catch { setCopied("no"); }
+  }
 
   async function start(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -64,8 +71,9 @@ export function TwoFactorSetup() {
       <p role="status" className="alert alert-success">Two factor sign in is on.</p>
       <p className="text-sm text-slate">Save these backup codes somewhere safe, such as your password manager. Each works once if you lose your phone. They will not be shown again.</p>
       <ul className="grid grid-cols-2 gap-2 rounded-2xl bg-panel p-4 font-mono text-sm">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
-      <button type="button" className="btn btn-light w-full" onClick={() => navigator.clipboard.writeText(codes.join("\n"))}>Copy codes</button>
-      <button type="button" className="btn btn-dark w-full" onClick={() => { router.replace("/admin"); router.refresh(); }}>I saved them. Open the admin panel</button>
+      <button type="button" className="btn btn-light w-full" onClick={copyCodes}>{copied === "yes" ? "Copied" : "Copy codes"}</button>
+      {copied === "no" ? <p role="alert" className="alert alert-error">Your browser blocked copying. Select the codes above and copy them by hand.</p> : <span role="status" className="sr-only">{copied === "yes" ? "Backup codes copied" : ""}</span>}
+      <button type="button" className="btn btn-dark w-full" disabled={opening} aria-busy={opening} onClick={() => startOpening(() => { router.replace("/admin"); router.refresh(); })}>{opening ? <><Spinner />Opening the admin panel</> : "I saved them. Open the admin panel"}</button>
     </div>
   );
 }

@@ -67,6 +67,9 @@
   }
   textarea.input { min-height: 6rem; resize: vertical; }
   .input:hover { background: #f1f1f3; }
+  /* Loading placeholders: a soft shimmer, still under reduced motion. */
+  .skeleton { border-radius: .75rem; background: linear-gradient(90deg, #ececef 0%, #f6f6f8 50%, #ececef 100%); background-size: 200% 100%; animation: wb-shimmer 1.2s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
   /* Password box: room for the eye button, and big, evenly spaced dots while hidden (the brand font's bullet is tiny). */
   .password-field { position: relative; }
   .password-field .password-input { padding-right: 3.1rem; }
@@ -142,3 +145,5 @@
   .sig-checker { background-color: #fff; background-image: linear-gradient(45deg, #f1f1f3 25%, transparent 25%), linear-gradient(-45deg, #f1f1f3 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f1f1f3 75%), linear-gradient(-45deg, transparent 75%, #f1f1f3 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
   .sig-svg svg { width: 100%; height: auto; display: block; }
 }
+
+@keyframes wb-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
