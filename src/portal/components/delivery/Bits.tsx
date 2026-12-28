@@ -4,7 +4,8 @@ import { formatDate } from "@/portal/components/ui";
 type F = { id: string; filename: string; sizeBytes: number; contentType: string };
 
 /** Files with previews for images, video, audio and PDFs. Every link goes through the authorizing route. */
-export function FileList({ files, previewUrl }: { files: F[]; previewUrl?: string | null }) {
+/** `base` is where files are served from: the signed in file route, or a client link's own. */
+export function FileList({ files, previewUrl, base = "/api/files" }: { files: F[]; previewUrl?: string | null; base?: string }) {
   if (!files.length && !previewUrl) return null;
   return (
     <div className="mt-4 grid gap-3">
@@ -13,7 +14,7 @@ export function FileList({ files, previewUrl }: { files: F[]; previewUrl?: strin
         <ul className="grid gap-3 sm:grid-cols-2">
           {files.map((f) => {
             const kind = f.contentType.split("/")[0];
-            const src = `/api/files/${f.id}?inline=1`;
+            const src = `${base}/${f.id}?inline=1`;
             return (
               <li key={f.id} className="overflow-hidden rounded-2xl bg-white ring-1 ring-line">
                 {/* eslint-disable-next-line @next/next/no-img-element -- private files are served by the authorizing route, not the image optimizer */}
@@ -25,7 +26,7 @@ export function FileList({ files, previewUrl }: { files: F[]; previewUrl?: strin
                   <span className="min-w-0"><span className="block truncate text-sm font-semibold">{f.filename}</span><span className="text-xs text-slate">{formatBytes(f.sizeBytes)}</span></span>
                   <span className="flex shrink-0 gap-3 text-sm font-semibold">
                     {f.contentType === "application/pdf" ? <a href={src} target="_blank" rel="noopener" className="text-ember hover:underline">View</a> : null}
-                    <a href={`/api/files/${f.id}`} className="hover:text-ember" download>Download</a>
+                    <a href={`${base}/${f.id}`} className="hover:text-ember" download>Download</a>
                   </span>
                 </div>
               </li>

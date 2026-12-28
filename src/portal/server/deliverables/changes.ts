@@ -207,7 +207,7 @@ export async function listOwnChanges(actor: ClientActor) {
 }
 
 export async function getOwnChange(actor: ClientActor, id: string) {
-  const c = await db.changeRequest.findFirst({ where: { id, clientId: actor.clientId, status: { not: "DRAFT" } }, select: { id: true, reference: true, title: true, status: true, snapshot: true, contentHash: true, currency: true, decidedAt: true, decidedByName: true, decisionNote: true, project: { select: { id: true, name: true } }, document: { select: { versions: { orderBy: { version: "desc" }, take: 1, select: { id: true, pdfStatus: true } } } } } });
+  const c = await db.changeRequest.findFirst({ where: { id, clientId: actor.clientId, status: { not: "DRAFT" } }, select: { id: true, reference: true, title: true, status: true, snapshot: true, contentHash: true, currency: true, decidedAt: true, decidedByName: true, decisionNote: true, project: { select: { id: true, name: true } }, document: { select: { versions: { orderBy: { version: "desc" }, take: 1, select: { id: true, pdfStatus: true, fileId: true } } } } } });
   if (!c) throw notFound("Change request");
   return { ...c, snapshot: c.snapshot as unknown as ChangeSnapshot };
 }

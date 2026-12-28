@@ -45,9 +45,10 @@ export async function saveDraftAction(id: string, f: FormData): Promise<ActionRe
 
 export async function offerOpAction(id: string, op: "send" | "withdraw" | "duplicate" | "convert"): Promise<ActionResult> {
   let to: string | null = null;
+  let emailed = 0;
   try {
     const actor = await getActor();
-    if (op === "send") await sendOffer(actor, id);
+    if (op === "send") emailed = (await sendOffer(actor, id)).emailed;
     else if (op === "withdraw") await withdrawOffer(actor, id);
     else if (op === "duplicate") to = `/admin/offers/${(await duplicateOffer(actor, id, {})).id}?tab=edit&created=1`;
     else if (op === "convert") to = `/admin/projects/${(await convertToProject(actor, id)).projectId}`;
@@ -57,7 +58,7 @@ export async function offerOpAction(id: string, op: "send" | "withdraw" | "dupli
   kickJobs();
   revalidatePath(`/admin/offers/${id}`);
   if (to) redirect(to);
-  return { ok: true, message: op === "send" ? "Sent. The client has been emailed." : "Withdrawn. The client can no longer accept it." };
+  return { ok: true, message: op === "send" ? (emailed ? "Sent. The client has been emailed." : "Ready. Send it to the client by link.") : "Withdrawn. The client can no longer accept it." };
 }
 
 export async function templateAction(id: string, _p: FormState, f: FormData): Promise<FormState> {

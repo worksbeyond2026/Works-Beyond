@@ -208,7 +208,7 @@ export async function acceptTerms(actor: ClientActor, agreementId: string, raw: 
     const ver = a.versions[0]!;
     if (ver.acceptedAt) throw new AppError("CONFLICT", "These terms are already accepted.");
     if (ver.contentHash !== v.contentHash) throw new AppError("CONFLICT", "The terms changed while you were reading. Reload the page and review them again.");
-    const contact = await tx.clientContact.findFirst({ where: { userId: actor.userId, clientId: actor.clientId }, select: { name: true } });
+    const contact = await tx.clientContact.findFirst({ where: { id: actor.contactId, clientId: actor.clientId }, select: { name: true } });
     await tx.careAgreementVersion.update({ where: { id: ver.id }, data: { acceptedAt: new Date(), acceptedById: actor.userId, acceptedByName: contact?.name ?? "Client" } });
     const pending = await tx.careTerm.findMany({ where: { agreementId, status: "PENDING", versionId: ver.id }, select: { id: true } });
     for (const t of pending) await queueActivation(tx, t.id, `accepted:${ver.id}`);

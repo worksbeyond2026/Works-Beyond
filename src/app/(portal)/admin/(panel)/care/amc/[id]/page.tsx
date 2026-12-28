@@ -12,6 +12,7 @@ import { Stat, StatusBadge, formatDate } from "@/portal/components/ui";
 import { OpButton, Reveal, SimpleForm } from "@/portal/components/delivery/Forms";
 import { adjustAllowanceAction, cancelAgreementAction, invoiceTermAction, newVersionAction, offerAgreementAction } from "../../actions";
 import { AssetPicker, amcFields } from "../../AmcFields";
+import { SendByLink } from "@/portal/components/SendByLink";
 
 export const metadata: Metadata = { title: "AMC" };
 const DAY = 86_400_000;
@@ -46,6 +47,7 @@ export default async function AmcPage({ params, searchParams }: { params: Promis
             <p className="eyebrow">{a.reference} · {latest.planName}</p>
             <h1 className="mt-2 break-words text-[clamp(2rem,4vw,3.1rem)] font-semibold leading-[1.02]">{a.title}</h1>
             <p className="mt-3 text-mist"><Link href={`/admin/clients/${a.client.id}`} className="font-semibold text-white hover:text-orange">{a.client.companyName}</Link> · covers {a.coverage.map((c) => c.asset.name).join(", ") || "nothing yet"}</p>
+            {a.status === "OPEN" ? <SendByLink clientId={a.client.id} purpose="AMC" id={a.id} /> : null}
           </div>
           <div className="grid gap-2 md:justify-items-end">
             <StatusBadge status={amcStatusTone[a.display]!} label={amcStatusLabel[a.display]} />

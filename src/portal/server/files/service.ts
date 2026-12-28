@@ -6,7 +6,7 @@ import { env } from "../env";
 import { audit } from "../audit";
 import { AppError, forbidden, notFound } from "../errors";
 import { parse } from "../validation";
-import type { Actor } from "../auth/policy";
+import { principal, type Actor } from "../auth/policy";
 import { sha256 } from "../storage";
 import { deleteObject, downloadUrl, inspectObject, r2Target, uploadUrl } from "../storage/r2";
 import { enqueueJob } from "../jobs/queue";
@@ -104,29 +104,29 @@ export async function requestUpload(actor: Actor | null, raw: unknown) {
     db.storedFile.aggregate({ where: { clientId, status: { in: ["UPLOADING", "VERIFYING"] } }, _sum: { declaredSize: true } }),
   ]);
   if ((ready._sum.sizeBytes ?? 0) + (inFlight._sum.declaredSize ?? 0) + v.size > CLIENT_QUOTA) throw new AppError("CONFLICT", "This client's file storage is full. Remove old files or raise the limit.");
-  const pending = await db.storedFile.count({ where: { uploadedById: actor.userId, status: "UPLOADING", createdAt: { gt: new Date(Date.now() - 3600_000) } } });
+  const pending = await db.storedFile.count({ where: { uploadedById: principal(actor), status: "UPLOADING", createdAt: { gt: new Date(Date.now() - 3600_000) } } });
   if (pending >= 20) throw new AppError("RATE_LIMITED", "Too many unfinished uploads. Wait for them to finish and try again.");
 
   const driver = storageMode();
   const key = `clients/${clientId}/${v.purpose}/${randomBytes(18).toString("base64url")}`;
   const f = await db.storedFile.create({
-    data: { driver, key, filename, contentType: "application/octet-stream", sizeBytes: 0, status: "UPLOADING", purpose, clientId, projectId, uploadedById: actor.userId, declaredSize: v.size, expiresAt: new Date(Date.now() + 15 * 60_000) },
+    data: { driver, key, filename, contentType: "application/octet-stream", sizeBytes: 0, status: "UPLOADING", purpose, clientId, projectId, uploadedById: principal(actor), declaredSize: v.size, expiresAt: new Date(Date.now() + 15 * 60_000) },
     select: { id: true },
   });
   if (driver === "r2") return { fileId: f.id, url: uploadUrl(r2Target()!, key), maxBytes: limit };
   const exp = Math.floor(Date.now() / 1000) + 15 * 60;
-  return { fileId: f.id, url: `/api/uploads/${f.id}?exp=${exp}&sig=${sign(f.id, actor.userId, exp)}`, maxBytes: limit };
+  return { fileId: f.id, url: `/api/uploads/${f.id}?exp=${exp}&sig=${sign(f.id, principal(actor), exp)}`, maxBytes: limit };
 }
 
 /** Database storage: the bytes come through this app's own upload route. */
-export async function receiveDbUpload(actor: Actor | null, fileId: string, q: { exp: string | null; sig: string | null }, body: ReadableStream<Uint8Array> | null) {
-  if (!actor) throw new AppError("UNAUTHENTICATED", "Please sign in.");
+export async function receiveDbUpload(fileId: string, q: { exp: string | null; sig: string | null }, body: ReadableStream<Uint8Array> | null) {
+  // The signed link is the permission: it names the file and the person it was issued to, and expires in 15 minutes.
   const exp = Number(q.exp);
-  const expected = Buffer.from(sign(fileId, actor.userId, exp));
-  const given = Buffer.from(q.sig ?? "");
-  if (!Number.isFinite(exp) || exp < Date.now() / 1000 || expected.length !== given.length || !timingSafeEqual(expected, given)) throw new AppError("FORBIDDEN", "This upload link has expired. Try again.");
   const f = await db.storedFile.findUnique({ where: { id: fileId }, select: { id: true, driver: true, status: true, declaredSize: true, uploadedById: true } });
-  if (!f || f.uploadedById !== actor.userId || f.driver !== "db") throw notFound("Upload");
+  const expected = Buffer.from(sign(fileId, f?.uploadedById ?? "", exp));
+  const given = Buffer.from(q.sig ?? "");
+  if (!f || !f.uploadedById || !Number.isFinite(exp) || exp < Date.now() / 1000 || expected.length !== given.length || !timingSafeEqual(expected, given)) throw new AppError("FORBIDDEN", "This upload link has expired. Try again.");
+  if (f.driver !== "db") throw notFound("Upload");
   if (f.status !== "UPLOADING") throw new AppError("CONFLICT", "This upload is already finished.");
   if (!body) throw new AppError("INVALID", "No file was received.");
   const cap = Math.min(f.declaredSize ?? 0, DB_UPLOAD_LIMIT);
@@ -151,7 +151,7 @@ export async function receiveDbUpload(actor: Actor | null, fileId: string, q: { 
 export async function completeUpload(actor: Actor | null, fileId: string) {
   if (!actor) throw new AppError("UNAUTHENTICATED", "Please sign in.");
   const f = await db.storedFile.findUnique({ where: { id: fileId }, select: { id: true, driver: true, status: true, uploadedById: true, declaredSize: true } });
-  if (!f || f.uploadedById !== actor.userId) throw notFound("Upload");
+  if (!f || f.uploadedById !== principal(actor)) throw notFound("Upload");
   if (f.driver === "r2" && f.status === "UPLOADING") {
     await db.storedFile.updateMany({ where: { id: fileId, status: "UPLOADING" }, data: { status: "VERIFYING", expiresAt: new Date(Date.now() + 2 * 3600_000) } });
     if ((f.declaredSize ?? 0) <= INLINE_VERIFY_LIMIT) await verifyFile(fileId);
@@ -239,7 +239,7 @@ export async function fileForDownload(actor: Actor | null, fileId: string, inlin
       (f.onboardingFile && f.onboardingFile.form.clientId === actor.clientId) ||
       (f.updateRequestFile && f.updateRequestFile.request.clientId === actor.clientId) ||
       (f.activityEvidence && f.activityEvidence.clientId === actor.clientId && f.activityEvidence.clientVisible && !f.activityEvidence.withdrawnAt) ||
-      (f.uploadedById === actor.userId && f.clientId === actor.clientId);
+      (f.uploadedById === principal(actor) && f.clientId === actor.clientId);
     if (!shared) throw notFound("File");
   }
   return deliverFile(f, inline);
@@ -338,7 +338,7 @@ export async function storageUsage(clientId: string) {
 /** Files a signed in user has just uploaded and not yet attached, for attaching to a message. */
 export async function ownUnattachedFiles(actor: Actor, ids: string[], purpose: "support" | "care") {
   if (!ids.length) return [];
-  const files = await db.storedFile.findMany({ where: { id: { in: ids }, uploadedById: actor.userId, status: "READY", purpose, supportAttachment: null, updateRequestFile: null, activityEvidence: null }, select: { id: true, clientId: true } });
+  const files = await db.storedFile.findMany({ where: { id: { in: ids }, uploadedById: principal(actor), status: "READY", purpose, supportAttachment: null, updateRequestFile: null, activityEvidence: null }, select: { id: true, clientId: true } });
   if (files.length !== new Set(ids).size) throw new AppError("INVALID", "One of the files is not ready or was already attached. Upload it again.");
   return files;
 }

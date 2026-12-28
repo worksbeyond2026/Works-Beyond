@@ -83,7 +83,7 @@ export async function clientNextSteps(actor: ClientActor) {
   const [forms, offers, signatures, invoices, deliverables, changes, support, meetings] = await Promise.all([
     db.onboardingForm.findMany({ where: { clientId, status: "PENDING" }, select: { service: true, requestNote: true } }),
     db.offer.findMany({ where: { clientId, status: { in: ["SENT", "VIEWED"] } }, take: 3, select: { id: true, title: true, kind: true, validUntil: true } }),
-    db.signatory.findMany({ where: { userId: actor.userId, status: "PENDING", request: { status: "PENDING", clientId } }, take: 3, select: { request: { select: { id: true, document: { select: { title: true } } } } } }),
+    db.signatory.findMany({ where: { contactId: actor.contactId, kind: "CLIENT", status: "PENDING", request: { status: "PENDING", clientId } }, take: 3, select: { request: { select: { id: true, document: { select: { title: true } } } } } }),
     db.invoice.findMany({ where: { clientId, status: { in: ["ISSUED", "PARTIALLY_PAID"] } }, orderBy: { dueDate: "asc" }, take: 3, select: { id: true, number: true, title: true, dueDate: true, totalMinor: true, paidMinor: true, creditedMinor: true, payments: { where: { status: "SUBMITTED" }, select: { id: true }, take: 1 } } }),
     db.deliverable.findMany({ where: { clientId, status: "IN_REVIEW" }, take: 3, select: { id: true, title: true } }),
     db.changeRequest.findMany({ where: { clientId, status: "SENT" }, take: 3, select: { id: true, title: true } }),

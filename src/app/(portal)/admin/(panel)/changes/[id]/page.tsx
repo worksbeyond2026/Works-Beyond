@@ -9,6 +9,7 @@ import { changeStatusLabel, changeStatusTone } from "@/portal/server/deliverable
 import { StatusBadge, formatDate } from "@/portal/components/ui";
 import { OpButton, SimpleForm } from "@/portal/components/delivery/Forms";
 import { changeOpAction, updateChangeAction } from "../../deliverables/actions";
+import { SendByLink } from "@/portal/components/SendByLink";
 
 export const metadata: Metadata = { title: "Change request" };
 
@@ -34,6 +35,7 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
             <p className="eyebrow">{c.reference} · change request</p>
             <h1 className="mt-2 break-words text-[clamp(2rem,4vw,3.1rem)] font-semibold leading-[1.02]">{c.title}</h1>
             <p className="mt-3 text-mist"><Link href={`/admin/clients/${c.client.id}`} className="font-semibold text-white hover:text-orange">{c.client.companyName}</Link> · <Link href={`/admin/projects/${c.project.id}`} className="hover:text-orange">{c.project.name}</Link>{c.deliverable ? <> · <Link href={`/admin/deliverables/${c.deliverable.id}`} className="hover:text-orange">{c.deliverable.reference}</Link></> : null}</p>
+            {c.status === "SENT" ? <SendByLink clientId={c.client.id} purpose="CHANGE" id={c.id} /> : null}
           </div>
           <div className="grid gap-2 md:justify-items-end">
             <StatusBadge status={changeStatusTone[c.status]!} label={changeStatusLabel[c.status]} />

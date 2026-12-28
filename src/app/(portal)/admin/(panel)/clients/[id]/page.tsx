@@ -18,7 +18,7 @@ import { SimpleForm } from "@/portal/components/delivery/Forms";
 import { addOnboardingFormAction } from "./onboarding/actions";
 import { CareSection } from "./CareSection";
 import { LinksSection } from "./LinksSection";
-import { listLinks, shareableFiles, whatsappNumber } from "@/portal/server/links/service";
+import { linkTargets, listLinks, whatsappNumber } from "@/portal/server/links/service";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -29,10 +29,10 @@ const SERVICE_NAMES: Record<string, string> = {
 
 const COUNTRY: Record<string, string> = { IN: "India", AE: "United Arab Emirates", US: "United States", GB: "United Kingdom", SG: "Singapore", AU: "Australia", CA: "Canada" };
 
-export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; tab?: string; done?: string }> }) {
+export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; tab?: string; done?: string; send?: string }> }) {
   const admin = await requireAdmin();
   const { id } = await params;
-  const { created, tab, done } = await searchParams;
+  const { created, tab, done, send } = await searchParams;
   let data;
   try {
     data = await getClientForAdmin(admin, id);
@@ -41,7 +41,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     throw e;
   }
   const { client: c, timeline, emails, projects } = data;
-  const [ob, links, files] = await Promise.all([onboardingProgress(c.id), listLinks(admin, c.id), shareableFiles(admin, c.id)]);
+  const [ob, links, groups] = await Promise.all([onboardingProgress(c.id), listLinks(admin, c.id), linkTargets(admin, c.id)]);
   const missing = FORMS.filter((f) => f.service !== "general" && !ob.rows.some((r) => r.service === f.service));
   const editing = tab === "edit";
   const caring = tab === "care";
@@ -167,7 +167,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   <LinksSection
                     clientId={c.id}
                     contacts={c.contacts.filter((x) => x.status !== "DISABLED").map((x) => ({ id: x.id, name: x.name, reachable: Boolean(whatsappNumber(x.whatsapp ?? x.phone)) }))}
-                    files={files.map((f) => ({ id: f.id, name: f.filename }))}
+                    groups={groups}
+                    preset={send?.slice(0, 60)}
                     rows={links.map((l) => ({ id: l.id, label: l.label, target: l.target, state: l.state, contact: l.contact?.name ?? null, created: formatDate(l.createdAt, true), expires: formatDate(l.expiresAt), opened: l.lastOpenedAt ? formatDate(l.lastOpenedAt, true) : null, openCount: l.openCount, emailed: Boolean(l.emailedAt), whatsapp: Boolean(l.whatsappOpenedAt) }))}
                   />
                 </div>

@@ -10,6 +10,7 @@ import { assertAdmin, type Actor } from "../auth/policy";
 import { parse } from "../validation";
 import { queueEmail } from "../email/send";
 import { fileBelongsToClient, fileSummary } from "../files/service";
+import { formFor } from "../onboarding/forms";
 
 /**
  * Client links replace client accounts. A link opens one record of one client; the token is 32 random
@@ -23,28 +24,36 @@ const DAY = 86_400_000;
 /** What each kind of link is for, in the words the client sees. `available` grows as each step moves to links. */
 export const PURPOSES: Record<ClientLinkPurpose, { label: string; heading: string; intro: string; cta: string; days: number; available: boolean }> = {
   FILE: { label: "File", heading: "A file from Works Beyond", intro: "We have shared a file with you. Open the link to view or download it.", cta: "Open the file", days: 30, available: true },
-  ONBOARDING: { label: "Onboarding form", heading: "A few details to get started", intro: "Please fill in the onboarding form so we can begin your project.", cta: "Fill in the form", days: 30, available: false },
-  OFFER: { label: "Quotation", heading: "Your quotation from Works Beyond", intro: "Your quotation is ready. Open the link to read it and accept it.", cta: "View the quotation", days: 30, available: false },
-  SIGNATURE: { label: "Agreement to sign", heading: "Your agreement is ready to sign", intro: "Please read the agreement and sign it online.", cta: "Read and sign", days: 30, available: false },
-  INVOICE: { label: "Invoice", heading: "Your invoice from Works Beyond", intro: "Your invoice is ready. Open the link to view it and pay.", cta: "View and pay", days: 60, available: false },
-  DELIVERABLE: { label: "Work to approve", heading: "Your work is ready to review", intro: "Please review the work and approve it, or tell us what to change.", cta: "Review the work", days: 30, available: false },
-  CHANGE: { label: "Change to approve", heading: "A change needs your approval", intro: "Please review the proposed change to your project.", cta: "Review the change", days: 30, available: false },
+  ONBOARDING: { label: "Onboarding form", heading: "A few details to get started", intro: "Please fill in the onboarding form so we can begin your project.", cta: "Fill in the form", days: 30, available: true },
+  OFFER: { label: "Quotation", heading: "Your quotation from Works Beyond", intro: "Your quotation is ready. Open the link to read it and accept it.", cta: "View the quotation", days: 30, available: true },
+  SIGNATURE: { label: "Agreement to sign", heading: "Your agreement is ready to sign", intro: "Please read the agreement and sign it online.", cta: "Read and sign", days: 30, available: true },
+  INVOICE: { label: "Invoice", heading: "Your invoice from Works Beyond", intro: "Your invoice is ready. Open the link to view it and pay.", cta: "View and pay", days: 60, available: true },
+  DELIVERABLE: { label: "Work to approve", heading: "Your work is ready to review", intro: "Please review the work and approve it, or tell us what to change.", cta: "Review the work", days: 30, available: true },
+  CHANGE: { label: "Change to approve", heading: "A change needs your approval", intro: "Please review the proposed change to your project.", cta: "Review the change", days: 30, available: true },
+  AMC: { label: "Maintenance plan", heading: "Your website maintenance plan", intro: "Your website maintenance plan is ready. Please review the terms and accept them.", cta: "Review the plan", days: 30, available: true },
 };
 
 const createInput = z.object({
   clientId: z.string().min(1).max(40),
-  purpose: z.enum(["FILE", "ONBOARDING", "OFFER", "SIGNATURE", "INVOICE", "DELIVERABLE", "CHANGE"]),
+  purpose: z.enum(["FILE", "ONBOARDING", "OFFER", "SIGNATURE", "INVOICE", "DELIVERABLE", "CHANGE", "AMC"]),
   targetId: z.string().min(1).max(40),
   contactId: z.string().max(40).optional().transform((v) => v || undefined),
   days: z.coerce.number().int().min(1).max(90).optional(),
   email: z.boolean().default(false),
 });
 
-/** The record a link points at must belong to the link's client. */
-async function targetBelongsToClient(purpose: ClientLinkPurpose, targetId: string, clientId: string) {
+/** The record a link points at must belong to the link's client. Checked when the link is made and on every use. */
+export async function targetBelongsToClient(purpose: ClientLinkPurpose, targetId: string, clientId: string): Promise<boolean> {
+  const where = { id: targetId, clientId };
   switch (purpose) {
     case "FILE": return fileBelongsToClient(targetId, clientId);
-    default: return false;
+    case "OFFER": return !!(await db.offer.findFirst({ where: { ...where, sentVersion: { not: null } }, select: { id: true } }));
+    case "SIGNATURE": return !!(await db.signatureRequest.findFirst({ where, select: { id: true } }));
+    case "INVOICE": return !!(await db.invoice.findFirst({ where: { ...where, status: { not: "DRAFT" } }, select: { id: true } }));
+    case "DELIVERABLE": return !!(await db.deliverable.findFirst({ where, select: { id: true } }));
+    case "CHANGE": return !!(await db.changeRequest.findFirst({ where: { ...where, status: { not: "DRAFT" } }, select: { id: true } }));
+    case "ONBOARDING": return !!(await db.onboardingForm.findFirst({ where, select: { id: true } }));
+    case "AMC": return !!(await db.careAgreement.findFirst({ where: { ...where, status: { not: "DRAFT" } }, select: { id: true } }));
   }
 }
 
@@ -77,6 +86,11 @@ export async function createLink(actor: Actor | null, raw: unknown) {
   if (v.contactId && !contact) throw new AppError("INVALID", "Choose one of this client's contacts.", { contactId: "Not this client's contact." });
   if (contact?.status === "DISABLED") throw new AppError("CONFLICT", "This contact is turned off. Choose another contact.");
   if (v.email && !contact) throw new AppError("INVALID", "Choose a contact to email the link to.", { contactId: "Required to send an email." });
+  // Anything the client answers (accept, sign, approve, pay) is recorded as one named person.
+  if (v.purpose !== "FILE" && !contact) throw new AppError("INVALID", "Choose who the link is for. Their name is recorded with their answer.", { contactId: "Choose a contact." });
+  if (v.purpose === "SIGNATURE" && contact && !(await db.signatory.findFirst({ where: { requestId: v.targetId, contactId: contact.id, kind: "CLIENT" }, select: { id: true } }))) {
+    throw new AppError("INVALID", `${contact.name} is not one of the signers of this request. Choose a signer.`, { contactId: "Choose one of the signers." });
+  }
 
   const token = randomBytes(32).toString("base64url");
   const url = `${env.PORTAL_URL}/l/${token}`;
@@ -161,14 +175,72 @@ export async function listLinks(actor: Actor | null, clientId: string) {
     where: { clientId }, orderBy: { createdAt: "desc" }, take: 100,
     select: { id: true, purpose: true, targetId: true, expiresAt: true, revokedAt: true, completedAt: true, firstOpenedAt: true, lastOpenedAt: true, openCount: true, emailedAt: true, whatsappOpenedAt: true, createdAt: true, contact: { select: { name: true } } },
   });
-  const files = new Map((await db.storedFile.findMany({ where: { id: { in: links.filter((l) => l.purpose === "FILE").map((l) => l.targetId) } }, select: { id: true, filename: true } })).map((f) => [f.id, f.filename]));
+  const names = await targetNames(links);
   const now = Date.now();
   return links.map((l) => ({
     ...l,
     label: PURPOSES[l.purpose].label,
-    target: l.purpose === "FILE" ? files.get(l.targetId) ?? "File removed" : l.targetId,
+    target: names.get(`${l.purpose}:${l.targetId}`) ?? (l.purpose === "FILE" ? "File removed" : "Removed"),
     state: (l.revokedAt ? "cancelled" : l.completedAt ? "done" : l.expiresAt.getTime() <= now ? "expired" : "open") as LinkState,
   }));
+}
+
+/** Short names for the records links point at, for the admin list. */
+async function targetNames(links: { purpose: ClientLinkPurpose; targetId: string }[]) {
+  const ids = (p: ClientLinkPurpose) => links.filter((l) => l.purpose === p).map((l) => l.targetId);
+  const out = new Map<string, string>();
+  const put = (p: ClientLinkPurpose, rows: { id: string; name: string }[]) => { for (const r of rows) out.set(`${p}:${r.id}`, r.name); };
+  const [files, offers, sigs, invoices, dels, changes, forms, amcs] = await Promise.all([
+    db.storedFile.findMany({ where: { id: { in: ids("FILE") } }, select: { id: true, filename: true } }),
+    db.offer.findMany({ where: { id: { in: ids("OFFER") } }, select: { id: true, reference: true, title: true } }),
+    db.signatureRequest.findMany({ where: { id: { in: ids("SIGNATURE") } }, select: { id: true, reference: true, document: { select: { title: true } } } }),
+    db.invoice.findMany({ where: { id: { in: ids("INVOICE") } }, select: { id: true, number: true, title: true } }),
+    db.deliverable.findMany({ where: { id: { in: ids("DELIVERABLE") } }, select: { id: true, title: true } }),
+    db.changeRequest.findMany({ where: { id: { in: ids("CHANGE") } }, select: { id: true, reference: true, title: true } }),
+    db.onboardingForm.findMany({ where: { id: { in: ids("ONBOARDING") } }, select: { id: true, service: true } }),
+    db.careAgreement.findMany({ where: { id: { in: ids("AMC") } }, select: { id: true, reference: true, title: true } }),
+  ]);
+  put("FILE", files.map((f) => ({ id: f.id, name: f.filename })));
+  put("OFFER", offers.map((o) => ({ id: o.id, name: `${o.reference}: ${o.title}` })));
+  put("SIGNATURE", sigs.map((r) => ({ id: r.id, name: `${r.reference}: ${r.document.title}` })));
+  put("INVOICE", invoices.map((i) => ({ id: i.id, name: `${i.number ?? "Invoice"}: ${i.title}` })));
+  put("DELIVERABLE", dels.map((d) => ({ id: d.id, name: d.title })));
+  put("CHANGE", changes.map((c) => ({ id: c.id, name: `${c.reference}: ${c.title}` })));
+  put("ONBOARDING", forms.map((f) => ({ id: f.id, name: formFor(f.service)?.title ?? f.service })));
+  put("AMC", amcs.map((a) => ({ id: a.id, name: `${a.reference}: ${a.title}` })));
+  return out;
+}
+
+/**
+ * What can be sent to this client by link right now, by kind: open quotations, signatures waiting,
+ * unpaid invoices, work in review, changes to approve, onboarding forms not sent in, AMC terms to accept.
+ * Signature options carry the signers, since only a signer may get that link.
+ */
+export async function linkTargets(actor: Actor | null, clientId: string) {
+  assertAdmin(actor);
+  const where = { clientId };
+  const [files, offers, sigs, invoices, dels, changes, forms, amcs] = await Promise.all([
+    shareableFiles(actor, clientId),
+    db.offer.findMany({ where: { ...where, status: { in: ["SENT", "VIEWED"] } }, orderBy: { updatedAt: "desc" }, select: { id: true, reference: true, title: true } }),
+    db.signatureRequest.findMany({ where: { ...where, status: "PENDING" }, orderBy: { createdAt: "desc" }, select: { id: true, reference: true, document: { select: { title: true } }, signatories: { where: { kind: "CLIENT", status: "PENDING" }, select: { contactId: true } } } }),
+    db.invoice.findMany({ where: { ...where, status: { in: ["ISSUED", "PARTIALLY_PAID"] } }, orderBy: { dueDate: "asc" }, select: { id: true, number: true, title: true } }),
+    db.deliverable.findMany({ where: { ...where, status: { in: ["IN_REVIEW", "DELIVERED", "CHANGES_REQUESTED", "APPROVED"] } }, orderBy: { updatedAt: "desc" }, select: { id: true, title: true, status: true } }),
+    db.changeRequest.findMany({ where: { ...where, status: "SENT" }, orderBy: { updatedAt: "desc" }, select: { id: true, reference: true, title: true } }),
+    db.onboardingForm.findMany({ where: { ...where, status: "PENDING" }, select: { id: true, service: true } }),
+    db.careAgreement.findMany({ where: { ...where, status: "OPEN" }, select: { id: true, reference: true, title: true, versions: { orderBy: { number: "desc" }, take: 1, select: { needsAcceptance: true, acceptedAt: true } } } }),
+  ]);
+  type Option = { id: string; name: string; contactIds?: string[] };
+  const groups: { purpose: ClientLinkPurpose; label: string; options: Option[] }[] = [
+    { purpose: "OFFER", label: "Quotations and proposals", options: offers.map((o) => ({ id: o.id, name: `${o.reference}: ${o.title}` })) },
+    { purpose: "SIGNATURE", label: "Agreements to sign", options: sigs.filter((r) => r.signatories.length).map((r) => ({ id: r.id, name: `${r.reference}: ${r.document.title}`, contactIds: r.signatories.map((s) => s.contactId!).filter(Boolean) })) },
+    { purpose: "AMC", label: "Maintenance plans to accept", options: amcs.filter((a) => a.versions[0]?.needsAcceptance && !a.versions[0].acceptedAt).map((a) => ({ id: a.id, name: `${a.reference}: ${a.title}` })) },
+    { purpose: "INVOICE", label: "Invoices to pay", options: invoices.map((i) => ({ id: i.id, name: `${i.number ?? "Invoice"}: ${i.title}` })) },
+    { purpose: "DELIVERABLE", label: "Work to review", options: dels.map((d) => ({ id: d.id, name: d.title })) },
+    { purpose: "CHANGE", label: "Changes to approve", options: changes.map((c) => ({ id: c.id, name: `${c.reference}: ${c.title}` })) },
+    { purpose: "ONBOARDING", label: "Onboarding forms", options: forms.map((f) => ({ id: f.id, name: formFor(f.service)?.title ?? f.service })) },
+    { purpose: "FILE", label: "Files", options: files.map((f) => ({ id: f.id, name: f.filename })) },
+  ];
+  return groups.filter((g) => g.options.length);
 }
 
 /** Files of this client that can be shared by link. */

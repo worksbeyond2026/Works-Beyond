@@ -260,8 +260,9 @@ export async function sendOffer(actor: Actor | null, id: string) {
     if (o.kind === "QUOTATION" && !o.items.some((i) => !i.optional)) throw new AppError("INVALID", "Add at least one priced line before sending.");
     if (o.kind === "PROPOSAL" && !Object.values((o.sections ?? {}) as Sections).some((t) => t?.trim())) throw new AppError("INVALID", "Write at least one section before sending.");
     if (o.items.some((i) => i.unitMinor === 0n && !i.optional)) throw new AppError("INVALID", "A line has no price. Enter a price or remove it.");
+    // Someone must be able to answer it: any contact who is not turned off can, by a link.
+    if (!(await tx.clientContact.count({ where: { clientId: o.clientId, status: { not: "DISABLED" } } }))) throw new AppError("CONFLICT", "This client has no contacts yet, so no one could accept it. Add a contact first.");
     const contacts = await tx.clientContact.findMany({ where: { clientId: o.clientId, status: "ACTIVE", userId: { not: null } }, select: { id: true, name: true, email: true, userId: true } });
-    if (!contacts.length) throw new AppError("CONFLICT", "No one at this client has activated the portal yet, so they could not accept it. Invite a contact first.");
 
     const p = price(draftOf(o));
     const version = (o.sentVersion ?? 0) + 1;
@@ -283,7 +284,7 @@ export async function sendOffer(actor: Actor | null, id: string) {
       await queueEmail(tx, { template: "offer.sent", to: c.email, clientId: o.clientId, dedupeKey: key, data: { name: c.name, kind, title: o.title, reference: o.reference, revised: version > 1, validUntil: new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", dateStyle: "long" }).format(o.validUntil), url: `${env.PORTAL_URL}/portal/offers/${id}` } });
     }
     await audit(actor, { action: "offer.sent", entityType: "Offer", entityId: id, clientId: o.clientId, details: { version, contentHash: hash, totalMinor: p.oneTime.totalMinor.toString() } }, tx);
-    return { version };
+    return { version, emailed: contacts.length };
   });
 }
 
@@ -477,7 +478,7 @@ export async function getOwnOffer(actor: ClientActor, id: string) {
     select: { id: true, reference: true, kind: true, title: true, status: true, sentVersion: true, feedback: { orderBy: { createdAt: "asc" }, select: { id: true, authorName: true, fromClient: true, body: true, createdAt: true, version: true } } },
   });
   if (!o || !o.sentVersion) throw notFound("Offer");
-  const v = await db.offerVersion.findUniqueOrThrow({ where: { offerId_version: { offerId: id, version: o.sentVersion } }, select: { id: true, version: true, status: true, snapshot: true, contentHash: true, validUntil: true, sentAt: true, viewedAt: true, respondedAt: true, response: true, documentVersion: { select: { id: true, pdfStatus: true } } } });
+  const v = await db.offerVersion.findUniqueOrThrow({ where: { offerId_version: { offerId: id, version: o.sentVersion } }, select: { id: true, version: true, status: true, snapshot: true, contentHash: true, validUntil: true, sentAt: true, viewedAt: true, respondedAt: true, response: true, documentVersion: { select: { id: true, pdfStatus: true, fileId: true } } } });
   if (v.status === "SENT") {
     await db.$transaction(async (tx) => {
       const r = await tx.offerVersion.updateMany({ where: { id: v.id, status: "SENT" }, data: { status: "VIEWED", viewedAt: new Date() } });
@@ -526,7 +527,7 @@ export async function respondToOffer(actor: ClientActor, id: string, raw: unknow
     if (v.contentHash !== input.contentHash) throw new AppError("CONFLICT", "This version changed. Reload and review it again.");
     if (v.status !== "SENT" && v.status !== "VIEWED") throw new AppError("CONFLICT", v.status === "ACCEPTED" ? "This has already been accepted." : v.status === "REJECTED" ? "This has already been declined." : "This version can no longer be answered.");
     if (v.validUntil.getTime() < todayIST().date.getTime()) throw new AppError("CONFLICT", "This offer has expired. Ask us for an updated one.");
-    const contact = await tx.clientContact.findFirst({ where: { userId: actor.userId, clientId: actor.clientId, status: "ACTIVE" }, select: { name: true, email: true, designation: true } });
+    const contact = await tx.clientContact.findFirst({ where: { id: actor.contactId, clientId: actor.clientId, status: { not: "DISABLED" } }, select: { name: true, email: true, designation: true } });
     if (!contact) throw new AppError("FORBIDDEN", "Your access to this company is not active.");
     const now = new Date();
     const accepted = input.decision === "accept";
@@ -548,7 +549,7 @@ export async function clientFeedback(actor: ClientActor, id: string, raw: unknow
   await db.$transaction(async (tx) => {
     const o = await tx.offer.findFirst({ where: { id, clientId: actor.clientId, ...CLIENT_VISIBLE }, select: { reference: true, title: true, kind: true, sentVersion: true, clientId: true, client: { select: { companyName: true } } } });
     if (!o) throw notFound("Offer");
-    const contact = await tx.clientContact.findFirst({ where: { userId: actor.userId, clientId: actor.clientId, status: "ACTIVE" }, select: { name: true } });
+    const contact = await tx.clientContact.findFirst({ where: { id: actor.contactId, clientId: actor.clientId, status: { not: "DISABLED" } }, select: { name: true } });
     if (!contact) throw new AppError("FORBIDDEN", "Your access to this company is not active.");
     const f = await tx.offerFeedback.create({ data: { offerId: id, version: o.sentVersion, authorId: actor.userId, authorName: contact.name, fromClient: true, body }, select: { id: true } });
     await audit(actor, { action: "offer.feedback", entityType: "Offer", entityId: id, clientId: actor.clientId }, tx);

@@ -37,8 +37,8 @@ export async function requireAdmin(opts: { allowWithout2fa?: boolean } = {}): Pr
 }
 
 /** For client portal pages and actions. */
-export async function requireClient(): Promise<ClientActor & { sessionId: string }> {
+export async function requireClient(): Promise<ClientActor & { userId: string; sessionId: string }> {
   const a = await getActor();
-  if (!a || a.role !== "CLIENT") redirect("/sign-in");
-  return a;
+  if (!a || a.role !== "CLIENT" || !a.userId) redirect("/sign-in");
+  return { ...a, userId: a.userId };
 }

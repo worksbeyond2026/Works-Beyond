@@ -14,6 +14,7 @@ import { RefreshWhile } from "@/portal/components/signing/SigningBits";
 import { signAction, startSigningAction } from "@/app/(portal)/signing-actions";
 import { cancelRequestAction, retryPdfAction } from "../actions";
 import { CancelForm } from "./CancelForm";
+import { SendByLink } from "@/portal/components/SendByLink";
 
 export const metadata: Metadata = { title: "Signature request" };
 
@@ -43,6 +44,7 @@ export default async function SignatureRequestPage({ params, searchParams }: { p
             <p className="eyebrow">{r.reference} · {documentTypeLabel[r.document.type as DocumentTypeValue]}</p>
             <h1 className="mt-2 break-words text-[clamp(1.8rem,3.6vw,2.8rem)] font-semibold leading-[1.05]">{r.document.title}</h1>
             <p className="mt-3 text-mist"><Link href={`/admin/clients/${r.document.client.id}`} className="font-semibold text-white hover:text-orange">{r.document.client.companyName}</Link> · <Link href={`/admin/documents/${r.document.id}`} className="hover:text-white">{r.document.reference} v{r.documentVersion.version}</Link></p>
+            {r.status === "PENDING" ? <SendByLink clientId={r.document.client.id} purpose="SIGNATURE" id={r.id} /> : null}
           </div>
           <div className="grid gap-2 md:justify-items-end">
             <StatusBadge status={requestStatusTone(r.status)} label={requestStatusLabel[r.status]} />

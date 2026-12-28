@@ -35,7 +35,7 @@ const submitSchema = z.object({
 async function event(tx: Tx, requestId: string, e: { status?: string | null; note?: string | null; internal?: boolean; role: string; id: string | null; name: string }) {
   await tx.updateRequestEvent.create({ data: { requestId, status: (e.status ?? null) as never, note: e.note ?? null, internal: !!e.internal, authorRole: e.role, authorId: e.id, authorName: e.name } });
 }
-const contactName = async (tx: Tx, actor: ClientActor) => (await tx.clientContact.findFirst({ where: { userId: actor.userId, clientId: actor.clientId }, select: { name: true } }))?.name ?? "Client";
+const contactName = async (tx: Tx, actor: ClientActor) => (await tx.clientContact.findFirst({ where: { id: actor.contactId, clientId: actor.clientId }, select: { name: true } }))?.name ?? "Client";
 const adminName = async (tx: Tx, userId: string) => (await tx.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? "Works Beyond";
 
 export async function submitRequest(actor: ClientActor, raw: unknown) {

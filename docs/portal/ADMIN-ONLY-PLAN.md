@@ -30,6 +30,16 @@ Decided by the owner on 28 Dec 2026. Keep the website and every admin feature. R
 
 The website keeps no visible admin link. **Ctrl+Shift+E**, or clicking the logo three times, opens `/admin/sign-in`. That only saves typing; the protection is the password plus authenticator code.
 
+## Phase 2: how it works now
+
+* Link kinds: file, quotation or proposal, agreement to sign, AMC terms, invoice, work to review, change to approve, onboarding form.
+* The admin sends a link from the client's page ("Send by link"), or from the record itself ("Send to the client by link"). Anything but a file must go to a named contact; a signing link only to one of that request's signers.
+* A link acts as its contact. Contacts need no account: signers, payers and approvers are recorded by contact, and the signing code goes to the contact's email.
+* A link is marked done when its step is finished (accepted or declined, signed or declined, terms accepted, change decided, form sent in, invoice paid in full, files received). A done link still shows the result and its files, and cannot repeat the step.
+* An invoice link stays open until the invoice is paid; a work link stays open across new versions until the files are received.
+* Files open only if they belong to the link's own record.
+* Still to do in Phase 4: the automatic emails that point to the old portal pages.
+
 ## Phases
 
 1. **Links foundation**: `client_links` table (new migration), link service, public `/l/[token]` route, admin "Send link" with WhatsApp and email, tests.

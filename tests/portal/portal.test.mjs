@@ -289,7 +289,7 @@ test("files reach a client by a secure link, and the link opens nothing else", a
 
   const { ctx, page, errors } = await adminPage();
   await page.goto(`${BASE}/admin/clients/${ids.a}`);
-  await page.selectOption("#ln-file", fileId);
+  await page.selectOption("#ln-what", `FILE:${fileId}`);
   await page.selectOption("#ln-contact", { index: 1 });
   await page.check("input[name=email]");
   const since = new Date();
@@ -347,6 +347,7 @@ test("files reach a client by a secure link, and the link opens nothing else", a
   assert.equal((await anon.get(`/api/links/${token}/file`)).status, 404);
 
   // An expired link stops working.
+  await page.selectOption("#ln-what", `FILE:${fileId}`);
   await page.click("button:has-text('Create link')");
   const url2 = (await page.locator("code", { hasText: "/l/" }).first().textContent()).trim();
   const token2 = url2.split("/l/")[1];
@@ -956,8 +957,9 @@ test("proposals carry narrative scope, take client questions, expire, and stay p
   await page.click("button:has-text('Save draft')");
   await page.waitForSelector("text=Draft saved.");
   await page.goto(`${BASE}/admin/offers/${ids.qb}`);
+  // Beta's contact never activated the portal: it is still sent, for a link, and Alpha cannot see it.
   await page.click("button:has-text('Send quotation')");
-  await page.waitForSelector("text=No one at this client has activated the portal yet");
+  await page.waitForSelector("text=Ready. Send it to the client by link.");
   for (const id of [ids.qb]) {
     assert.equal((await clientA.get(`/portal/offers/${id}`)).status, 404);
   }
@@ -2690,6 +2692,156 @@ test("care: maintenance is recorded only when really done, reports show only rea
   await page.goto(`${BASE}/admin/notifications?view=dismissed`);
   assert.ok((await page.textContent("main")).includes("Website not answering"));
   assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("every client step works by a link, for a contact with no account, and a link reaches only its own record", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  // A contact who never had a portal account.
+  const ravi = "linkcontactravi000000001";
+  await sql("INSERT INTO client_contacts (id, client_id, name, email, email_key, phone, designation, status, updated_at) VALUES ($1, $2, 'Ravi Link', 'ravi@alpha.example.test', 'ravi@alpha.example.test', '91234 56780', 'Director', 'INVITED', now())", [ravi, ids.a]);
+  const anon = await browser.newContext();
+  const visitor = await anon.newPage();
+  const verrors = [];
+  visitor.on("pageerror", (e) => verrors.push(e.message));
+  confirmDialogs(visitor);
+  const tokenOf = (url) => url.split("/l/")[1];
+  const hash = (t) => createHash("sha256").update(t).digest("hex");
+  async function sendLink(what, contactId = ravi) {
+    await page.goto(`${BASE}/admin/clients/${ids.a}?send=${what}#links`);
+    assert.equal(await page.inputValue("#ln-what"), what, "the record is preselected from its own page");
+    await page.selectOption("#ln-contact", contactId);
+    await page.click("button:has-text('Create link')");
+    const url = (await page.locator("code", { hasText: "/l/" }).first().textContent()).trim();
+    return url;
+  }
+
+  // 1. A quotation, accepted by link.
+  await page.goto(`${BASE}/admin/offers/new?kind=QUOTATION&clientId=${ids.a}`);
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/offers\/[^/?]+\?tab=edit&created=1/);
+  const offerId = new URL(page.url()).pathname.split("/").pop();
+  await page.selectOption("#add-package", { label: "Starter website · ₹25,000" });
+  await page.fill("#schedule", "Advance | 50\nOn launch | 50");
+  await page.click("button:has-text('Save draft')");
+  await page.waitForSelector("text=Draft saved.");
+  await page.goto(`${BASE}/admin/offers/${offerId}`);
+  await page.click("button:has-text('Send quotation')");
+  await page.waitForSelector("text=Sent.");
+  await page.click("a:has-text('Send to the client by link')");
+  await page.waitForURL(/send=OFFER/);
+  const offerUrl = await sendLink(`OFFER:${offerId}`);
+  const offerToken = tokenOf(offerUrl);
+  // A file link can never be used for a quotation, and Nobody yet is not offered for one.
+  assert.equal(await page.locator("#ln-contact option[value='']").count(), 0, "someone named must answer a quotation");
+
+  await visitor.goto(offerUrl);
+  assert.ok(await shown(visitor, "text=Starter website"));
+  await visitor.click("button:text-is('Accept')");
+  assert.equal(await visitor.inputValue("#fullName"), "Ravi Link", "the link knows who it was sent to");
+  await visitor.check("input[name=consent]");
+  await visitor.click("button:has-text('Accept quotation')");
+  await visitor.waitForSelector("text=Your acceptance is recorded");
+  const [acc] = await sql("SELECT o.status, v.responded_by_id, v.response FROM offers o JOIN offer_versions v ON v.id = o.accepted_version_id WHERE o.id = $1", [offerId]);
+  assert.equal(acc.status, "ACCEPTED");
+  assert.equal(acc.responded_by_id, null, "no account was needed");
+  assert.equal(acc.response.fullName, "Ravi Link");
+  const [ol] = await sql("SELECT completed_at, open_count FROM client_links WHERE token_hash = $1", [hash(offerToken)]);
+  assert.ok(ol.completed_at, "the link is done once the quotation is answered");
+  await visitor.reload();
+  assert.ok(await shown(visitor, "text=Accepted by"));
+  assert.equal(await visitor.locator("button:text-is('Accept')").count(), 0);
+
+  // A link opens only its own record's files: the brand guide of the same client is refused.
+  const vanon = agent("203.0.113.41");
+  assert.equal((await vanon.get(`/api/links/${offerToken}/files/linktestfile0000000000001`)).status, 404);
+  const [{ file_id: offerPdf }] = await sql("SELECT dv.file_id FROM offer_versions v JOIN document_versions dv ON dv.id = v.document_version_id WHERE v.offer_id = $1", [offerId]);
+  if (offerPdf) assert.notEqual((await vanon.get(`/api/links/${offerToken}/files/${offerPdf}`)).status, 404, "its own PDF opens");
+
+  // 2. An agreement, signed by link with the emailed code. Only signers may get its link.
+  ids.ldoc = await sharedWelcomeDoc(page, ids.a);
+  await page.click("a:has-text('Request signatures')");
+  await page.waitForURL(/\/admin\/signatures\/new/);
+  for (const box of await page.locator("input[name=contactIds]").all()) await box.uncheck();
+  await page.check(`input[name=contactIds][value=${ravi}]`);
+  await page.click("button:has-text('Send for signature')");
+  await page.waitForURL(/\/admin\/signatures\/[^/?]+\?sent=1/);
+  const srId = new URL(page.url()).pathname.split("/").pop();
+  await page.goto(`${BASE}/admin/clients/${ids.a}?send=SIGNATURE:${srId}#links`);
+  assert.deepEqual(await page.locator("#ln-contact option").evaluateAll((os) => os.map((o) => o.value)), [ravi], "only the signer is offered");
+  const signUrl = await sendLink(`SIGNATURE:${srId}`);
+  await visitor.goto(signUrl);
+  assert.ok(await shown(visitor, "text=How we work together"));
+  await visitor.click("label:has-text('Formal')");
+  await visitor.check("label:has-text('I agree to sign') input[type=checkbox]");
+  const codeSince = new Date();
+  await visitor.click("button:has-text('Continue to sign')");
+  await visitor.waitForSelector("#code");
+  const codeMail = await waitForMail("ravi@alpha.example.test", codeSince, (m) => /is your signing code$/.test(m.subject));
+  await visitor.fill("#code", codeMail.subject.slice(0, 6));
+  await visitor.click("button:has-text('Sign client welcome')");
+  await visitor.waitForSelector("h2:has-text('You have signed')");
+  const [sig] = await sql("SELECT s.status, s.user_id, r.legal_name, r.verified_email FROM signatories s JOIN signature_records r ON r.signatory_id = s.id WHERE s.request_id = $1 AND s.contact_id = $2", [srId, ravi]);
+  assert.deepEqual([sig.status, sig.user_id, sig.legal_name, sig.verified_email], ["SIGNED", null, "Ravi Link", "ravi@alpha.example.test"]);
+  assert.ok((await sql("SELECT completed_at FROM client_links WHERE token_hash = $1", [hash(tokenOf(signUrl))]))[0].completed_at);
+
+  // 3. The advance invoice, paid by bank transfer reported through its link.
+  await page.goto(`${BASE}/admin/invoices/new?offerId=${offerId}`);
+  await page.click("label:has-text('Advance (50%)')");
+  await page.click("button:has-text('Create draft')");
+  await page.waitForURL(/\/admin\/invoices\/[^/?]+\?created=1/);
+  const invId = new URL(page.url()).pathname.split("/").pop();
+  await page.click("button:has-text('Issue invoice')");
+  await page.waitForSelector("text=Issued as");
+  const invUrl = await sendLink(`INVOICE:${invId}`);
+  await visitor.goto(invUrl);
+  assert.ok(await shown(visitor, "text=Already paid?"));
+  await visitor.fill("#mp-amount", "1000");
+  await visitor.fill("#mp-ref", "UTR9988776655");
+  await visitor.setInputFiles("#mp-proof", proofFile());
+  await visitor.click("button:has-text('Tell us about this payment')");
+  await visitor.waitForSelector("text=We will check our bank records");
+  const [pay] = await sql("SELECT status, amount_minor::text AS amount, source FROM payments WHERE invoice_id = $1", [invId]);
+  assert.deepEqual([pay.status, pay.amount, pay.source], ["SUBMITTED", "100000", "CLIENT"], "reported, never counted as paid by itself");
+  const [il] = await sql("SELECT completed_at FROM client_links WHERE token_hash = $1", [hash(tokenOf(invUrl))]);
+  assert.equal(il.completed_at, null, "an invoice link stays open until the invoice is paid");
+
+  // 4. Onboarding, filled in by Beta's contact, who never activated the portal.
+  const [{ id: betaContact }] = await sql("SELECT id, user_id FROM client_contacts WHERE client_id = $1 AND status <> 'DISABLED' ORDER BY (user_id IS NULL) DESC, created_at LIMIT 1", [ids.b]);
+  await sql("INSERT INTO onboarding_forms (id, client_id, service, updated_at) VALUES ('linkformbeta0000000000001', $1, 'general', now()) ON CONFLICT (client_id, service) DO UPDATE SET status = 'PENDING'", [ids.b]);
+  const [{ id: formId }] = await sql("SELECT id FROM onboarding_forms WHERE client_id = $1 AND service = 'general'", [ids.b]);
+  await page.goto(`${BASE}/admin/clients/${ids.b}?send=ONBOARDING:${formId}#links`);
+  await page.selectOption("#ln-contact", betaContact);
+  await page.click("button:has-text('Create link')");
+  const formUrl = (await page.locator("code", { hasText: "/l/" }).first().textContent()).trim();
+  await visitor.goto(formUrl);
+  await visitor.fill("#ob-about", "We run a cafe.");
+  await visitor.click("button:has-text('Save and finish later')");
+  await visitor.waitForSelector("text=Saved.");
+  await visitor.reload();
+  assert.equal(await visitor.inputValue("#ob-about"), "We run a cafe.", "a draft is kept");
+  await visitor.fill("#ob-audience", "Students nearby.");
+  await visitor.fill("#ob-goals", "More orders.");
+  await visitor.click("button:has-text('Send in')");
+  await visitor.waitForSelector("text=Your answers are with us");
+  const [form] = await sql("SELECT status, submitted_by_name, submitted_by_id FROM onboarding_forms WHERE id = $1", [formId]);
+  assert.equal(form.status, "SUBMITTED");
+  assert.ok(form.submitted_by_name, "recorded with the name of the person the link was sent to");
+
+  // A used link cannot act again, and a link for one client never shows another's record.
+  await visitor.goto(offerUrl);
+  assert.ok(await shown(visitor, "text=Accepted by"));
+  await sql("UPDATE offers SET client_id = $1 WHERE id = $2", [ids.b, offerId]);
+  assert.match((await vanon.get(`/l/${offerToken}`)).text, /This is no longer available/);
+  await sql("UPDATE offers SET client_id = $1 WHERE id = $2", [ids.a, offerId]);
+
+  // The admin sees each link and its state.
+  await page.goto(`${BASE}/admin/clients/${ids.a}#links`);
+  for (const label of ["Quotation:", "Agreement to sign:", "Invoice:"]) assert.ok(await shown(page, `#links li:has-text('${label}')`), `${label} listed`);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(verrors, [], "no errors on the client's link pages");
+  await anon.close();
   await ctx.close();
 });
 

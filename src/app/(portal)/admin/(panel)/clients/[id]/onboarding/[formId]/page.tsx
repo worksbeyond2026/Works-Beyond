@@ -10,6 +10,7 @@ import { AppError } from "@/portal/server/errors";
 import { StatusBadge, formatDate } from "@/portal/components/ui";
 import { Reveal, SimpleForm } from "@/portal/components/delivery/Forms";
 import { reviewOnboardingAction } from "../actions";
+import { SendByLink } from "@/portal/components/SendByLink";
 
 export const metadata: Metadata = { title: "Onboarding form" };
 
@@ -29,6 +30,7 @@ export default async function AdminOnboardingForm({ params, searchParams }: { pa
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href={`/admin/clients/${id}#onboarding`} className="hover:text-ink">{f.client.companyName}</Link> <span aria-hidden>/</span> Onboarding</nav>
       <div className="flex flex-wrap items-center gap-3"><p className="eyebrow">{f.client.reference}</p><StatusBadge status={onboardingStatusTone[f.status]!} label={onboardingStatusLabel[f.status]} /></div>
       <h1 className="mt-2 text-[clamp(1.9rem,3.2vw,2.6rem)] font-semibold">{def?.title ?? f.service}</h1>
+      {f.status === "PENDING" ? <SendByLink clientId={f.clientId} purpose="ONBOARDING" id={f.id} dark={false} /> : null}
       <p className="mt-2 text-slate">{f.submittedAt ? `Sent in by ${f.submittedByName} on ${formatDate(f.submittedAt, true)}` : f.requestNote ? "Sent back for more detail. Waiting for the client." : "Not sent in yet. Saved answers show below."}{f.reviewedAt ? ` · reviewed ${formatDate(f.reviewedAt, true)}` : ""}</p>
       {sp.done && DONE[sp.done] ? <p role="status" className="alert alert-success mt-6">{DONE[sp.done]}</p> : null}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_20rem]">

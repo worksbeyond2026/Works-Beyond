@@ -11,6 +11,7 @@ import { FileUploader } from "@/portal/components/delivery/FileUploader";
 import { OpButton, Reveal, SimpleForm } from "@/portal/components/delivery/Forms";
 import { Conversation, FileList } from "@/portal/components/delivery/Bits";
 import { adminCommentAction, deliverableOpAction, removeDraftFileAction, saveDraftVersionAction, updateDeliverableAction } from "../actions";
+import { SendByLink } from "@/portal/components/SendByLink";
 
 export const metadata: Metadata = { title: "Deliverable" };
 
@@ -39,6 +40,7 @@ export default async function DeliverablePage({ params, searchParams }: { params
             <p className="eyebrow">{d.reference} · {deliverableKindLabel[d.kind]}</p>
             <h1 className="mt-2 break-words text-[clamp(2rem,4vw,3.1rem)] font-semibold leading-[1.02]">{d.title}</h1>
             <p className="mt-3 text-mist"><Link href={`/admin/clients/${d.client.id}`} className="font-semibold text-white hover:text-orange">{d.client.companyName}</Link> · <Link href={`/admin/projects/${d.project.id}`} className="hover:text-orange">{d.project.name}</Link>{d.milestone ? ` · ${d.milestone.title}` : ""}</p>
+            {d.status !== "DRAFT" ? <SendByLink clientId={d.client.id} purpose="DELIVERABLE" id={d.id} /> : null}
           </div>
           <div className="grid gap-2 md:justify-items-end">
             <StatusBadge status={deliverableStatusTone[d.status]!} label={deliverableStatusLabel[d.status]} />

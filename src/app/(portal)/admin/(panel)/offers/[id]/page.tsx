@@ -13,6 +13,7 @@ import { ACTION_LABEL, StatusBadge, formatDate } from "@/portal/components/ui";
 import { replyAction, saveDraftAction, templateAction } from "../actions";
 import { OfferEditor } from "./OfferEditor";
 import { OfferOps, ReplyForm, TemplateForm } from "./OfferControls";
+import { SendByLink } from "@/portal/components/SendByLink";
 
 export const metadata: Metadata = { title: "Proposal or quotation" };
 
@@ -49,6 +50,7 @@ export default async function OfferPage({ params, searchParams }: { params: Prom
             <p className="eyebrow">{o.reference} · {kind}</p>
             <h1 className="mt-2 break-words text-[clamp(1.8rem,3.6vw,2.8rem)] font-semibold leading-[1.05]">{o.title}</h1>
             <p className="mt-3 text-mist"><Link href={`/admin/clients/${o.client.id}`} className="font-semibold text-white hover:text-orange">{o.client.companyName}</Link>{o.project ? <> · <Link href={`/admin/projects/${o.project.id}`} className="hover:text-white">{o.project.name}</Link></> : null}{o.parent ? <> · from <Link href={`/admin/offers/${o.parent.id}`} className="hover:text-white">{o.parent.reference}</Link></> : null}</p>
+            {o.status === "SENT" || o.status === "VIEWED" ? <SendByLink clientId={o.client.id} purpose="OFFER" id={o.id} /> : null}
           </div>
           <div className="grid gap-2 md:justify-items-end">
             <StatusBadge status={o.status} label={offerStatusLabel[o.status]} />

@@ -10,9 +10,11 @@ export type NewLink = { id: string; url: string; whatsappUrl: string | null; exp
 /** Creates a link. The URL comes back once, to show and send now; it is never stored. */
 export async function createLinkAction(_prev: ActionResult<NewLink> | null, f: FormData): Promise<ActionResult<NewLink>> {
   const clientId = String(f.get("clientId") ?? "");
+  // "PURPOSE:id" from the one select; the service checks both, and that the record is this client's.
+  const [purpose = "", targetId = ""] = String(f.get("what") ?? "").split(":", 2);
   try {
     const link = await createLink(await getActor(), {
-      clientId, purpose: String(f.get("purpose") ?? ""), targetId: String(f.get("targetId") ?? ""),
+      clientId, purpose, targetId,
       contactId: String(f.get("contactId") ?? ""), days: f.get("days") ? String(f.get("days")) : undefined, email: f.get("email") === "on",
     });
     if (link.emailed) kickJobs();

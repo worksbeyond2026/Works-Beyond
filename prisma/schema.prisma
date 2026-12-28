@@ -264,6 +264,7 @@ enum ClientLinkPurpose {
   INVOICE
   DELIVERABLE
   CHANGE
+  AMC
 }
 
 /// A secure link sent to a client by WhatsApp or email, instead of a client account.
@@ -1155,8 +1156,8 @@ model Signatory {
   kind          SignatoryKind
   /// For client signers. Only active portal contacts of the request's client.
   contactId     String?            @map("contact_id")
-  /// The account that must sign (the contact's account, or a Works Beyond admin).
-  userId        String             @map("user_id")
+  /// The Works Beyond admin who countersigns. Client signers are identified by contactId and sign by link.
+  userId        String?            @map("user_id")
   name          String
   email         String
   designation   String?
@@ -1167,7 +1168,7 @@ model Signatory {
   createdAt     DateTime           @default(now()) @map("created_at")
   request       SignatureRequest   @relation(fields: [requestId], references: [id], onDelete: Restrict)
   contact       ClientContact?     @relation(fields: [contactId], references: [id], onDelete: Restrict)
-  user          User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user          User?              @relation(fields: [userId], references: [id], onDelete: Restrict)
   record        SignatureRecord?
   challenges    SigningChallenge[]
 

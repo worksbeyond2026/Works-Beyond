@@ -11,7 +11,11 @@ type Item = { key: string; name: string; size: number; progress: number; state: 
  * the file. `mode="refresh"` reloads the page after each file (deliverable drafts); `mode="attach"`
  * collects the checked files as hidden `fileIds` inputs for the surrounding form (support messages).
  */
-export function FileUploader({ purpose, targetId, maxMb, mode = "refresh", label = "Add files", accept }: { purpose: "deliverable" | "support" | "onboarding" | "care"; targetId?: string; maxMb: number; mode?: "refresh" | "attach"; label?: string; accept?: string }) {
+type RequestUpload = typeof requestUploadAction;
+type CompleteUpload = typeof completeUploadAction;
+
+/** `request` and `complete` default to the signed in user's upload actions; a client link passes its own. */
+export function FileUploader({ purpose, targetId, maxMb, mode = "refresh", label = "Add files", accept, request = requestUploadAction, complete = completeUploadAction }: { purpose: "deliverable" | "support" | "onboarding" | "care"; targetId?: string; maxMb: number; mode?: "refresh" | "attach"; label?: string; accept?: string; request?: RequestUpload; complete?: CompleteUpload }) {
   const [items, setItems] = useState<Item[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -36,14 +40,14 @@ export function FileUploader({ purpose, targetId, maxMb, mode = "refresh", label
     const key = `${file.name}:${file.size}:${Math.random()}`;
     setItems((xs) => [...xs, { key, name: file.name, size: file.size, progress: 0, state: "uploading" }]);
     if (file.size > maxMb * 1024 * 1024) return patch(key, { state: "failed", message: `Files can be up to ${maxMb} MB here.` });
-    const r = await requestUploadAction({ purpose, targetId, filename: file.name, size: file.size });
+    const r = await request({ purpose, targetId, filename: file.name, size: file.size });
     if (!r.ok || !r.data) return patch(key, { state: "failed", message: r.ok ? "The upload could not start." : r.error });
     const { fileId } = r.data;
     patch(key, { fileId });
     if (!(await put(r.data.url, file, key))) return;
     patch(key, { state: "checking", progress: 100 });
     for (let i = 0; i < 120; i++) {
-      const s = await completeUploadAction(fileId);
+      const s = await complete(fileId);
       if (!s.ok || !s.data) return patch(key, { state: "failed", message: s.ok ? "Could not check the file." : s.error });
       if (s.data.status === "READY") { patch(key, { state: "ready" }); if (mode === "refresh") router.refresh(); return; }
       if (s.data.status === "REJECTED") return patch(key, { state: "rejected", message: s.data.reason ?? "This file was not accepted." });

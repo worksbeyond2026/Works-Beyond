@@ -6,6 +6,7 @@ import type { ActionResult } from "@/portal/server/errors";
 
 type Row = { id: string; label: string; target: string; state: "open" | "done" | "expired" | "cancelled"; contact: string | null; created: string; expires: string; opened: string | null; openCount: number; emailed: boolean; whatsapp: boolean };
 type Option = { id: string; name: string };
+type Group = { purpose: string; label: string; options: (Option & { contactIds?: string[] })[] };
 
 const STATE: Record<Row["state"], { text: string; cls: string }> = {
   open: { text: "Active", cls: "bg-[#eef7f1] text-[#1f7a46]" },
@@ -14,26 +15,45 @@ const STATE: Record<Row["state"], { text: string; cls: string }> = {
   cancelled: { text: "Cancelled", cls: "bg-panel text-slate" },
 };
 
-export function LinksSection({ clientId, contacts, files, rows }: { clientId: string; contacts: (Option & { reachable: boolean })[]; files: Option[]; rows: Row[] }) {
+/**
+ * Send one record to the client by link: a quotation, an agreement to sign, an invoice, work to review,
+ * a change, an onboarding form or a file. `preset` ("PURPOSE:id") preselects it when coming from that record.
+ */
+export function LinksSection({ clientId, contacts, groups, rows, preset }: { clientId: string; contacts: (Option & { reachable: boolean })[]; groups: Group[]; rows: Row[]; preset?: string }) {
   const [state, action] = useActionState<ActionResult<NewLink> | null, FormData>(createLinkAction, null);
   const created = state?.ok ? state.data : null;
+  const all = groups.flatMap((g) => g.options.map((o) => ({ ...o, value: `${g.purpose}:${o.id}`, purpose: g.purpose })));
+  const [what, setWhat] = useState(all.some((o) => o.value === preset) ? preset! : all[0]?.value ?? "");
+  const chosen = all.find((o) => o.value === what);
+  // Only a signer may get a signing link; anything but a file is answered by a named person.
+  const people = chosen?.contactIds ? contacts.filter((c) => chosen.contactIds!.includes(c.id)) : contacts;
+  const isFile = chosen?.purpose === "FILE";
   return (
     <div className="grid gap-6">
-      {files.length ? (
+      {all.length ? (
         <form action={action} className="grid gap-4 rounded-2xl bg-panel p-5">
           <input type="hidden" name="clientId" value={clientId} />
-          <input type="hidden" name="purpose" value="FILE" />
-          <p className="font-semibold">Share a file by link</p>
+          <p className="font-semibold">Send by link</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div><label htmlFor="ln-file" className="label">File</label><select id="ln-file" name="targetId" required className="input">{files.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></div>
-            <div><label htmlFor="ln-contact" className="label">Send to</label><select id="ln-contact" name="contactId" className="input"><option value="">Nobody yet (copy the link)</option>{contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-            <div><label htmlFor="ln-days" className="label">Works for</label><select id="ln-days" name="days" defaultValue="30" className="input"><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div>
-            <label className="flex items-center gap-3 self-end pb-3 text-sm font-medium"><input type="checkbox" name="email" className="h-4 w-4 accent-[var(--color-orange)]" /> Also email it to them</label>
+            <div className="sm:col-span-2"><label htmlFor="ln-what" className="label">What to send</label>
+              <select id="ln-what" name="what" required className="input" value={what} onChange={(e) => setWhat(e.target.value)}>
+                {groups.map((g) => <optgroup key={g.purpose} label={g.label}>{g.options.map((o) => <option key={o.id} value={`${g.purpose}:${o.id}`}>{o.name}</option>)}</optgroup>)}
+              </select>
+            </div>
+            <div><label htmlFor="ln-contact" className="label">Send to</label>
+              <select id="ln-contact" name="contactId" className="input" key={what}>
+                {isFile ? <option value="">Nobody yet (copy the link)</option> : null}
+                {people.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              {!people.length ? <p className="hint">{chosen?.contactIds ? "None of the signers can get a link." : "Add a contact to this client first."}</p> : null}
+            </div>
+            <div><label htmlFor="ln-days" className="label">Works for</label><select id="ln-days" name="days" defaultValue="30" className="input"><option value="7">7 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></div>
+            <label className="flex items-center gap-3 text-sm font-medium sm:col-span-2"><input type="checkbox" name="email" className="h-4 w-4 accent-[var(--color-orange)]" /> Also email it to them</label>
           </div>
           {state && !state.ok ? <p role="alert" className="alert alert-error">{state.error}</p> : null}
           <SubmitButton pendingText="Creating">Create link</SubmitButton>
         </form>
-      ) : <p className="text-sm text-slate">No files for this client yet. Files added to this client can be shared here by link.</p>}
+      ) : <p className="text-sm text-slate">Nothing to send yet. Quotations, agreements to sign, invoices, work to review, onboarding forms and files of this client appear here once they are ready.</p>}
 
       {created ? <Created clientId={clientId} link={created} /> : null}
 

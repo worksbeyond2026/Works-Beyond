@@ -549,12 +549,12 @@ export async function getOwnInvoice(actor: ClientActor, id: string) {
       id: true, number: true, title: true, status: true, issueDate: true, dueDate: true, currency: true, totalMinor: true, paidMinor: true, creditedMinor: true,
       allowManual: true, allowRazorpay: true, allowPartial: true, snapshot: true, cancelReason: true,
       client: { select: { allowManualPayment: true, allowRazorpay: true } },
-      document: { select: { versions: { orderBy: { version: "desc" }, take: 1, select: { id: true, pdfStatus: true } } } },
+      document: { select: { versions: { orderBy: { version: "desc" }, take: 1, select: { id: true, pdfStatus: true, fileId: true } } } },
       payments: {
         orderBy: { createdAt: "desc" },
-        select: { id: true, method: true, status: true, amountMinor: true, refundedMinor: true, reference: true, paidOn: true, rejectReason: true, createdAt: true, receipt: { select: { number: true, document: { select: { versions: { take: 1, select: { id: true, pdfStatus: true } } } } } } },
+        select: { id: true, method: true, status: true, amountMinor: true, refundedMinor: true, reference: true, paidOn: true, rejectReason: true, createdAt: true, receipt: { select: { number: true, document: { select: { versions: { take: 1, select: { id: true, pdfStatus: true, fileId: true } } } } } } },
       },
-      creditNotes: { orderBy: { createdAt: "desc" }, select: { number: true, amountMinor: true, reason: true, createdAt: true, document: { select: { versions: { take: 1, select: { id: true, pdfStatus: true } } } } } },
+      creditNotes: { orderBy: { createdAt: "desc" }, select: { number: true, amountMinor: true, reason: true, createdAt: true, document: { select: { versions: { take: 1, select: { id: true, pdfStatus: true, fileId: true } } } } } },
     },
   });
   if (!inv) throw notFound("Invoice");

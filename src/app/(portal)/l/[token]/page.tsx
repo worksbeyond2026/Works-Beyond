@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { AuthFrame } from "@/portal/components/AuthFrame";
 import { AppError } from "@/portal/server/errors";
 import { limitByIp } from "@/portal/server/rate-limit";
-import { fileSummary, openLink, PURPOSES } from "@/portal/server/links/service";
+import { fileSummary, PURPOSES } from "@/portal/server/links/service";
+import { viewLink } from "@/portal/server/links/access";
+import { AmcView, ChangeView, DeliverableView, InvoiceView, LinkShell, OfferView, OnboardingView, SignView, WHATSAPP } from "./views";
 
 export const metadata: Metadata = { title: "Works Beyond", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-const WHATSAPP = "https://wa.me/919014621810";
 const PREVIEWABLE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "video/mp4", "video/webm", "audio/mpeg"]);
 
 function size(bytes: number) {
@@ -22,11 +23,11 @@ function Ended({ title, text }: { title: string; text: string }) {
 }
 
 /** What a client sees when they open a link from WhatsApp or email. No account, no sign in. */
-export default async function LinkPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
+export default async function LinkPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ done?: string }> }) {
+  const [{ token }, { done }] = await Promise.all([params, searchParams]);
   if (!(await limitByIp("link-open", 60, 600))) return <Ended title="Please wait a moment" text="This link was opened too many times in a short while. Try again in a few minutes." />;
   let link;
-  try { link = await openLink(token); } catch (e) {
+  try { link = await viewLink(token); } catch (e) {
     if (e instanceof AppError) return <Ended title="This link does not work" text="Please check that you copied the whole link, or ask us for a new one." />;
     throw e;
   }
@@ -52,5 +53,25 @@ export default async function LinkPage({ params }: { params: Promise<{ token: st
       </AuthFrame>
     );
   }
-  return <Ended title="This link is not ready yet" text="Ask us and we will send you a new one." />;
+  // Anything else acts as the contact the link was sent to, on its one record only.
+  if (!link.belongs || !link.actor) return <Ended title="This is no longer available" text="Message us and we will send you a new link." />;
+  const v = { token, actor: link.actor, targetId: link.targetId, done: done?.slice(0, 20) };
+  // Called directly (not as <View />) so a record that has gone away is caught here and explained.
+  const render = () => {
+    switch (link.purpose) {
+      case "OFFER": return OfferView(v);
+      case "SIGNATURE": return SignView(v);
+      case "AMC": return AmcView(v);
+      case "INVOICE": return InvoiceView(v);
+      case "DELIVERABLE": return DeliverableView(v);
+      case "CHANGE": return ChangeView(v);
+      case "ONBOARDING": return OnboardingView(v);
+    }
+  };
+  let body;
+  try { body = await render(); } catch (e) {
+    if (e instanceof AppError && e.code === "NOT_FOUND") return <Ended title="This is no longer available" text="Message us and we will send you a new link." />;
+    throw e;
+  }
+  return <LinkShell company={link.client.companyName}>{body}</LinkShell>;
 }

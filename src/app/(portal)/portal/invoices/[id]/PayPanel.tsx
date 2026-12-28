@@ -27,7 +27,11 @@ function loadCheckout(src: string) {
 
 const rupees = (minor: number) => `₹${new Intl.NumberFormat("en-IN").format(Math.floor(minor / 100))}${minor % 100 ? `.${String(minor % 100).padStart(2, "0")}` : ""}`;
 
-export function PayOnline({ id, balanceMinor, allowPartial, balanceInput }: { id: string; balanceMinor: number; allowPartial: boolean; balanceInput: string }) {
+type PayActions = { start: typeof startOnlineAction; confirm: typeof confirmOnlineAction; note: typeof noteOnlineProblemAction };
+const SESSION: PayActions = { start: startOnlineAction, confirm: confirmOnlineAction, note: noteOnlineProblemAction };
+
+/** `act` defaults to the signed in client's payment actions; a client link passes its own, bound to the link. */
+export function PayOnline({ id, balanceMinor, allowPartial, balanceInput, act = SESSION }: { id: string; balanceMinor: number; allowPartial: boolean; balanceInput: string; act?: PayActions }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [amount, setAmount] = useState(balanceInput);
@@ -43,7 +47,7 @@ export function PayOnline({ id, balanceMinor, allowPartial, balanceInput }: { id
 
   const pay = () => start(async () => {
     setMsg(null);
-    const r = await startOnlineAction(id, allowPartial ? amount : null);
+    const r = await act.start(id, allowPartial ? amount : null);
     if (!r.ok || !r.data) { setMsg({ tone: "error", text: r.ok ? "Could not start the payment." : r.error }); return; }
     const o = r.data;
     try { await loadCheckout(o.checkoutUrl); } catch { setMsg({ tone: "error", text: "The payment window could not load. Check your connection and try again." }); return; }
@@ -53,7 +57,7 @@ export function PayOnline({ id, balanceMinor, allowPartial, balanceInput }: { id
       prefill: o.prefill, theme: { color: "#F2521D" },
       handler: (resp: RazorpayResponse) => {
         setMsg({ tone: "wait", text: "Confirming your payment with Razorpay." });
-        void confirmOnlineAction(id, { orderId: resp.razorpay_order_id, paymentId: resp.razorpay_payment_id, signature: resp.razorpay_signature }).then((c) => {
+        void act.confirm(id, { orderId: resp.razorpay_order_id, paymentId: resp.razorpay_payment_id, signature: resp.razorpay_signature }).then((c) => {
           if (!c.ok || !c.data) { setMsg({ tone: "error", text: c.ok ? "We could not confirm the payment yet." : c.error }); return; }
           const s = c.data;
           if (s.state === "paid") { setMsg({ tone: "ok", text: "Payment received. Thank you. Your receipt is on its way by email." }); router.replace(`/portal/invoices/${id}?paid=1`); return; }
@@ -62,10 +66,10 @@ export function PayOnline({ id, balanceMinor, allowPartial, balanceInput }: { id
           router.refresh();
         });
       },
-      modal: { ondismiss: () => { void noteOnlineProblemAction({ orderId: o.orderId, kind: "cancelled" }); setMsg((m) => m ?? { tone: "error", text: "Payment cancelled. Nothing was charged. You can try again at any time." }); } },
+      modal: { ondismiss: () => { void act.note({ orderId: o.orderId, kind: "cancelled" }); setMsg((m) => m ?? { tone: "error", text: "Payment cancelled. Nothing was charged. You can try again at any time." }); } },
     });
     rzp.on("payment.failed", (f) => {
-      void noteOnlineProblemAction({ orderId: o.orderId, kind: "failed", message: f.error?.description?.slice(0, 300) });
+      void act.note({ orderId: o.orderId, kind: "failed", message: f.error?.description?.slice(0, 300) });
       setMsg({ tone: "error", text: `The payment failed${f.error?.description ? `: ${f.error.description}` : ""}. No money was taken. Try again or use another method.` });
     });
     rzp.open();

@@ -17,11 +17,12 @@ export function RequestForm({ action, documentId, contacts }: { action: (s: Form
       <fieldset className="grid gap-2">
         <legend className="mb-2 font-semibold">Who signs for the client</legend>
         {contacts.map((c) => {
-          const ready = c.status === "ACTIVE" && !!c.userId;
+          // Signers sign by a link sent to them, so any contact who is not turned off can sign.
+          const ready = c.status !== "DISABLED";
           return (
             <label key={c.id} className={`flex items-start gap-3 rounded-2xl border p-4 ${ready ? "cursor-pointer border-line" : "border-line opacity-60"}`}>
               <input type="checkbox" name="contactIds" value={c.id} defaultChecked={ready && chosen(c.id, c.isPrimary)} disabled={!ready} className="mt-1 h-4 w-4 accent-[#f2521d]" />
-              <span><span className="block font-semibold">{c.name}{c.designation ? `, ${c.designation}` : ""}</span><span className="block text-sm text-slate">{c.email}{ready ? "" : " · has not activated the portal yet"}</span></span>
+              <span><span className="block font-semibold">{c.name}{c.designation ? `, ${c.designation}` : ""}</span><span className="block text-sm text-slate">{c.email}{ready ? "" : " · turned off"}</span></span>
             </label>
           );
         })}

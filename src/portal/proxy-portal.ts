@@ -30,7 +30,8 @@ export function portalProxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   // Razorpay Checkout runs in its own frames, and only on a client's invoice page.
-  const pay = pathname.startsWith("/portal/invoices/") ? razorpayOrigins() : null;
+  // Razorpay Checkout loads only where an invoice can be paid: the portal invoice page and client links.
+  const pay = pathname.startsWith("/portal/invoices/") || pathname.startsWith("/l/") ? razorpayOrigins() : null;
   // Uploads and previews go straight to the private R2 bucket with short lived signed links.
   const r2 = storageOrigin();
   const files = r2 ? ` ${r2}` : "";

@@ -15,6 +15,7 @@ import { RefreshWhile } from "@/portal/components/signing/SigningBits";
 import { cancelInvoiceAction, creditNoteAction, invoiceSettingsAction, recordPaymentAction, refundAction, reviewPaymentAction, saveInvoiceDraftAction } from "../actions";
 import { InvoiceEditor } from "./InvoiceEditor";
 import { CancelInvoiceForm, CreditNoteForm, InvoiceOps, InvoiceSettingsForm, RecordPaymentForm, RefundForm, ReviewForm } from "./InvoiceForms";
+import { SendByLink } from "@/portal/components/SendByLink";
 
 export const metadata: Metadata = { title: "Invoice" };
 
@@ -63,6 +64,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               {inv.offer ? <> · from <Link href={`/admin/offers/${inv.offer.id}`} className="hover:text-white">{inv.offer.reference}</Link></> : null}
               {inv.repeatedFrom ? <> · repeats <Link href={`/admin/invoices/${inv.repeatedFrom.id}`} className="hover:text-white">{inv.repeatedFrom.number}</Link></> : null}
             </p>
+            {inv.status === "ISSUED" || inv.status === "PARTIALLY_PAID" ? <SendByLink clientId={inv.client.id} purpose="INVOICE" id={inv.id} /> : null}
           </div>
           <div className="grid gap-2 md:justify-items-end">
             <StatusBadge status={invoiceStateTone[st]} label={invoiceStateLabel[st]} />

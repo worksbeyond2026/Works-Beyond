@@ -83,7 +83,7 @@ export async function submitManualPayment(actor: ClientActor, invoiceId: string,
       const m = readManual(raw, open, inv.issueDate!, inv.currency);
       if (needsReference(m.method) && !proof) throw new AppError("INVALID", "Upload the payment screenshot or bank advice.", { proof: "Upload the screenshot or advice." });
       await assertFreshReference(tx, m.key);
-      const contact = await tx.clientContact.findFirst({ where: { userId: actor.userId, clientId: actor.clientId, status: "ACTIVE" }, select: { name: true } });
+      const contact = await tx.clientContact.findFirst({ where: { id: actor.contactId, clientId: actor.clientId, status: { not: "DISABLED" } }, select: { name: true } });
       if (!contact) throw new AppError("FORBIDDEN", "Your access to this company is not active.");
       const file = proof ? await putFile(tx, { bytes: proof.bytes, filename: proof.filename.replace(/[^A-Za-z0-9._-]+/g, "-").slice(-80) || "proof", contentType: type!, clientId: actor.clientId, prefix: `payments/${invoiceId}` }) : null;
       const p = await tx.payment.create({ data: { invoiceId, clientId: actor.clientId, method: m.method, source: "CLIENT", status: "SUBMITTED", amountMinor: m.amount, currency: inv.currency, reference: m.reference, referenceKey: m.key, paidOn: m.paidOn, note: m.note, proofFileId: file?.id ?? null, submittedById: actor.userId }, select: { id: true } });
@@ -255,8 +255,7 @@ export async function startOnlinePayment(actor: ClientActor, invoiceId: string, 
     await audit(actor, { action: "payment.order.created", entityType: "Invoice", entityId: invoiceId, clientId: actor.clientId, details: { orderId: o.id, amountMinor: amount.toString(), mode: cfg.mode } });
     orderId = o.id;
   }
-  const user = await db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { name: true, email: true } });
-  return { keyId: cfg.keyId, orderId, amount: Number(amount), currency: inv.currency, description: `Invoice ${inv.number}`, prefill: { name: user.name ?? "", email: user.email }, checkoutUrl: cfg.checkoutUrl, mode: cfg.mode };
+  return { keyId: cfg.keyId, orderId, amount: Number(amount), currency: inv.currency, description: `Invoice ${inv.number}`, prefill: { name: actor.name, email: actor.email }, checkoutUrl: cfg.checkoutUrl, mode: cfg.mode };
 }
 
 export type SettleResult = { state: "paid" | "pending" | "failed" | "ignored"; message?: string };
