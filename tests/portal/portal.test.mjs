@@ -16,6 +16,12 @@ let server;
 let browser;
 let totpSecret;
 let mock;
+
+/** Waits up to 10 s for something to appear: pages show a loading placeholder first, then the content. */
+async function shown(page, selector, ms = 10_000) {
+  try { await page.locator(selector).first().waitFor({ state: "visible", timeout: ms }); return true; } catch { return false; }
+}
+
 const admin = agent("203.0.113.1");
 const ids = {};
 
@@ -121,6 +127,26 @@ test("admin sign in now needs the authenticator code", async () => {
   assert.equal((await fresh.get("/admin")).status, 200);
 });
 
+test("the admin can change the password, stays signed in, and other devices are signed out", async () => {
+  const other = agent("203.0.113.3");
+  // The other device holds a session from a full sign in.
+  await new Promise((res) => setTimeout(res, 30_000 - (Date.now() % 30_000) + 200));
+  assert.equal((await other.post("/api/auth/sign-in/email", { email: ADMIN.email, password: ADMIN.password })).status, 200);
+  assert.equal((await other.post("/api/auth/two-factor/verify-totp", { code: totp(totpSecret) })).status, 200);
+  assert.equal((await other.get("/admin")).status, 200);
+
+  const wrong = await admin.post("/api/auth/change-password", { currentPassword: "not-the-password", newPassword: "A-new-password-123", revokeOtherSessions: true });
+  assert.equal(wrong.json?.code, "INVALID_PASSWORD");
+  const changed = await admin.post("/api/auth/change-password", { currentPassword: ADMIN.password, newPassword: "A-new-password-123", revokeOtherSessions: true });
+  assert.equal(changed.status, 200, changed.text);
+  assert.equal((await admin.get("/admin")).status, 200, "this device keeps working");
+  assert.match((await other.get("/admin")).location ?? "", /\/admin\/sign-in$/, "the other device is signed out");
+
+  // Put it back for the tests that follow.
+  assert.equal((await admin.post("/api/auth/change-password", { currentPassword: "A-new-password-123", newPassword: ADMIN.password, revokeOtherSessions: true })).status, 200);
+  assert.equal((await admin.get("/admin")).status, 200);
+});
+
 test("email codes are never sent to admins", async () => {
   const since = new Date();
   const r = await agent("203.0.113.3").post("/api/auth/email-otp/send-verification-otp", { email: ADMIN.email, type: "sign-in" });
@@ -150,12 +176,12 @@ test("admin registers clients in the browser, with duplicate protection", async 
   await register("Alpha Test Studio", "Asha Alpha", "asha@alpha.example.test");
   await page.waitForURL(/\/admin\/clients\/[^/?]+\?created=1/);
   ids.a = new URL(page.url()).pathname.split("/").pop();
-  assert.ok(await page.isVisible("text=Client registered as WB-C-0001"));
+  assert.ok(await shown(page, "text=Client registered as WB-C-0001"));
 
   await register("Beta Test Foods", "Bala Beta", "bala@beta.example.test");
   await page.waitForURL(/created=1/);
   ids.b = new URL(page.url()).pathname.split("/").pop();
-  assert.ok(await page.isVisible("text=WB-C-0002"));
+  assert.ok(await shown(page, "text=WB-C-0002"));
 
   // Same email again: refused with a field error, nothing created.
   await register("Gamma Test", "Gita Gamma", "asha@alpha.example.test");
@@ -170,7 +196,7 @@ test("admin registers clients in the browser, with duplicate protection", async 
   await page.check("text=This is a different business");
   await page.click("button:has-text('Register client')");
   await page.waitForURL(/created=1/);
-  assert.ok(await page.isVisible("text=WB-C-0003"));
+  assert.ok(await shown(page, "text=WB-C-0003"));
 
   // Search and the directory.
   await page.goto(`${BASE}/admin/clients?q=beta`);
@@ -208,8 +234,8 @@ test("the client activates the portal and signs in with an email code", async ()
   await page.fill("#code", code);
   await page.click("button:has-text('Sign in')");
   await page.waitForURL(`${BASE}/portal`);
-  assert.ok(await page.isVisible("text=Welcome, Asha."));
-  assert.ok(await page.isVisible("text=Alpha Test Studio"));
+  assert.ok(await shown(page, "text=Welcome, Asha."));
+  assert.ok(await shown(page, "text=Alpha Test Studio"));
   await ctx.close();
 
   // Used invitation.
@@ -254,7 +280,7 @@ async function adminPage() {
 test("the service catalogue has the eight website services and takes real prices", async () => {
   const { ctx, page, errors } = await adminPage();
   await page.goto(`${BASE}/admin/services`);
-  for (const name of ["Brand identity", "Websites", "Digital marketing"]) assert.ok(await page.isVisible(`text=${name}`));
+  for (const name of ["Brand identity", "Websites", "Digital marketing"]) assert.ok(await shown(page, `text=${name}`));
   assert.equal(await page.locator("text=No prices yet").count(), 8, "no invented prices");
   await page.click("text=Websites");
   await page.waitForSelector("text=Add a package");
@@ -267,7 +293,7 @@ test("the service catalogue has the eight website services and takes real prices
   await page.click("button:has-text('Add package')");
   await page.waitForSelector("text=Package added.");
   await page.reload();
-  assert.ok(await page.isVisible("text=₹25,000"));
+  assert.ok(await shown(page, "text=₹25,000"));
   const c = db(); await c.connect();
   const { rows } = await c.query("SELECT price_minor::text AS p, inclusions FROM service_packages");
   await c.end();
@@ -293,7 +319,7 @@ test("projects follow their rules, and clients see only their own visible work",
   await page.click("button:has-text('Create project')");
   await page.waitForURL(/\/admin\/projects\/[^/?]+\?created=1/);
   ids.pa = new URL(page.url()).pathname.split("/").pop();
-  assert.ok(await page.isVisible("text=Project WB-P-0001 created as a draft"));
+  assert.ok(await shown(page, "text=Project WB-P-0001 created as a draft"));
 
   for (const title of ["Design approved", "Site launched"]) {
     await page.fill("#ms-title", title);
@@ -482,13 +508,13 @@ test("meeting notes become a summary PDF the client sees only after review", asy
   await page.fill("#n-internalNotes", "Secret margin note");
   await page.click("button:has-text('Complete meeting')");
   await page.waitForURL(/notes=1/);
-  assert.ok(await page.isVisible("text=Share brand assets"));
+  assert.ok(await shown(page, "text=Share brand assets"));
 
   await page.click("button:has-text('Create meeting summary')");
   await page.waitForURL(/\/admin\/documents\/[^/?]+$/);
   ids.da = new URL(page.url()).pathname.split("/").pop();
-  assert.ok(await page.isVisible("text=Five page website"));
-  assert.ok(await page.isVisible("text=Share brand assets"));
+  assert.ok(await shown(page, "text=Five page website"));
+  assert.ok(await shown(page, "text=Share brand assets"));
   assert.equal(await page.locator("text=Secret margin note").count(), 0, "internal notes never reach documents");
   await pdfReady(page);
 
@@ -553,7 +579,7 @@ test("templates version safely, and PDFs handle long, incomplete and hostile con
   await page.waitForURL(/\/admin\/templates\/[^/?]+\?created=1/);
   const tplId = new URL(page.url()).pathname.split("/").pop();
   assert.equal(await page.locator(".doc-prose script, .doc-prose img").count(), 0, "markup is never rendered");
-  assert.ok(await page.isVisible("text=<script>alert(1)</script>"));
+  assert.ok(await shown(page, "text=<script>alert(1)</script>"));
 
   // Make a document from version 1, then change the template: the document keeps version 1 wording.
   await page.goto(`${BASE}/admin/documents/new?clientId=${ids.a}`);
@@ -561,7 +587,7 @@ test("templates version safely, and PDFs handle long, incomplete and hostile con
   await page.click("button:has-text('Create draft')");
   await page.waitForURL(/created=1/);
   ids.dl = new URL(page.url()).pathname.split("/").pop();
-  assert.ok(await page.isVisible("text=Some details were not on record"));
+  assert.ok(await shown(page, "text=Some details were not on record"));
   await pdfReady(page, 60_000);
 
   await page.goto(`${BASE}/admin/templates/${tplId}?tab=edit`);
@@ -569,7 +595,7 @@ test("templates version safely, and PDFs handle long, incomplete and hostile con
   await page.fill("#changeNote", "Retitled");
   await page.click("button:has-text('Save as new version')");
   await page.waitForURL(/saved=1/);
-  assert.ok(await page.isVisible("text=used by 1 document"));
+  assert.ok(await shown(page, "text=used by 1 document"));
   const [doc] = await sql("SELECT dv.body, dv.page_count, tv.version FROM document_versions dv JOIN document_template_versions tv ON tv.id = dv.template_version_id WHERE dv.document_id = $1", [ids.dl]);
   assert.equal(doc.version, 1);
   assert.doesNotMatch(doc.body, /revised/);
@@ -620,7 +646,7 @@ const rejects = async (q, params, re) => { await assert.rejects(sql(q, params), 
 test("GST is only charged after the registration is recorded in settings", async () => {
   const { ctx, page, errors } = await adminPage();
   await page.goto(`${BASE}/admin/settings`);
-  assert.ok(await page.isVisible("text=No tax is added to documents"));
+  assert.ok(await shown(page, "text=No tax is added to documents"));
   await page.check("input[name=taxRegistered]");
   await page.fill("#gstin", "12345");
   await page.click("button:has-text('Save settings')");
@@ -735,7 +761,7 @@ test("quotations are priced on the server, sent as frozen versions and accepted 
   // A second answer, or changing the agreed record, is impossible.
   await c.page.reload();
   assert.equal(await c.page.locator("button:text-is('Accept')").count(), 0);
-  assert.ok(await c.page.isVisible("text=Accepted by Asha Alpha"));
+  assert.ok(await shown(c.page, "text=Accepted by Asha Alpha"));
   await rejects("UPDATE offer_versions SET status = 'REJECTED' WHERE offer_id = $1 AND version = 2", [ids.qa], /cannot change status/);
   await rejects("UPDATE offers SET status = 'DRAFT' WHERE id = $1", [ids.qa], /cannot change status/);
   assert.deepEqual(c.errors, []);
@@ -806,19 +832,19 @@ test("proposals carry narrative scope, take client questions, expire, and stay p
 
   const c = await clientPage();
   await c.page.goto(`${BASE}/portal/offers/${ids.pr}`);
-  for (const s of ["Website redesign proposal", "Project overview", "A faster, clearer website", "Five inner pages", "<script>alert(1)</script>"]) assert.ok(await c.page.isVisible(`text=${s}`), `client sees ${s}`);
+  for (const s of ["Website redesign proposal", "Project overview", "A faster, clearer website", "Five inner pages", "<script>alert(1)</script>"]) assert.ok(await shown(c.page, `text=${s}`), `client sees ${s}`);
   assert.equal(await c.page.locator("main script").count(), 0, "hostile text is shown, never run");
   await c.page.fill("#fb", "Could you add a blog section?");
   await c.page.click("button:has-text('Send to Works Beyond')");
   await c.page.waitForSelector("text=Sent. We will reply here");
   assert.match((await admin.get("/admin/notifications")).text, /Alpha Test Studio commented on WB-PR-/);
   await page.reload();
-  assert.ok(await page.isVisible("text=Could you add a blog section?"));
+  assert.ok(await shown(page, "text=Could you add a blog section?"));
   await page.fill("#reply", "Yes, we will add it in the next version.");
   await page.click("button:has-text('Post reply')");
   await page.waitForSelector("text=Reply posted.");
   await c.page.reload();
-  assert.ok(await c.page.isVisible("text=Yes, we will add it in the next version."));
+  assert.ok(await shown(c.page, "text=Yes, we will add it in the next version."));
 
   // Past its validity date it expires on the next tick and can no longer be accepted.
   await sql("ALTER TABLE offer_versions DISABLE TRIGGER offer_versions_guard");
@@ -829,7 +855,7 @@ test("proposals carry narrative scope, take client questions, expire, and stay p
   const [ex] = await sql("SELECT o.status, v.status AS vstatus FROM offers o JOIN offer_versions v ON v.offer_id = o.id WHERE o.id = $1", [ids.pr]);
   assert.deepEqual([ex.status, ex.vstatus], ["EXPIRED", "EXPIRED"]);
   await c.page.reload();
-  assert.ok(await c.page.isVisible("text=passed its validity date"));
+  assert.ok(await shown(c.page, "text=passed its validity date"));
   assert.equal(await c.page.locator("button:text-is('Accept')").count(), 0);
   assert.deepEqual(c.errors, []);
   await c.ctx.close();
@@ -911,16 +937,16 @@ test("agreements are signed with drawn and typed signatures, then sealed into a 
   // While out for signature, the document cannot change.
   await rejects("INSERT INTO document_versions (id, document_id, version, body, data) VALUES ('x1', $1, 9, 'changed', '{}')", [ids.sdoc], /out for signature or signed/);
   await page.goto(`${BASE}/admin/documents/${ids.sdoc}`);
-  assert.ok(await page.isVisible("text=Locked while out for signature or signed."));
+  assert.ok(await shown(page, "text=Locked while out for signature or signed."));
 
   // The client signs by drawing, after a wrong code and the right one.
   const c = await clientPage();
   await c.page.goto(`${BASE}/portal/signatures`);
-  assert.ok(await c.page.isVisible("text=Sign now"));
+  assert.ok(await shown(c.page, "text=Sign now"));
   await c.page.goto(`${BASE}/portal/signatures/${ids.sr}`);
-  assert.ok(await c.page.isVisible("text=How we work together"), "the full document is shown for review");
+  assert.ok(await shown(c.page, "text=How we work together"), "the full document is shown for review");
   await c.page.fill("#legalName", "आशा अल्फा");
-  assert.ok(await c.page.isVisible("text=Typed signatures support Latin letters only"));
+  assert.ok(await shown(c.page, "text=Typed signatures support Latin letters only"));
   await c.page.fill("#legalName", "Asha Alpha");
   await c.page.click("button[role=tab]:has-text('Draw')");
   await drawOn(c.page, "canvas.sig-pad");
@@ -961,12 +987,12 @@ test("agreements are signed with drawn and typed signatures, then sealed into a 
     assert.ok(new Date(fake.signed_at).getFullYear() >= 2026, "a backdated signing time is replaced by the server time");
   } finally { await raw.query("ROLLBACK"); await raw.end(); }
   await c.page.reload();
-  assert.ok(await c.page.isVisible("text=You have signed"));
+  assert.ok(await shown(c.page, "text=You have signed"));
   assert.equal(await c.page.locator("button:has-text('Continue to sign')").count(), 0, "no second signature");
 
   // Works Beyond countersigns with a typed signature, in the admin panel.
   await page.goto(`${BASE}/admin/signatures/${ids.sr}`);
-  assert.ok(await page.isVisible("text=Countersign for Works Beyond"));
+  assert.ok(await shown(page, "text=Countersign for Works Beyond"));
   assert.equal(await page.locator("#effectiveDate").count(), 0, "the effective date is the client's to choose");
   await page.click("label:has-text('Formal')");
   await page.check("label:has-text('I agree to sign') input[type=checkbox]");
@@ -975,7 +1001,7 @@ test("agreements are signed with drawn and typed signatures, then sealed into a 
   await page.waitForSelector("text=Countersign for Works Beyond", { state: "detached" });
   await signedPdfReady(ids.sr);
   await page.reload();
-  assert.ok(await page.isVisible("text=Download signed PDF"));
+  assert.ok(await shown(page, "text=Download signed PDF"));
   assert.equal(await page.locator("text=2 of 2 signed").count(), 1);
 
   // The sealed PDF: original pages stamped, plus the certificate, with a matching fingerprint.
@@ -1097,7 +1123,7 @@ test("invoices are numbered only when issued, frozen, and counted as paid only a
 
   // Payment details shown to clients. Only a made up UPI ID; no bank account is typed in tests.
   await page.goto(`${BASE}/admin/settings`);
-  assert.ok(await page.isVisible("text=Test keys"), "test keys are recognised as test mode");
+  assert.ok(await shown(page, "text=Test keys"), "test keys are recognised as test mode");
   await page.fill("#upiId", "not a upi");
   await page.click("button:has-text('Save payment settings')");
   await page.waitForSelector("text=Enter a UPI ID like name@bank.");
@@ -1195,7 +1221,7 @@ test("invoices are numbered only when issued, frozen, and counted as paid only a
   // The owner confirms it: balance, status and a numbered receipt follow.
   const receiptSince = new Date();
   await page.goto(`${BASE}/admin/invoices/${ids.inv1}`);
-  assert.ok(await page.isVisible("text=Reported by the client"));
+  assert.ok(await shown(page, "text=Reported by the client"));
   await page.click("button:has-text('Confirm received')");
   await page.waitForSelector("text=/Receipt WB-R-0001/");
   [inv] = await sql("SELECT status, paid_minor::text AS paid FROM invoices WHERE id = $1", [ids.inv1]);
@@ -1490,10 +1516,10 @@ test("uploads are checked by their content, and files open only for the people t
   await page.waitForSelector("a:has-text('homepage.png')");
   await page.setInputFiles("input[type=file]", [{ name: "setup.png", mimeType: "image/png", buffer: Buffer.concat([Buffer.from("MZ"), Buffer.alloc(200)]) }]);
   await page.waitForSelector("li:has-text('setup.png') >> text=Not accepted");
-  assert.ok(await page.isVisible("text=Programs and unknown formats are refused"));
+  assert.ok(await shown(page, "text=Programs and unknown formats are refused"));
   await page.setInputFiles("input[type=file]", [{ name: "brief.pdf", mimeType: "application/pdf", buffer: PNG1 }]);
   await page.waitForSelector("li:has-text('brief.pdf') >> text=Not accepted");
-  assert.ok(await page.isVisible("text=which does not match its name"));
+  assert.ok(await shown(page, "text=which does not match its name"));
   const files = await sql("SELECT filename, status, sha256 IS NOT NULL AS hashed, (SELECT count(*) FROM file_blobs b WHERE b.file_id = f.id)::int AS blobs FROM stored_files f WHERE purpose LIKE 'deliverable:%' ORDER BY created_at");
   assert.deepEqual(files.map((f) => [f.filename, f.status, f.hashed, f.blobs]), [["homepage.png", "READY", true, 1], ["setup.png", "REJECTED", false, 0], ["brief.pdf", "REJECTED", false, 0]]);
   const [good] = await sql("SELECT id FROM stored_files WHERE filename = 'homepage.png'");
@@ -1537,7 +1563,7 @@ test("clients approve one exact version, and approving an old screen never appro
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
   const c = await clientPage();
   await c.page.goto(`${BASE}/portal/deliverables/${ids.del}`);
-  assert.ok(await c.page.isVisible("img[alt='homepage.png']"));
+  assert.ok(await shown(c.page, "img[alt='homepage.png']"));
   await c.page.click("button[role=radio]:has-text('Ask for changes')");
   await c.page.click("button:has-text('Send change request')");
   await c.page.waitForSelector(".field-error");
@@ -1623,7 +1649,7 @@ test("change requests change the budget, timeline and billing only after the cli
 
   const c = await clientPage();
   await c.page.goto(`${BASE}/portal/changes/${ids.cr}`);
-  assert.ok(await c.page.isVisible("text=₹23,600"));
+  assert.ok(await shown(c.page, "text=₹23,600"));
   await c.page.click("button:has-text('Approve the change')");
   await c.page.waitForSelector("text=Tick to confirm.");
   await c.page.check("input[name=confirm]");
@@ -1663,7 +1689,7 @@ test("support keeps one conversation with checked attachments, private to each c
 
   const { ctx, page, errors } = await adminPage();
   await page.goto(`${BASE}/admin/support/${ids.sup}`);
-  assert.ok(await page.isVisible("a:has-text('steps.txt')"));
+  assert.ok(await shown(page, "a:has-text('steps.txt')"));
   await page.fill("#rp-body", "Fixed: the mail key was missing. Please try again.");
   await page.selectOption("#rp-status", "RESOLVED");
   await page.click("button:has-text('Send reply')");
@@ -1684,7 +1710,7 @@ test("support keeps one conversation with checked attachments, private to each c
   await page.click("button:has-text('Update')");
   await page.waitForSelector("text=Updated.");
   await c.page.goto(`${BASE}/portal/support/${ids.sup}`);
-  assert.ok(await c.page.isVisible("text=This request is closed."));
+  assert.ok(await shown(c.page, "text=This request is closed."));
   assert.deepEqual([...errors, ...c.errors], []);
   await c.ctx.close();
   await ctx.close();
@@ -1724,7 +1750,7 @@ test("retainers draft exactly one invoice per period, even when billing runs twi
   await page.click("button:has-text('Record')");
   await page.waitForSelector("text=Recorded.");
   await page.reload();
-  assert.ok(await page.isVisible("text=2 of 4 videos"));
+  assert.ok(await shown(page, "text=2 of 4 videos"));
   await rejects("UPDATE retainer_usage SET units = 9", [], /kept as history/);
 
   const portal = await clientA.get(`/portal/retainers/${ids.rt}`);
@@ -2453,7 +2479,7 @@ test("care: renewals remind once, a paid invoice never renews by itself, and Wha
   assert.doesNotMatch(body, /\{[a-z_]+\}/, "every variable is filled in");
   await page.fill("#em-subject", "Your domain renews next year");
   await page.click("button:has-text('Preview')");
-  assert.ok(await page.isVisible("text=Your domain renews next year"));
+  assert.ok(await shown(page, "text=Your domain renews next year"));
   const mailSince = new Date();
   await page.click("button:has-text('Send email')");
   await page.waitForSelector("text=Email queued.");
@@ -2476,7 +2502,7 @@ test("care: renewals remind once, a paid invoice never renews by itself, and Wha
   await page.click("button:has-text('I sent it')");
   await until(async () => (await sql("SELECT status FROM communications WHERE id = $1", [wa.id]))[0].status === "CONFIRMED", 10_000, "confirmation");
   await page.reload();
-  assert.ok(await page.isVisible("text=Sent (you confirmed)"));
+  assert.ok(await shown(page, "text=Sent (you confirmed)"));
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -2537,7 +2563,7 @@ test("care: maintenance is recorded only when really done, reports show only rea
 
   // The bulk workbook: filtered, one sheet per record type, matching client references, formulas neutralised, nothing secret.
   await page.goto(`${BASE}/admin/care/export`);
-  assert.ok(await page.isVisible("text=Download Excel workbook"));
+  assert.ok(await shown(page, "text=Download Excel workbook"));
   const x = await admin.get("/api/admin/care/export?filter=amc");
   assert.equal(x.status, 200);
   assert.match(x.headers.get("content-type") ?? "", /spreadsheetml/);

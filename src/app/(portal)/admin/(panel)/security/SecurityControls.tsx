@@ -28,7 +28,7 @@ export function ChangePassword() {
       setBusy(true);
       const { error } = await authClient.changePassword({ currentPassword: String(f.get("currentPassword")), newPassword: next, revokeOtherSessions: true });
       setBusy(false);
-      if (error) { setMsg({ ok: false, text: "Your current password is not correct." }); return; }
+      if (error) { setMsg({ ok: false, text: error.code === "INVALID_PASSWORD" ? "Your current password is not correct." : error.status === 429 ? "Too many attempts. Please wait a few minutes." : "The password could not be changed. Please try again." }); return; }
       form.reset();
       setMsg({ ok: true, text: "Password changed. Other devices were signed out." });
     }}>

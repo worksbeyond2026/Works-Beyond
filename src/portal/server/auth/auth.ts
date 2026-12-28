@@ -9,7 +9,8 @@ import { sendDirect } from "../email/send";
 import { otpEmail, passwordResetEmail } from "../email/templates";
 
 /** Sign-in paths that are allowed per role. Anything else that tries to create a session is refused. */
-const ADMIN_SIGN_IN = new Set(["/sign-in/email", "/two-factor/verify-totp", "/two-factor/verify-backup-code", "/reset-password"]);
+// "/change-password" is here because changing it with revokeOtherSessions issues the admin a fresh session.
+const ADMIN_SIGN_IN = new Set(["/sign-in/email", "/two-factor/verify-totp", "/two-factor/verify-backup-code", "/reset-password", "/change-password"]);
 const CLIENT_SIGN_IN = new Set(["/sign-in/email-otp"]);
 
 export const auth = betterAuth({

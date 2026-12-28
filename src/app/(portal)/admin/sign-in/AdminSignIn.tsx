@@ -37,7 +37,18 @@ export function AdminSignIn() {
       ? await authClient.twoFactor.verifyBackupCode({ code, trustDevice: false })
       : await authClient.twoFactor.verifyTotp({ code, trustDevice: false });
     setBusy(false);
-    if (error) { setError(error.status === 429 ? "Too many attempts. Please wait a few minutes." : "That code is not valid. Try the latest code from your app."); return; }
+    if (error) {
+      // The password step is only remembered for 10 minutes and 5 tries; after that it has to be done again.
+      if (error.code === "INVALID_TWO_FACTOR_COOKIE" || error.code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE") {
+        setStep("password"); setUseBackup(false);
+        setError("That sign in step expired. Enter your password again, then the newest code from your app.");
+        return;
+      }
+      setError(error.status === 429 ? "Too many attempts. Please wait a few minutes."
+        : error.code === "INVALID_CODE" || error.code === "INVALID_BACKUP_CODE" ? "That code is not valid. Try the latest code from your app."
+        : "We could not check the code right now. Please try again.");
+      return;
+    }
     done();
   }
 
