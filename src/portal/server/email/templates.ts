@@ -76,6 +76,7 @@ export function passwordResetEmail({ name, url }: { name: string; url: string })
 /* ── Queued templates (content stored in email_messages) ──────────────────────── */
 
 type Templates = {
+  "client.link": { name: string; companyName: string; heading: string; intro: string; cta: string; url: string; expiresOn: string };
   "client.invitation": { name: string; companyName: string; reference: string; url: string; expiresOn: string };
   "admin.contact-activated": { contactName: string; companyName: string; reference: string; url: string };
   "project.update": { name: string; projectName: string; reference: string; title: string; body: string; url: string };
@@ -119,6 +120,18 @@ export type TemplateName = keyof Templates;
 export type TemplateData<T extends TemplateName> = Templates[T];
 
 const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
+  "client.link": (d) => ({
+    subject: `${d.heading}: ${d.companyName}`,
+    html: layout({
+      preheader: d.intro,
+      heading: d.heading,
+      body: `<p style="margin:0 0 14px;">Hello ${esc(first(d.name))},</p>
+        <p style="margin:0;">${esc(d.intro)}</p>`,
+      cta: { label: d.cta, url: d.url },
+      footnote: `This link is personal to ${esc(d.companyName)} and expires on ${esc(d.expiresOn)}. Please do not forward it. If anything looks wrong, reply to this email or message us on WhatsApp.`,
+    }),
+    text: `Hello ${first(d.name)},\n\n${d.intro}\n\n${d.cta}: ${d.url}\n\nThis link is personal to ${d.companyName} and expires on ${d.expiresOn}. Please do not forward it.`,
+  }),
   "client.invitation": (d) => ({
     subject: `Welcome to Works Beyond, ${first(d.name)}: activate your client portal`,
     html: layout({

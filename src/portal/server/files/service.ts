@@ -242,6 +242,11 @@ export async function fileForDownload(actor: Actor | null, fileId: string, inlin
       (f.uploadedById === actor.userId && f.clientId === actor.clientId);
     if (!shared) throw notFound("File");
   }
+  return deliverFile(f, inline);
+}
+
+/** Bytes or a short lived storage link for a file already authorized by the caller. */
+async function deliverFile(f: { id: string; driver: string; key: string; filename: string; contentType: string; sha256: string | null; blob: { bytes: Uint8Array } | null }, inline: boolean) {
   const previewable = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "video/mp4", "video/webm", "video/quicktime", "audio/mpeg", "audio/wav", "audio/mp4"].includes(f.contentType);
   const asInline = inline && previewable;
   if (f.driver === "r2") {
@@ -251,8 +256,50 @@ export async function fileForDownload(actor: Actor | null, fileId: string, inlin
   }
   if (!f.blob) throw notFound("File");
   const bytes = new Uint8Array(f.blob.bytes);
-  if (sha256(bytes) !== f.sha256) throw new Error(`file ${fileId} failed its integrity check`);
+  if (sha256(bytes) !== f.sha256) throw new Error(`file ${f.id} failed its integrity check`);
   return { kind: "bytes" as const, bytes, filename: f.filename, contentType: f.contentType, inline: asInline };
+}
+
+/**
+ * Which client a file belongs to: its own clientId, or the record it is attached to.
+ * Null for files of no client (business assets such as the UPI QR code).
+ */
+async function fileOwner(fileId: string) {
+  const f = await db.storedFile.findUnique({
+    where: { id: fileId },
+    include: {
+      blob: true,
+      deliverableFile: { select: { version: { select: { deliverable: { select: { clientId: true } } } } } },
+      supportAttachment: { select: { message: { select: { request: { select: { clientId: true } } } } } },
+      onboardingFile: { select: { form: { select: { clientId: true } } } },
+      updateRequestFile: { select: { request: { select: { clientId: true } } } },
+      activityEvidence: { select: { clientId: true } },
+      documentVersion: { select: { document: { select: { clientId: true } } } },
+      signedRequest: { select: { clientId: true } },
+    },
+  });
+  if (!f) return null;
+  const clientId = f.clientId ?? f.deliverableFile?.version.deliverable.clientId ?? f.supportAttachment?.message.request.clientId ?? f.onboardingFile?.form.clientId
+    ?? f.updateRequestFile?.request.clientId ?? f.activityEvidence?.clientId ?? f.documentVersion?.document.clientId ?? f.signedRequest?.clientId ?? null;
+  return { file: f, clientId };
+}
+
+/** True when the file is ready and belongs to this client, so the admin may share it by link. */
+export async function fileBelongsToClient(fileId: string, clientId: string) {
+  const o = await fileOwner(fileId);
+  return Boolean(o && o.file.status === "READY" && o.clientId === clientId);
+}
+
+/** A file opened through a client link: the link has been checked; the file must still belong to that client. */
+export async function fileForLink(fileId: string, clientId: string, inline: boolean) {
+  const o = await fileOwner(fileId);
+  if (!o || o.file.status !== "READY" || o.clientId !== clientId) throw notFound("File");
+  return deliverFile(o.file, inline);
+}
+
+/** Name and size of a shareable file, for the admin list and the link page. */
+export async function fileSummary(fileId: string) {
+  return db.storedFile.findUnique({ where: { id: fileId }, select: { id: true, filename: true, contentType: true, sizeBytes: true, status: true } });
 }
 
 /** Removes unfinished, rejected and never used uploads. Run by the job tick. */

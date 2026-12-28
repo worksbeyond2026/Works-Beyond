@@ -54,7 +54,9 @@ export async function processQueuedEmail(emailId: string) {
     const { subject, html, text, calendar } = renderTemplate(msg.template as TemplateName, msg.payload as never);
     const r = await deliver({ to: msg.toEmail, subject, html, text, calendar });
     // SENT means the provider accepted it. DELIVERED / BOUNCED come later from provider webhooks.
-    await db.emailMessage.update({ where: { id: emailId }, data: { status: "SENT", sentAt: new Date(), providerMessageId: r.providerMessageId, lastError: null } });
+    // A client link is a key: once it has gone out, keep no working copy of it in the outbox.
+    const scrub = msg.template === "client.link" ? { payload: { ...(msg.payload as Record<string, unknown>), url: "(link removed after sending)" } } : {};
+    await db.emailMessage.update({ where: { id: emailId }, data: { status: "SENT", sentAt: new Date(), providerMessageId: r.providerMessageId, lastError: null, ...scrub } });
   } catch (err) {
     await db.emailMessage.update({ where: { id: emailId }, data: { status: "FAILED", lastError: err instanceof Error ? err.message.slice(0, 300) : "unknown" } });
     throw err; // let the job retry with backoff

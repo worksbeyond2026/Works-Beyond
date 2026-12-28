@@ -3,8 +3,8 @@
  * (src/app/(portal), code in src/portal) but has its own root layout, security headers and front door.
  * Keep the lists in step with the folders in src/app/(portal).
  */
-export const PORTAL_PAGE_PREFIXES = ["/admin", "/portal", "/sign-in", "/invite", "/verify"];
-export const PORTAL_API = ["admin", "auth", "documents", "files", "health", "jobs", "meetings", "notifications", "payments", "settings", "signatures", "uploads", "webhooks"];
+export const PORTAL_PAGE_PREFIXES = ["/admin", "/portal", "/sign-in", "/invite", "/verify", "/l"];
+export const PORTAL_API = ["admin", "auth", "documents", "files", "health", "jobs", "links", "meetings", "notifications", "payments", "settings", "signatures", "uploads", "webhooks"];
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 export const isPortalPath = (path: string) =>

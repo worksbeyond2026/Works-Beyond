@@ -1,0 +1,56 @@
+import type { Metadata } from "next";
+import { AuthFrame } from "@/portal/components/AuthFrame";
+import { AppError } from "@/portal/server/errors";
+import { limitByIp } from "@/portal/server/rate-limit";
+import { fileSummary, openLink, PURPOSES } from "@/portal/server/links/service";
+
+export const metadata: Metadata = { title: "Works Beyond", robots: { index: false, follow: false }, referrer: "no-referrer" };
+
+const WHATSAPP = "https://wa.me/919014621810";
+const PREVIEWABLE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "video/mp4", "video/webm", "audio/mpeg"]);
+
+function size(bytes: number) {
+  return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function Ended({ title, text }: { title: string; text: string }) {
+  return (
+    <AuthFrame eyebrow="Works Beyond" title={title} intro={text}>
+      <a href={WHATSAPP} className="btn btn-dark w-full" rel="noopener noreferrer">Message us on WhatsApp</a>
+    </AuthFrame>
+  );
+}
+
+/** What a client sees when they open a link from WhatsApp or email. No account, no sign in. */
+export default async function LinkPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  if (!(await limitByIp("link-open", 60, 600))) return <Ended title="Please wait a moment" text="This link was opened too many times in a short while. Try again in a few minutes." />;
+  let link;
+  try { link = await openLink(token); } catch (e) {
+    if (e instanceof AppError) return <Ended title="This link does not work" text="Please check that you copied the whole link, or ask us for a new one." />;
+    throw e;
+  }
+  if (link.state === "cancelled") return <Ended title="This link was replaced" text="We have sent you a newer link, or this one was cancelled. Ask us if you need a new one." />;
+  if (link.state === "expired") return <Ended title="This link has expired" text="For your security, links stop working after a while. Ask us and we will send you a new one." />;
+
+  const info = PURPOSES[link.purpose];
+  if (link.purpose === "FILE") {
+    const f = await fileSummary(link.targetId);
+    if (!f || f.status !== "READY") return <Ended title="This file is no longer available" text="Ask us and we will share it again." />;
+    const base = `/api/links/${token}/file`;
+    return (
+      <AuthFrame eyebrow={link.client.companyName} title={info.heading} intro={link.contact ? `Hello ${link.contact.name.split(" ")[0]}, here is the file we shared with you.` : "Here is the file we shared with you."}>
+        <div className="grid gap-4">
+          <div className="rounded-2xl bg-panel p-4">
+            <p className="break-all font-semibold">{f.filename}</p>
+            <p className="mt-1 text-sm text-slate">{size(f.sizeBytes)}</p>
+          </div>
+          {PREVIEWABLE.has(f.contentType) ? <a href={`${base}?inline=1`} className="btn btn-light w-full" target="_blank" rel="noopener noreferrer">View</a> : null}
+          <a href={base} className="btn btn-dark w-full" rel="noopener noreferrer">Download</a>
+          <p className="text-center text-xs text-slate">This link is only for {link.client.companyName}. Please do not forward it.</p>
+        </div>
+      </AuthFrame>
+    );
+  }
+  return <Ended title="This link is not ready yet" text="Ask us and we will send you a new one." />;
+}

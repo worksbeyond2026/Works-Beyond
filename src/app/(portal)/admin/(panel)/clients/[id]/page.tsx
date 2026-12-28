@@ -17,6 +17,8 @@ import { onboardingStatusLabel, onboardingStatusTone } from "@/portal/server/onb
 import { SimpleForm } from "@/portal/components/delivery/Forms";
 import { addOnboardingFormAction } from "./onboarding/actions";
 import { CareSection } from "./CareSection";
+import { LinksSection } from "./LinksSection";
+import { listLinks, shareableFiles, whatsappNumber } from "@/portal/server/links/service";
 
 export const metadata: Metadata = { title: "Client" };
 
@@ -39,7 +41,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     throw e;
   }
   const { client: c, timeline, emails, projects } = data;
-  const ob = await onboardingProgress(c.id);
+  const [ob, links, files] = await Promise.all([onboardingProgress(c.id), listLinks(admin, c.id), shareableFiles(admin, c.id)]);
   const missing = FORMS.filter((f) => f.service !== "general" && !ob.rows.some((r) => r.service === f.service));
   const editing = tab === "edit";
   const caring = tab === "care";
@@ -153,6 +155,22 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                       fields={[{ name: "service", label: "Ask for another requirement form", type: "select", options: missing.map((f) => [f.service, f.title] as const) }]} />
                   </div>
                 ) : null}
+              </section>
+
+              <section id="links" className="card scroll-mt-24 p-6 md:p-8" aria-labelledby="links-h">
+                <div className="flex flex-wrap items-baseline justify-between gap-3">
+                  <h2 id="links-h" className="text-xl font-semibold">Links sent to the client</h2>
+                  <span className="text-sm text-slate">{links.filter((l) => l.state === "open").length} active</span>
+                </div>
+                <p className="mt-2 text-sm text-slate">Clients have no account: they open what you send them by a secure link on WhatsApp or email.</p>
+                <div className="mt-5">
+                  <LinksSection
+                    clientId={c.id}
+                    contacts={c.contacts.filter((x) => x.status !== "DISABLED").map((x) => ({ id: x.id, name: x.name, reachable: Boolean(whatsappNumber(x.whatsapp ?? x.phone)) }))}
+                    files={files.map((f) => ({ id: f.id, name: f.filename }))}
+                    rows={links.map((l) => ({ id: l.id, label: l.label, target: l.target, state: l.state, contact: l.contact?.name ?? null, created: formatDate(l.createdAt, true), expires: formatDate(l.expiresAt), opened: l.lastOpenedAt ? formatDate(l.lastOpenedAt, true) : null, openCount: l.openCount, emailed: Boolean(l.emailedAt), whatsapp: Boolean(l.whatsappOpenedAt) }))}
+                  />
+                </div>
               </section>
 
               <section className="card p-6 md:p-8" aria-labelledby="details-h">

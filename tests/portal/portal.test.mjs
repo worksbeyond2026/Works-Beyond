@@ -277,6 +277,91 @@ async function adminPage() {
   return { ctx, page, errors };
 }
 
+test("files reach a client by a secure link, and the link opens nothing else", async () => {
+  // A file of client A (stored in the database, as on a server without R2).
+  const bytes = Buffer.from("%PDF-1.4\n% Works Beyond link test\n");
+  const c = db(); await c.connect();
+  const fileId = "linktestfile0000000000001";
+  await c.query("INSERT INTO stored_files (id, driver, key, filename, content_type, size_bytes, sha256, client_id, status) VALUES ($1, 'db', $2, 'Brand guide.pdf', 'application/pdf', $3, $4, $5, 'READY')",
+    [fileId, `test/${fileId}`, bytes.length, createHash("sha256").update(bytes).digest("hex"), ids.a]);
+  await c.query("INSERT INTO file_blobs (file_id, bytes) VALUES ($1, $2)", [fileId, bytes]);
+  await c.query("UPDATE client_contacts SET phone = '98765 43210' WHERE client_id = $1", [ids.a]);
+
+  const { ctx, page, errors } = await adminPage();
+  await page.goto(`${BASE}/admin/clients/${ids.a}`);
+  await page.selectOption("#ln-file", fileId);
+  await page.selectOption("#ln-contact", { index: 1 });
+  await page.check("input[name=email]");
+  const since = new Date();
+  await page.click("button:has-text('Create link')");
+  const url = (await page.locator("code", { hasText: "/l/" }).first().textContent()).trim();
+  assert.match(url, new RegExp(`^${BASE}/l/[A-Za-z0-9_-]{43}$`));
+  assert.ok(await shown(page, "a:has-text('Open in WhatsApp')"), "the contact has a phone number");
+  const wa = await page.getAttribute("a:has-text('Open in WhatsApp')", "href");
+  assert.match(wa, /^https:\/\/wa\.me\/\d{11,15}\?text=/);
+  assert.ok(decodeURIComponent(wa).includes(url));
+  const mail = await waitForMail("asha@alpha.example.test", since, (m) => /file/i.test(m.subject));
+  assert.ok(mail.html.includes(url), "the email carries the link");
+
+  // Only a hash is stored; the outbox keeps no working copy once the email went out.
+  const token = url.split("/l/")[1];
+  const row = (await c.query("SELECT token_hash, emailed_at FROM client_links WHERE client_id = $1 ORDER BY created_at DESC LIMIT 1", [ids.a])).rows[0];
+  assert.equal(row.token_hash, createHash("sha256").update(token).digest("hex"));
+  assert.ok(row.emailed_at);
+  for (let i = 0; i < 40; i++) {
+    const p = (await c.query("SELECT status, payload FROM email_messages WHERE template = 'client.link' ORDER BY created_at DESC LIMIT 1")).rows[0];
+    if (p?.status === "SENT") { assert.equal(JSON.stringify(p.payload).includes(token), false, "the sent email's stored copy has no link"); break; }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+
+  // The client opens it with no account.
+  const anon = agent("203.0.113.40");
+  const pageRes = await anon.get(`/l/${token}`);
+  assert.equal(pageRes.status, 200);
+  assert.match(pageRes.text, /Brand guide\.pdf/);
+  assert.match(pageRes.text, /name="referrer" content="no-referrer"/);
+  assert.match(pageRes.headers.get("x-robots-tag") ?? "", /noindex/);
+  const dl = await anon.get(`/api/links/${token}/file`);
+  assert.equal(dl.status, 200);
+  assert.deepEqual(dl.bytes, bytes);
+  assert.match(dl.headers.get("content-disposition"), /attachment/);
+  assert.match(dl.headers.get("cache-control"), /no-store/);
+
+  // A wrong or shortened token reveals nothing.
+  assert.match((await anon.get(`/l/${token.slice(0, -1)}A`)).text, /This link does not work/);
+  assert.equal((await anon.get(`/api/links/${token.slice(0, -1)}A/file`)).status, 404);
+  assert.equal((await anon.get("/l/short")).status, 200);
+
+  // If the file stops being this client's, the link stops working.
+  await c.query("UPDATE stored_files SET client_id = $1 WHERE id = $2", [ids.b, fileId]);
+  assert.equal((await anon.get(`/api/links/${token}/file`)).status, 404);
+  await c.query("UPDATE stored_files SET client_id = $1 WHERE id = $2", [ids.a, fileId]);
+  assert.equal((await anon.get(`/api/links/${token}/file`)).status, 200);
+
+  // The admin sees it was opened, and can cancel it.
+  await page.reload();
+  assert.ok(await shown(page, "text=Opened once"));
+  await page.click("li:has-text('Brand guide.pdf') button:has-text('Cancel')");
+  assert.ok(await shown(page, "li:has-text('Brand guide.pdf') >> text=Cancelled"));
+  assert.match((await anon.get(`/l/${token}`)).text, /This link was replaced/);
+  assert.equal((await anon.get(`/api/links/${token}/file`)).status, 404);
+
+  // An expired link stops working.
+  await page.click("button:has-text('Create link')");
+  const url2 = (await page.locator("code", { hasText: "/l/" }).first().textContent()).trim();
+  const token2 = url2.split("/l/")[1];
+  assert.equal((await anon.get(`/api/links/${token2}/file`)).status, 200);
+  await c.query("UPDATE client_links SET expires_at = now() - interval '1 minute' WHERE token_hash = $1", [createHash("sha256").update(token2).digest("hex")]);
+  assert.match((await anon.get(`/l/${token2}`)).text, /This link has expired/);
+  assert.equal((await anon.get(`/api/links/${token2}/file`)).status, 404);
+
+  // Robots are told to stay away.
+  assert.match((await anon.get("/robots.txt")).text, /Disallow: \/l\//);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  await c.end();
+});
+
 test("the service catalogue has the eight website services and takes real prices", async () => {
   const { ctx, page, errors } = await adminPage();
   await page.goto(`${BASE}/admin/services`);

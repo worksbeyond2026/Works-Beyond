@@ -15,7 +15,7 @@ const SEARCH_AGENTS = ["Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", 
 const TRAINING_CRAWLERS = ["GPTBot", "ClaudeBot", "Google-Extended", "Applebot-Extended", "CCBot", "Bytespider", "meta-externalagent"];
 
 /** The API and the private client portal (served on this domain) are never crawled. */
-const PRIVATE = ["/api/", "/admin", "/portal", "/sign-in", "/invite", "/verify"];
+const PRIVATE = ["/api/", "/admin", "/portal", "/sign-in", "/invite", "/verify", "/l/"];
 
 export default function robots(): MetadataRoute.Robots {
   const blockTraining = process.env.AI_TRAINING_CRAWLERS === "block";

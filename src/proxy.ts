@@ -50,6 +50,6 @@ export const config = {
   matcher: [
     "/services/:path+", "/work/:path+", "/insights/:path+",
     // Client portal (see src/portal/paths.ts): every page and API route, so each gets its nonce and IP.
-    "/admin/:path*", "/portal/:path*", "/sign-in/:path*", "/invite/:path*", "/verify/:path*", "/api/:path*",
+    "/admin/:path*", "/portal/:path*", "/sign-in/:path*", "/invite/:path*", "/verify/:path*", "/l/:path*", "/api/:path*",
   ],
 };
