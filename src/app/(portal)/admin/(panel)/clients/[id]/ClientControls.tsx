@@ -52,6 +52,7 @@ export function AddContactForm({ action }: { action: (s: FormState, f: FormData)
         <Field name="contactName" label="Full name" required error={err("contactName")}><input id="contactName" name="contactName" defaultValue={val("contactName")} className="input" required autoComplete="off" /></Field>
         <Field name="contactEmail" label="Email" required error={err("contactEmail")}><input id="contactEmail" name="contactEmail" defaultValue={val("contactEmail")} type="email" className="input" required autoComplete="off" /></Field>
         <Field name="contactPhone" label="Phone" error={err("contactPhone")}><input id="contactPhone" name="contactPhone" defaultValue={val("contactPhone")} type="tel" className="input" autoComplete="off" /></Field>
+        <Field name="contactWhatsapp" label="WhatsApp" error={err("contactWhatsapp")} hint="If different from the phone."><input id="contactWhatsapp" name="contactWhatsapp" defaultValue={val("contactWhatsapp")} type="tel" className="input" autoComplete="off" /></Field>
         <Field name="designation" label="Designation"><input id="designation" name="designation" defaultValue={val("designation")} className="input" autoComplete="off" /></Field>
       </div>
       <label className="flex items-center gap-2.5 text-sm font-medium"><input type="checkbox" name="sendInvitation" defaultChecked className="h-4 w-4 accent-[#f2521d]" /> Send the portal invitation now</label>

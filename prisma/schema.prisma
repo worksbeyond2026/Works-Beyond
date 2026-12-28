@@ -166,6 +166,8 @@ model Client {
   /// Optimistic concurrency: incremented on every update.
   version            Int            @default(1)
   createdById        String?        @map("created_by_id")
+  /// When the welcome message (WhatsApp and or email, with the onboarding link) was last prepared.
+  welcomedAt         DateTime?      @map("welcomed_at")
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
 
@@ -1720,6 +1722,8 @@ model SupportMessage {
   authorRole  String              @map("author_role")
   authorName  String              @map("author_name")
   body        String
+  /// "WHATSAPP" when the owner recorded a message the client sent on WhatsApp; null when written here.
+  via         String?
   createdAt   DateTime            @default(now()) @map("created_at")
   request     SupportRequest      @relation(fields: [requestId], references: [id], onDelete: Restrict)
   attachments SupportAttachment[]
@@ -2222,6 +2226,8 @@ model UpdateRequest {
   offerId         String?               @unique @map("offer_id")
   submittedById   String?               @map("submitted_by_id")
   submittedByName String?               @map("submitted_by_name")
+  /// "WHATSAPP" when the owner recorded a request the client sent on WhatsApp.
+  via             String?
   completedAt     DateTime?             @map("completed_at")
   confirmedAt     DateTime?             @map("confirmed_at")
   version         Int                   @default(1)
@@ -2252,6 +2258,8 @@ model UpdateRequestEvent {
   authorRole String               @map("author_role")
   authorId   String?              @map("author_id")
   authorName String               @map("author_name")
+  /// "WHATSAPP" when the owner recorded what the client said on WhatsApp.
+  via        String?
   createdAt  DateTime             @default(now()) @map("created_at")
   request    UpdateRequest        @relation(fields: [requestId], references: [id], onDelete: Restrict)
 

@@ -9,7 +9,7 @@ import { archiveAsset, confirmRenewal, createAsset, createService, rdapLookup, u
 import { checkNow } from "@/portal/server/care/health";
 import { closeRenewal, confirmWhatsapp, openWhatsapp, prepareRenewalInvoice, sendCareEmail, setRenewalAmount } from "@/portal/server/care/renewals";
 import { adjustAllowance, cancelAgreement, createAgreement, invoiceTerm, newVersion, offerAgreement } from "@/portal/server/care/amc";
-import { classifyRequest, reopenClassification, requestStep } from "@/portal/server/care/requests";
+import { classifyRequest, recordFromWhatsapp, recordReplyFromWhatsapp, reopenClassification, requestStep } from "@/portal/server/care/requests";
 import { createReport, publishReport, recordActivity, updateReport, withdrawActivity } from "@/portal/server/care/maintenance";
 import { createPlan, updateCareSettings, updatePlan, updateTemplate } from "@/portal/server/care/common";
 
@@ -179,4 +179,15 @@ export async function createPlanAction(_s: FormState, f: FormData): Promise<Form
 export async function updatePlanAction(id: string, _s: FormState, f: FormData): Promise<FormState> {
   try { await updatePlan(await getActor(), id, echo(f)); } catch (e) { return fail(e, f); }
   redirect("/admin/settings/care?done=plan");
+}
+
+/** A website update the client asked for on WhatsApp. Opens the request once recorded. */
+export async function recordUpdateAction(_s: FormState, f: FormData): Promise<FormState> {
+  let id: string;
+  try { id = (await recordFromWhatsapp(await getActor(), echo(f))).id; } catch (e) { return fail(e, f); }
+  redirect(`/admin/care/requests/${id}?done=recorded`);
+}
+export async function recordUpdateReplyAction(id: string, _s: FormState, f: FormData): Promise<FormState> {
+  try { await recordReplyFromWhatsapp(await getActor(), id, echo(f)); } catch (e) { return fail(e, f); }
+  redirect(`/admin/care/requests/${id}?done=reply`);
 }

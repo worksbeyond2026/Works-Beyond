@@ -265,3 +265,47 @@ export async function shareableFiles(actor: Actor | null, clientId: string) {
 export { fileSummary };
 
 const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(d);
+
+/** The welcome on WhatsApp. Plain text, from the business: what to expect, and the onboarding link when there is a form to fill in. */
+export function welcomeText(name: string, companyName: string, url: string | null) {
+  const hello = name.trim().split(/\s+/)[0] || name;
+  return `Hello ${hello}, welcome to Works Beyond. Thank you for choosing us for ${companyName}.\n\nWe will keep you updated here on WhatsApp, and send you a secure link whenever something needs your review, approval, signature or payment.`
+    + (url ? `\n\nTo get started, please fill in this short form about your business:\n${url}\n\nThis link is only for you.` : "")
+    + "\n\nWorks Beyond";
+}
+
+const welcomeInput = z.object({ clientId: z.string().min(1).max(40), contactId: z.string().min(1, "Choose who to welcome.").max(40), email: z.boolean().default(false) });
+
+/**
+ * Prepares the welcome for a client's contact: a link to the first onboarding form still to fill in
+ * (general first), the WhatsApp message, and the email when asked. Nothing is marked as sent on WhatsApp:
+ * the owner sends it from WhatsApp.
+ */
+export async function sendWelcome(actor: Actor | null, raw: unknown) {
+  assertAdmin(actor);
+  const v = parse(welcomeInput, raw);
+  const contact = await db.clientContact.findFirst({ where: { id: v.contactId, clientId: v.clientId }, select: { id: true, name: true, email: true, phone: true, whatsapp: true, status: true, client: { select: { companyName: true, archivedAt: true } } } });
+  if (!contact) throw new AppError("INVALID", "Choose one of this client's contacts.", { contactId: "Not this client's contact." });
+  if (contact.client.archivedAt) throw new AppError("CONFLICT", "This client is archived. Restore the client first.");
+  if (contact.status === "DISABLED") throw new AppError("CONFLICT", "This contact is turned off. Choose another contact.");
+  const forms = await db.onboardingForm.findMany({ where: { clientId: v.clientId, status: "PENDING" }, select: { id: true, service: true } });
+  const form = forms.find((f) => f.service === "general") ?? forms[0];
+  const link = form ? await createLink(actor, { clientId: v.clientId, purpose: "ONBOARDING", targetId: form.id, contactId: contact.id, email: false }) : null;
+  await db.$transaction(async (tx) => {
+    await tx.client.update({ where: { id: v.clientId }, data: { welcomedAt: new Date() } });
+    if (v.email) {
+      await queueEmail(tx, {
+        template: "client.welcome", to: contact.email, clientId: v.clientId, dedupeKey: link ? `client-welcome:${link.id}` : `client-welcome:${v.clientId}:${Date.now()}`,
+        data: { name: contact.name, companyName: contact.client.companyName, url: link?.url ?? null, expiresOn: link?.expiresOn ?? null },
+      });
+      if (link) await tx.clientLink.update({ where: { id: link.id }, data: { emailedAt: new Date() } });
+    }
+    await audit(actor, { action: "client.welcomed", entityType: "Client", entityId: v.clientId, clientId: v.clientId, details: { contactId: contact.id, emailed: v.email, onboardingLink: !!link } }, tx);
+  });
+  const phone = whatsappNumber(contact.whatsapp ?? contact.phone);
+  const url = link?.url ?? null;
+  return {
+    id: link?.id ?? null, url, expiresOn: link?.expiresOn ?? null, emailed: v.email,
+    whatsappUrl: phone ? `https://wa.me/${phone}?text=${encodeURIComponent(welcomeText(contact.name, contact.client.companyName, url))}` : null,
+  };
+}

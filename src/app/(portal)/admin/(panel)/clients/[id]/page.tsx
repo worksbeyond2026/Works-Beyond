@@ -18,6 +18,7 @@ import { SimpleForm } from "@/portal/components/delivery/Forms";
 import { addOnboardingFormAction } from "./onboarding/actions";
 import { CareSection } from "./CareSection";
 import { LinksSection } from "./LinksSection";
+import { WelcomeSection } from "./WelcomeSection";
 import { linkTargets, listLinks, whatsappNumber } from "@/portal/server/links/service";
 
 export const metadata: Metadata = { title: "Client" };
@@ -51,7 +52,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     <>
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/clients" className="hover:text-ink">Clients</Link> <span aria-hidden>/</span> {c.reference}</nav>
 
-      {created ? <p role="status" className="alert alert-success mb-5">Client registered as {c.reference}. {c.contacts[0]?.invitations[0] ? "The portal invitation is on its way." : "No invitation was sent yet."}</p> : null}
+      {created ? <p role="status" className="alert alert-success mb-5">Client registered as {c.reference}. Next, send the welcome message below.</p> : null}
 
       <header className="card-dark relative overflow-hidden p-7 md:p-10">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
@@ -156,6 +157,14 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                   </div>
                 ) : null}
               </section>
+
+              {!c.archivedAt ? (
+                <section id="welcome" className="card scroll-mt-24 p-6 md:p-8" aria-labelledby="welcome-h">
+                  <h2 id="welcome-h" className="sr-only">Welcome message</h2>
+                  <WelcomeSection clientId={c.id} fresh={Boolean(created)} welcomedOn={c.welcomedAt ? formatDate(c.welcomedAt, true) : null}
+                    contacts={c.contacts.filter((x) => x.status !== "DISABLED").map((x) => ({ id: x.id, name: x.name, primary: x.isPrimary }))} />
+                </section>
+              ) : null}
 
               <section id="links" className="card scroll-mt-24 p-6 md:p-8" aria-labelledby="links-h">
                 <div className="flex flex-wrap items-baseline justify-between gap-3">

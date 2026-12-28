@@ -7,15 +7,15 @@ import { AppError } from "@/portal/server/errors";
 import { db } from "@/portal/server/db";
 import { getRequestForAdmin } from "@/portal/server/care/requests";
 import { composeMessage, communicationsFor } from "@/portal/server/care/renewals";
-import { classLabel, priorityLabel, requestStatusLabel, requestStatusTone } from "@/portal/server/care/types";
+import { OPEN_REQUEST as OPEN, classLabel, priorityLabel, requestStatusLabel, requestStatusTone } from "@/portal/server/care/types";
 import { StatusBadge, formatDate } from "@/portal/components/ui";
 import { OpButton, Reveal, SimpleForm } from "@/portal/components/delivery/Forms";
 import { MessagePanel } from "@/portal/components/care/MessagePanel";
 import { CommHistory } from "@/portal/components/care/CommHistory";
-import { classifyAction, reopenRequestAction, requestStepAction, reviewRequestAction } from "../../actions";
+import { classifyAction, recordUpdateReplyAction, reopenRequestAction, requestStepAction, reviewRequestAction } from "../../actions";
 
 export const metadata: Metadata = { title: "Update request" };
-const DONE: Record<string, string> = { review: "Marked under review. The client sees it.", ask: "Question sent to the client.", start: "Work started. The client was told.", ready: "Sent to the client to review.", complete: "Completed and recorded in the maintenance history.", reject: "Declined. The client was told why.", note: "Note saved.", classified: "Decision saved and the client was told.", reopened: "Decision reopened. Any reserved update was given back." };
+const DONE: Record<string, string> = { recorded: "Recorded from WhatsApp. Review it and reply to the client on WhatsApp.", reply: "Recorded the client's reply from WhatsApp.", review: "Marked under review. The client sees it.", ask: "Question sent to the client.", start: "Work started. The client was told.", ready: "Sent to the client to review.", complete: "Completed and recorded in the maintenance history.", reject: "Declined. The client was told why.", note: "Note saved.", classified: "Decision saved and the client was told.", reopened: "Decision reopened. Any reserved update was given back." };
 const fmtBytes = (n: number) => (n > 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export default async function RequestPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> }) {
@@ -40,7 +40,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
           <div className="min-w-0">
             <p className="eyebrow">{r.reference} · {priorityLabel[r.priority]} priority</p>
             <h1 className="mt-2 break-words text-[clamp(2rem,4vw,3.1rem)] font-semibold leading-[1.02]">{r.title}</h1>
-            <p className="mt-3 text-mist"><Link href={`/admin/clients/${r.client.id}`} className="font-semibold text-white hover:text-orange">{r.client.companyName}</Link>{r.asset ? ` · ${r.asset.name}` : ""} · from {r.submittedByName ?? "the client"}, {formatDate(r.createdAt)}</p>
+            <p className="mt-3 text-mist"><Link href={`/admin/clients/${r.client.id}`} className="font-semibold text-white hover:text-orange">{r.client.companyName}</Link>{r.asset ? ` · ${r.asset.name}` : ""} · from {r.submittedByName ?? "the client"}{r.via === "WHATSAPP" ? " on WhatsApp" : ""}, {formatDate(r.createdAt)}</p>
           </div>
           <div className="grid gap-2 md:justify-items-end">
             <StatusBadge status={requestStatusTone[r.status]!} label={requestStatusLabel[r.status]} />
@@ -65,8 +65,9 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
 
           <section className="card p-6 md:p-8" aria-labelledby="tl-h">
             <h2 id="tl-h" className="text-xl font-semibold">History</h2>
-            <ol className="mt-4 grid gap-2">{r.events.map((e) => <li key={e.id} className={`rounded-2xl p-4 ${e.internal ? "bg-[#fff8f3]" : "bg-panel"}`}><span className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">{e.authorName}{e.status ? ` · ${requestStatusLabel[e.status]}` : ""}{e.internal ? " · internal" : ""}</span><span className="text-slate">{formatDate(e.createdAt, true)}</span></span>{e.note ? <p className="mt-1 whitespace-pre-wrap text-[.95rem]">{e.note}</p> : null}</li>)}</ol>
+            <ol className="mt-4 grid gap-2">{r.events.map((e) => <li key={e.id} className={`rounded-2xl p-4 ${e.internal ? "bg-[#fff8f3]" : "bg-panel"}`}><span className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">{e.authorName}{e.status ? ` · ${requestStatusLabel[e.status]}` : ""}{e.internal ? " · internal" : ""}{e.via === "WHATSAPP" ? " · recorded from WhatsApp" : ""}</span><span className="text-slate">{formatDate(e.createdAt, true)}</span></span>{e.note ? <p className="mt-1 whitespace-pre-wrap text-[.95rem]">{e.note}</p> : null}</li>)}</ol>
             <div className="mt-4">{step("note", "Add a note", "btn-light", "Note", true, [{ name: "internal", label: "Internal only (the client does not see it)", type: "checkbox" }])}</div>
+            {(OPEN as readonly string[]).includes(r.status) ? <div className="mt-3"><Reveal label="The client replied on WhatsApp" tone="btn-light"><SimpleForm idPrefix="wr" action={recordUpdateReplyAction.bind(null, r.id)} submit="Record reply" tone="btn-dark" pendingText="Recording" fields={[{ name: "note", label: "What they said", type: "textarea", rows: 3, required: true, maxLength: 4000 }]} /></Reveal></div> : null}
           </section>
 
           <section className="card p-6 md:p-8" aria-labelledby="ms-h">

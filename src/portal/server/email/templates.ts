@@ -77,6 +77,7 @@ export function passwordResetEmail({ name, url }: { name: string; url: string })
 
 type Templates = {
   "client.link": { name: string; companyName: string; heading: string; intro: string; cta: string; url: string; expiresOn: string };
+  "client.welcome": { name: string; companyName: string; url: string | null; expiresOn: string | null };
   "client.invitation": { name: string; companyName: string; reference: string; url: string; expiresOn: string };
   "admin.contact-activated": { contactName: string; companyName: string; reference: string; url: string };
   "project.update": { name: string; projectName: string; reference: string; title: string; body: string; url: string };
@@ -131,6 +132,19 @@ const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
       footnote: `This link is personal to ${esc(d.companyName)} and expires on ${esc(d.expiresOn)}. Please do not forward it. If anything looks wrong, reply to this email or message us on WhatsApp.`,
     }),
     text: `Hello ${first(d.name)},\n\n${d.intro}\n\n${d.cta}: ${d.url}\n\nThis link is personal to ${d.companyName} and expires on ${d.expiresOn}. Please do not forward it.`,
+  }),
+  "client.welcome": (d) => ({
+    subject: `Welcome to Works Beyond, ${first(d.name)}`,
+    html: layout({
+      preheader: `Thank you for choosing Works Beyond for ${d.companyName}.`,
+      heading: "Welcome to Works Beyond",
+      body: `<p style="margin:0 0 14px;">Hello ${esc(first(d.name))},</p>
+        <p style="margin:0 0 14px;">Thank you for choosing Works Beyond for ${esc(d.companyName)}. We are glad to be working with you.</p>
+        <p style="margin:0;">We will keep you updated on WhatsApp at +91 90146 21810. Whenever we need you to review, approve, sign or pay something, we will send you a secure link for it.${d.url ? " To get started, please tell us a little about your business." : ""}</p>`,
+      cta: d.url ? { label: "Fill in the onboarding form", url: d.url } : undefined,
+      footnote: d.url ? `This link is personal to ${esc(d.companyName)} and expires on ${esc(d.expiresOn ?? "")}. Please do not forward it.` : "If anything looks wrong, reply to this email or message us on WhatsApp.",
+    }),
+    text: `Hello ${first(d.name)},\n\nThank you for choosing Works Beyond for ${d.companyName}. We will keep you updated on WhatsApp at +91 90146 21810, and send you a secure link whenever something needs your review, approval, signature or payment.${d.url ? `\n\nTo get started, please fill in the onboarding form: ${d.url}\n\nThis link is personal to ${d.companyName} and expires on ${d.expiresOn}. Please do not forward it.` : ""}`,
   }),
   "client.invitation": (d) => ({
     subject: `Welcome to Works Beyond, ${first(d.name)}: activate your client portal`,

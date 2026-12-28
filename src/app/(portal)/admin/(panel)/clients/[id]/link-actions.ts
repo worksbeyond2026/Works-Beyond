@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getActor } from "@/portal/server/auth/session";
-import { createLink, noteWhatsappOpened, revokeLink } from "@/portal/server/links/service";
+import { createLink, noteWhatsappOpened, revokeLink, sendWelcome } from "@/portal/server/links/service";
 import { toActionError, type ActionResult } from "@/portal/server/errors";
 import { kickJobs } from "@/portal/server/jobs/kick";
 
@@ -40,6 +40,21 @@ export async function whatsappOpenedAction(clientId: string, linkId: string): Pr
     await noteWhatsappOpened(await getActor(), linkId);
     revalidatePath(`/admin/clients/${clientId}`);
     return { ok: true };
+  } catch (e) {
+    return toActionError(e);
+  }
+}
+
+export type Welcome = { id: string | null; url: string | null; whatsappUrl: string | null; expiresOn: string | null; emailed: boolean };
+
+/** Prepares the welcome: the onboarding link, the WhatsApp message, and the email if ticked. */
+export async function welcomeAction(_prev: ActionResult<Welcome> | null, f: FormData): Promise<ActionResult<Welcome>> {
+  const clientId = String(f.get("clientId") ?? "");
+  try {
+    const w = await sendWelcome(await getActor(), { clientId, contactId: String(f.get("contactId") ?? ""), email: f.get("sendEmail") === "on" });
+    if (w.emailed) kickJobs();
+    revalidatePath(`/admin/clients/${clientId}`);
+    return { ok: true, data: w };
   } catch (e) {
     return toActionError(e);
   }

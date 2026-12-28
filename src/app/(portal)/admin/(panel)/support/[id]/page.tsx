@@ -10,13 +10,13 @@ import { StatusBadge } from "@/portal/components/ui";
 import { SimpleForm } from "@/portal/components/delivery/Forms";
 import { FileUploader } from "@/portal/components/delivery/FileUploader";
 import { Thread } from "@/portal/components/delivery/Thread";
-import { adminReplyAction, supportStatusAction } from "../actions";
+import { adminReplyAction, recordSupportReplyAction, supportStatusAction } from "../actions";
 
 export const metadata: Metadata = { title: "Support request" };
 
-export default async function SupportRequestPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SupportRequestPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ recorded?: string }> }) {
   const admin = await requireAdmin();
-  const { id } = await params;
+  const [{ id }, { recorded }] = await Promise.all([params, searchParams]);
   let r;
   try { r = await getRequestForAdmin(admin, id); } catch (e) { if (e instanceof AppError && e.code === "NOT_FOUND") notFound(); throw e; }
   const closed = r.status === "CLOSED";
@@ -24,6 +24,7 @@ export default async function SupportRequestPage({ params }: { params: Promise<{
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/support" className="hover:text-ink">Support</Link> <span aria-hidden>/</span> {r.reference}</nav>
+      {recorded ? <p role="status" className="alert alert-success mb-5">Recorded from WhatsApp. Reply to the client on WhatsApp, and keep this request up to date.</p> : null}
       <header className="card-dark p-7 md:p-10">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
@@ -47,7 +48,16 @@ export default async function SupportRequestPage({ params }: { params: Promise<{
                 ]}
                 extra={<FileUploader purpose="support" targetId={r.id} maxMb={maxMb} mode="attach" label="Attach files" />} />
             </div>
-          ) : <p className="mt-6 text-slate">This request is closed. The client can open a new one.</p>}
+          ) : <p className="mt-6 text-slate">This request is closed. Record a new one if the client writes again.</p>}
+          {!closed ? (
+            <details className="mt-6 rounded-2xl bg-panel p-5">
+              <summary className="cursor-pointer font-semibold">The client replied on WhatsApp</summary>
+              <div className="mt-4">
+                <SimpleForm idPrefix="wr" action={recordSupportReplyAction.bind(null, r.id)} submit="Record reply" tone="btn-dark" pendingText="Recording"
+                  fields={[{ name: "body", label: "What they said", type: "textarea", maxLength: 8000, rows: 4, required: true }]} />
+              </div>
+            </details>
+          ) : null}
         </section>
         <aside className="grid content-start gap-6">
           <section className="card p-6">

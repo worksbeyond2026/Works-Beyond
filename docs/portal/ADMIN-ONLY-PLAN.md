@@ -47,3 +47,11 @@ The website keeps no visible admin link. **Ctrl+Shift+E**, or clicking the logo 
 3. **Welcome and admin flow**: welcome message on registering a client; "Record from WhatsApp" for support and update requests; link status on each client.
 4. **Remove the client portal**: `/portal`, `/sign-in`, `/invite`, email code sign in, client sessions and client in-app notifications. Hidden admin login on the website.
 5. **Check everything**: tests rewritten for links, security review, speed, then development; production only with approval.
+
+
+## Phase 3: how it works now
+
+- **Welcome.** After registering a client, the client page offers "Prepare welcome message": a thank you, what to expect on WhatsApp, and a link to the first onboarding form still to fill in (general first). The owner sends it from WhatsApp (the app opens WhatsApp with the message ready; it is never recorded as sent, only as opened), and it can also go by email. `clients.welcomed_at` records when it was last prepared.
+- **Support from WhatsApp.** Support has "Record a request from WhatsApp" (choose the contact, type, subject, what they said) and each open request has "The client replied on WhatsApp". Messages are kept under the client's name with `via = WHATSAPP`, shown as "recorded from WhatsApp", and audited as the owner's action. The client is taken from the contact, never from the form.
+- **Website updates from WhatsApp.** Client care, update requests has the same recorder. A recorded request goes through the normal review, classification and allowance steps. A reply from WhatsApp moves a request waiting for information back to review.
+- **Fixed on the way:** the client form's business type, description, company WhatsApp, client since and contact WhatsApp were never saved. They are now, and Add contact has a WhatsApp field.

@@ -107,3 +107,63 @@ export async function getOwnRequest(actor: ClientActor, id: string) {
   if (!r) throw notFound("Support request");
   return r;
 }
+
+/* ─── Recorded from WhatsApp ───────────────────────────────────────────── */
+
+/** The contact who wrote on WhatsApp. Their client is taken from the contact, never from the form. */
+async function whatsappContact(tx: Tx, contactId: string) {
+  const c = await tx.clientContact.findUnique({ where: { id: contactId }, select: { id: true, name: true, clientId: true, status: true, client: { select: { archivedAt: true } } } });
+  if (!c) throw new AppError("INVALID", "Choose who wrote to you.", { contactId: "Choose a contact." });
+  if (c.client.archivedAt) throw new AppError("CONFLICT", "This client is archived. Restore the client first.");
+  if (c.status === "DISABLED") throw new AppError("CONFLICT", "This contact is turned off. Choose another contact.", { contactId: "Turned off." });
+  return c;
+}
+
+const recordSchema = z.object({
+  contactId: z.string().min(1, "Choose who wrote to you.").max(40),
+  category: z.enum(categories).default("QUESTION"),
+  subject: z.string().trim().min(3, "Add a short subject.").max(160),
+  body: z.string().trim().min(2, "Paste or write what they said.").max(8000),
+});
+
+/**
+ * A request the client sent on WhatsApp, recorded by the owner so it is tracked like any other.
+ * Shown as recorded from WhatsApp, under the client's name, and audited as the owner's action.
+ */
+export async function recordFromWhatsapp(actor: Actor | null, raw: unknown) {
+  assertAdmin(actor);
+  const v = parse(recordSchema, raw);
+  return db.$transaction(async (tx) => {
+    const c = await whatsappContact(tx, v.contactId);
+    const reference = formatRef("WB-S", await nextNumber(tx, "support"));
+    const r = await tx.supportRequest.create({ data: { reference, clientId: c.clientId, category: v.category, subject: v.subject, createdById: actor.userId }, select: { id: true, reference: true } });
+    await tx.supportMessage.create({ data: { requestId: r.id, authorId: null, authorRole: "CLIENT", authorName: c.name, body: v.body, via: "WHATSAPP" } });
+    await audit(actor, { action: "support.recorded", entityType: "SupportRequest", entityId: r.id, clientId: c.clientId, details: { reference, via: "WHATSAPP", contactId: c.id } }, tx);
+    return r;
+  });
+}
+
+/** A reply the client sent on WhatsApp, added to their request. Reopens it, as a reply here would. */
+export async function recordReplyFromWhatsapp(actor: Actor | null, id: string, raw: unknown) {
+  assertAdmin(actor);
+  const v = parse(z.object({ body: z.string().trim().min(1, "Paste or write what they said.").max(8000) }), raw);
+  await db.$transaction(async (tx) => {
+    const r = await lockRequest(tx, id);
+    if (r.status === "CLOSED") throw new AppError("CONFLICT", "This request is closed. Record a new request instead.");
+    const contact = await tx.clientContact.findFirst({ where: { clientId: r.clientId, status: { not: "DISABLED" } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], select: { name: true } });
+    const first = await tx.supportMessage.findFirst({ where: { requestId: id, authorRole: "CLIENT" }, orderBy: { createdAt: "asc" }, select: { authorName: true } });
+    await tx.supportMessage.create({ data: { requestId: id, authorId: null, authorRole: "CLIENT", authorName: first?.authorName ?? contact?.name ?? r.client.companyName, body: v.body, via: "WHATSAPP" } });
+    await tx.supportRequest.update({ where: { id }, data: { status: "OPEN", lastMessageAt: new Date(), resolvedAt: null } });
+    await audit(actor, { action: "support.reply_recorded", entityType: "SupportRequest", entityId: id, clientId: r.clientId, details: { via: "WHATSAPP" } }, tx);
+  });
+}
+
+/** Contacts to choose from when recording a WhatsApp message: everyone not turned off, at clients not archived. */
+export async function whatsappContacts(actor: Actor | null, clientId?: string) {
+  assertAdmin(actor);
+  return db.clientContact.findMany({
+    where: { status: { not: "DISABLED" }, client: { archivedAt: null, ...(clientId ? { id: clientId } : {}) } },
+    orderBy: [{ client: { companyName: "asc" } }, { isPrimary: "desc" }, { name: "asc" }],
+    take: 500, select: { id: true, name: true, client: { select: { id: true, companyName: true } } },
+  });
+}

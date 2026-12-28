@@ -14,7 +14,8 @@ const str = (f: FormData, k: string) => {
 };
 function companyInput(f: FormData) {
   return {
-    companyName: str(f, "companyName"), industry: str(f, "industry"), website: str(f, "website"), phone: str(f, "phone"), altPhone: str(f, "altPhone"),
+    companyName: str(f, "companyName"), industry: str(f, "industry"), businessType: str(f, "businessType"), description: str(f, "description"),
+    whatsapp: str(f, "whatsapp"), relationshipSince: str(f, "relationshipSince"), website: str(f, "website"), phone: str(f, "phone"), altPhone: str(f, "altPhone"),
     addressLine1: str(f, "addressLine1"), addressLine2: str(f, "addressLine2"), city: str(f, "city"), state: str(f, "state"), postalCode: str(f, "postalCode"),
     country: str(f, "country") || "IN", gstin: str(f, "gstin"), registrationNumber: str(f, "registrationNumber"), source: str(f, "source"),
     preferredChannel: str(f, "preferredChannel") || "EMAIL", servicesRequested: f.getAll("servicesRequested").map(String), internalNotes: str(f, "internalNotes"),
@@ -42,7 +43,7 @@ export async function createClientAction(_prev: CreateState, f: FormData): Promi
   try {
     const r = await createClient(await getActor(), {
       ...companyInput(f),
-      contactName: str(f, "contactName"), contactEmail: str(f, "contactEmail"), contactPhone: str(f, "contactPhone"), designation: str(f, "designation"),
+      contactName: str(f, "contactName"), contactEmail: str(f, "contactEmail"), contactPhone: str(f, "contactPhone"), contactWhatsapp: str(f, "contactWhatsapp"), designation: str(f, "designation"),
       confirmSimilar: f.get("confirmSimilar") === "1",
       sendInvitation: f.get("sendInvitation") === "on",
     });
@@ -81,7 +82,7 @@ export async function setStatusAction(clientId: string, _prev: ActionResult | nu
 export async function addContactAction(clientId: string, _prev: FormState, f: FormData): Promise<FormState> {
   try {
     await addContact(await getActor(), clientId, {
-      contactName: str(f, "contactName"), contactEmail: str(f, "contactEmail"), contactPhone: str(f, "contactPhone"), designation: str(f, "designation"),
+      contactName: str(f, "contactName"), contactEmail: str(f, "contactEmail"), contactPhone: str(f, "contactPhone"), contactWhatsapp: str(f, "contactWhatsapp"), designation: str(f, "designation"),
       sendInvitation: f.get("sendInvitation") === "on",
     });
   } catch (e) {

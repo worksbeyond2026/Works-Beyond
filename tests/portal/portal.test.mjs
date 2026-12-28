@@ -2845,6 +2845,103 @@ test("every client step works by a link, for a contact with no account, and a li
   await ctx.close();
 });
 
+test("a new client is welcomed by WhatsApp and email, and requests from WhatsApp are recorded and tracked", async () => {
+  const { ctx, page, errors } = await adminPage();
+  confirmDialogs(page);
+  // Welcome: the onboarding link, a WhatsApp message ready to send, and the email.
+  const since = new Date();
+  await page.goto(`${BASE}/admin/clients/new`);
+  await page.fill("#contactName", "Gita Gamma");
+  await page.fill("#contactEmail", "gita@gamma.example.test");
+  await page.fill("#companyName", "Gamma Welcome Works");
+  await page.fill("#contactWhatsapp", "98765 43210");
+  await page.click("text=Websites");
+  await page.click("button:has-text('Register client')");
+  await page.waitForURL(/\/admin\/clients\/[^/?]+\?created=1/);
+  const gamma = new URL(page.url()).pathname.split("/").pop();
+  assert.ok(await shown(page, "text=Next, send the welcome message below."));
+  await page.click("button:has-text('Prepare welcome message')");
+  await page.waitForSelector("text=Welcome ready, and emailed.");
+  const url = (await page.locator("#welcome code").textContent()).trim();
+  assert.match(url, /\/l\/[A-Za-z0-9_-]{43}$/);
+  const [gc] = await sql("SELECT whatsapp FROM client_contacts WHERE client_id = $1", [gamma]);
+  assert.equal(gc.whatsapp, "98765 43210", "the WhatsApp number typed on the new client form is kept");
+  const href = decodeURIComponent(await page.locator("a:has-text('Open welcome in WhatsApp')").getAttribute("href"));
+  assert.match(href, /^https:\/\/wa\.me\/919876543210\?text=Hello Gita, welcome to Works Beyond/);
+  assert.ok(href.includes(url), "the WhatsApp message carries the onboarding link");
+  const [cl] = await sql("SELECT welcomed_at FROM clients WHERE id = $1", [gamma]);
+  assert.ok(cl.welcomed_at);
+  const [ln] = await sql("SELECT purpose, emailed_at, whatsapp_opened_at FROM client_links WHERE client_id = $1 ORDER BY created_at DESC LIMIT 1", [gamma]);
+  assert.equal(ln.purpose, "ONBOARDING");
+  assert.ok(ln.emailed_at);
+  assert.equal(ln.whatsapp_opened_at, null, "never marked as sent on WhatsApp just because it was prepared");
+  await tick();
+  const mail = await waitForMail("gita@gamma.example.test", since, (m) => /Welcome to Works Beyond/.test(m.subject));
+  assert.ok(mail.text.includes(url), "the email carries the same link");
+  const anon = await browser.newContext();
+  const v = await anon.newPage();
+  await v.goto(url);
+  assert.ok(await shown(v, "button:has-text('Send in')"), "the welcome link opens the onboarding form");
+  await anon.close();
+  await page.reload();
+  assert.ok(await shown(page, "text=Welcome prepared on"));
+
+  // A support question that came in on WhatsApp.
+  const [beta] = await sql("SELECT id, name FROM client_contacts WHERE client_id = $1 AND status <> 'DISABLED' ORDER BY is_primary DESC LIMIT 1", [ids.b]);
+  await page.goto(`${BASE}/admin/support`);
+  if (!(await page.locator("#wa-subject").isVisible())) await page.click("summary:has-text('Record a request from WhatsApp')");
+  await page.selectOption("#wa-contactId", beta.id);
+  await page.selectOption("#wa-category", "ISSUE");
+  await page.fill("#wa-subject", "Contact form not sending");
+  await page.fill("#wa-body", "Hi, our contact form shows an error since yesterday.");
+  await page.click("button:has-text('Record request')");
+  await page.waitForURL(/\/admin\/support\/[^/?]+\?recorded=1/);
+  assert.ok(await shown(page, "text=recorded from WhatsApp"));
+  const supportId = new URL(page.url()).pathname.split("/").pop();
+  const [sr] = await sql("SELECT r.client_id, m.via, m.author_role, m.author_name FROM support_requests r JOIN support_messages m ON m.request_id = r.id WHERE r.id = $1", [supportId]);
+  assert.equal(sr.client_id, ids.b, "the client comes from the contact");
+  assert.deepEqual([sr.via, sr.author_role, sr.author_name], ["WHATSAPP", "CLIENT", beta.name]);
+  await page.fill("#rp-body", "Thanks, we are looking at it.");
+  await page.selectOption("#rp-status", "WAITING_ON_CLIENT");
+  await page.click("button:has-text('Send reply')");
+  await page.waitForSelector("text=Reply sent.");
+  await page.click("summary:has-text('The client replied on WhatsApp')");
+  await page.fill("#wr-body", "It works again now, thank you.");
+  await page.click("button:has-text('Record reply')");
+  await page.waitForSelector("text=Recorded. The request is open again.");
+  const [st] = await sql("SELECT status FROM support_requests WHERE id = $1", [supportId]);
+  assert.equal(st.status, "OPEN");
+  const [audit] = await sql("SELECT count(*)::int AS n FROM audit_logs WHERE entity_id = $1 AND action IN ('support.recorded', 'support.reply_recorded')", [supportId]);
+  assert.equal(audit.n, 2, "recording is the owner's audited action");
+
+  // A website update asked for on WhatsApp goes through the normal review.
+  await page.goto(`${BASE}/admin/care/requests`);
+  if (!(await page.locator("#wu-title").isVisible())) await page.click("summary:has-text('Record a request from WhatsApp')");
+  await page.selectOption("#wu-contactId", beta.id);
+  await page.fill("#wu-title", "New phone number in footer");
+  await page.fill("#wu-description", "Please change the footer phone number to the new office line.");
+  await page.click("button:has-text('Record request')");
+  await page.waitForURL(/\/admin\/care\/requests\/[^/?]+\?done=recorded/);
+  const urId = new URL(page.url()).pathname.split("/").pop();
+  assert.ok(await shown(page, "text=on WhatsApp"));
+  const [ur] = await sql("SELECT client_id, status, via, submitted_by_id, submitted_by_name FROM update_requests WHERE id = $1", [urId]);
+  assert.deepEqual([ur.client_id, ur.status, ur.via, ur.submitted_by_id, ur.submitted_by_name], [ids.b, "SUBMITTED", "WHATSAPP", null, beta.name]);
+  // A contact from another client cannot be paired with this client's website.
+  const [alphaSite] = await sql("SELECT id FROM digital_assets WHERE client_id = $1 AND archived_at IS NULL LIMIT 1", [ids.a]);
+  if (alphaSite) {
+    await page.goto(`${BASE}/admin/care/requests`);
+    if (!(await page.locator("#wu-title").isVisible())) await page.click("summary:has-text('Record a request from WhatsApp')");
+    await page.selectOption("#wu-contactId", beta.id);
+    await page.selectOption("#wu-assetId", alphaSite.id);
+    await page.fill("#wu-title", "Mismatched website");
+    await page.fill("#wu-description", "This should be refused because the site is not theirs.");
+    await page.click("button:has-text('Record request')");
+    assert.ok(await shown(page, "text=Not this client's website."));
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("the visitor's address comes from the host, never from a header the browser invents", async () => {
   const lastIp = async () => (await sql("SELECT ip FROM audit_logs WHERE action = 'system.activity_exported' ORDER BY at DESC LIMIT 1"))[0].ip;
   // The app's own header is replaced on every request: a browser that sends it is ignored.

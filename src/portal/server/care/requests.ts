@@ -32,8 +32,8 @@ const submitSchema = z.object({
   fileIds: z.array(z.string().max(40)).max(10).default([]),
 });
 
-async function event(tx: Tx, requestId: string, e: { status?: string | null; note?: string | null; internal?: boolean; role: string; id: string | null; name: string }) {
-  await tx.updateRequestEvent.create({ data: { requestId, status: (e.status ?? null) as never, note: e.note ?? null, internal: !!e.internal, authorRole: e.role, authorId: e.id, authorName: e.name } });
+async function event(tx: Tx, requestId: string, e: { status?: string | null; note?: string | null; internal?: boolean; role: string; id: string | null; name: string; via?: "WHATSAPP" }) {
+  await tx.updateRequestEvent.create({ data: { requestId, status: (e.status ?? null) as never, note: e.note ?? null, internal: !!e.internal, authorRole: e.role, authorId: e.id, authorName: e.name, via: e.via ?? null } });
 }
 const contactName = async (tx: Tx, actor: ClientActor) => (await tx.clientContact.findFirst({ where: { id: actor.contactId, clientId: actor.clientId }, select: { name: true } }))?.name ?? "Client";
 const adminName = async (tx: Tx, userId: string) => (await tx.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? "Works Beyond";
@@ -260,4 +260,49 @@ export async function getOwnRequest(actor: ClientActor, id: string) {
 
 export async function ownAssets(actor: ClientActor) {
   return db.digitalAsset.findMany({ where: { clientId: actor.clientId, archivedAt: null, kind: { in: ["WEBSITE", "WEB_APP", "MOBILE_APP", "SOFTWARE"] } }, select: { id: true, name: true, url: true }, orderBy: { createdAt: "asc" } });
+}
+
+/* ─── Recorded from WhatsApp ───────────────────────────────────────────── */
+
+const recordSchema = submitSchema.omit({ fileIds: true }).extend({ contactId: z.string().min(1, "Choose who asked.").max(40) });
+
+/**
+ * A website update the client asked for on WhatsApp, recorded by the owner. It then goes through the
+ * same steps as any request (review, classify, allowance). Kept under the client's name, marked as
+ * recorded from WhatsApp, and audited as the owner's action.
+ */
+export async function recordFromWhatsapp(actor: Actor | null, raw: unknown) {
+  assertAdmin(actor);
+  const v = parse(recordSchema, raw);
+  refuseSecrets({ description: v.description, currentContent: v.currentContent, newContent: v.newContent, instructions: v.instructions });
+  return db.$transaction(async (tx) => {
+    const c = await tx.clientContact.findUnique({ where: { id: v.contactId }, select: { id: true, name: true, clientId: true, status: true, client: { select: { archivedAt: true } } } });
+    if (!c) throw new AppError("INVALID", "Choose who asked.", { contactId: "Choose a contact." });
+    if (c.status === "DISABLED") throw new AppError("CONFLICT", "This contact is turned off. Choose another contact.", { contactId: "Turned off." });
+    if (c.client.archivedAt) throw new AppError("CONFLICT", "This client is archived. Restore the client first.");
+    if (v.assetId && !(await tx.digitalAsset.findFirst({ where: { id: v.assetId, clientId: c.clientId, archivedAt: null }, select: { id: true } }))) throw new AppError("INVALID", "Choose one of this client's websites.", { assetId: "Not this client's website." });
+    const term = await currentTerm(tx, c.clientId);
+    const reference = formatRef("WB-UR", await nextNumber(tx, "update-request"));
+    const r = await tx.updateRequest.create({ data: { reference, clientId: c.clientId, assetId: v.assetId ?? null, termId: term?.id ?? null, title: v.title, description: v.description, pageUrl: v.pageUrl ?? null, currentContent: v.currentContent ?? null, newContent: v.newContent ?? null, instructions: v.instructions ?? null, priority: v.priority, submittedById: null, submittedByName: c.name, via: "WHATSAPP" }, select: { id: true, reference: true } });
+    await event(tx, r.id, { status: "SUBMITTED", role: "CLIENT", id: null, name: c.name, via: "WHATSAPP" });
+    await audit(actor, { action: "care.request_recorded", entityType: "UpdateRequest", entityId: r.id, clientId: c.clientId, details: { reference, via: "WHATSAPP", contactId: c.id } }, tx);
+    return r;
+  });
+}
+
+/** What the client said on WhatsApp about a request. An answer to a question moves it back to review, as a reply here would. */
+export async function recordReplyFromWhatsapp(actor: Actor | null, id: string, raw: unknown) {
+  assertAdmin(actor);
+  const v = parse(z.object({ note: z.string().trim().min(2, "Paste or write what they said.").max(4000) }), raw);
+  refuseSecrets({ note: v.note });
+  await db.$transaction(async (tx) => {
+    await lockRow(tx, "update_requests", id);
+    const r = await tx.updateRequest.findUnique({ where: { id } });
+    if (!r) throw notFound("Request");
+    if (!(OPEN_REQUEST as readonly string[]).includes(r.status)) throw new AppError("CONFLICT", "This request is closed. Record a new request instead.");
+    const status = r.status === "NEEDS_INFO" ? "UNDER_REVIEW" : null;
+    if (status) await tx.updateRequest.update({ where: { id }, data: { status, version: { increment: 1 } } });
+    await event(tx, id, { status, note: v.note, role: "CLIENT", id: null, name: r.submittedByName ?? "Client", via: "WHATSAPP" });
+    await audit(actor, { action: "care.request_reply_recorded", entityType: "UpdateRequest", entityId: id, clientId: r.clientId, details: { via: "WHATSAPP" } }, tx);
+  });
 }
