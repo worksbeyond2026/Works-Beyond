@@ -462,15 +462,6 @@ export const listOfferTemplates = async (actor: Actor | null) => { assertAdmin(a
 
 const CLIENT_VISIBLE: Prisma.OfferWhereInput = { sentVersion: { not: null }, status: { not: "WITHDRAWN" } };
 
-export async function listOwnOffers(actor: ClientActor) {
-  const rows = await db.offer.findMany({
-    where: { clientId: actor.clientId, ...CLIENT_VISIBLE },
-    orderBy: { updatedAt: "desc" },
-    select: { id: true, reference: true, kind: true, title: true, status: true, sentVersion: true, versions: { orderBy: { version: "desc" }, take: 1, select: { version: true, status: true, validUntil: true, oneTimeTotalMinor: true, monthlyTotalMinor: true, sentAt: true } } },
-  });
-  return rows.map(({ versions, ...o }) => ({ ...o, latest: versions[0] ?? null }));
-}
-
 /** The latest sent version for the client. Drafts, internal notes and unsent changes are never selected. Marks it viewed. */
 export async function getOwnOffer(actor: ClientActor, id: string) {
   const o = await db.offer.findFirst({

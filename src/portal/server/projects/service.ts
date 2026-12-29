@@ -7,7 +7,7 @@ import { audit } from "../audit";
 import { nextNumber, formatRef } from "../numbering";
 import { queueEmail } from "../email/send";
 import { AppError, notFound } from "../errors";
-import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
+import { assertAdmin, type Actor } from "../auth/policy";
 import { parseMoney } from "../money";
 import { optionalDate, optionalText, parse } from "../validation";
 import { clientVisibleStatuses, projectStatuses, projectStatusLabel, projectTransitions, type ProjectStatusValue } from "./rules";
@@ -285,36 +285,6 @@ export async function postUpdate(actor: Actor | null, projectId: string, raw: un
   });
 }
 
-/* ─── Client portal: own projects only ────────────────────────────────────── */
-
-const clientProjectWhere = (actor: ClientActor, extra: Prisma.ProjectWhereInput = {}): Prisma.ProjectWhereInput => ({
-  clientId: actor.clientId,
-  status: { in: clientVisibleStatuses },
-  ...extra,
-});
-
-export async function listOwnProjects(actor: ClientActor) {
-  return db.project.findMany({
-    where: clientProjectWhere(actor),
-    orderBy: [{ updatedAt: "desc" }],
-    select: { id: true, reference: true, name: true, summary: true, status: true, startDate: true, dueDate: true, milestones: { select: { status: true } }, services: { select: { service: { select: { name: true } } } } },
-  });
-}
-
-/** One of the client's own projects. Another client's id gives "not found", never a hint it exists. */
-export async function getOwnProject(actor: ClientActor, id: string) {
-  const p = await db.project.findFirst({
-    where: clientProjectWhere(actor, { id }),
-    select: {
-      id: true, reference: true, name: true, summary: true, status: true, startDate: true, dueDate: true, completedAt: true,
-      services: { select: { service: { select: { name: true } } } },
-      milestones: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, title: true, description: true, dueDate: true, status: true, completedAt: true } },
-      updates: { where: { visibility: "CLIENT" }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, title: true, body: true, authorName: true, createdAt: true } },
-    },
-  });
-  if (!p) throw notFound("Project");
-  return p;
-}
 
 /** Pickers for the admin project form. */
 export async function clientOptions(actor: Actor | null) {

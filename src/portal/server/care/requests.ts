@@ -5,10 +5,10 @@ import { audit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { formatRef, nextNumber } from "../numbering";
 import { optionalText, parse } from "../validation";
-import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
-import { notifyAdmins, notifyClient } from "../notify";
-import { ownUnattachedFiles } from "../files/service";
-import { limit } from "../rate-limit";
+import { assertAdmin, type Actor } from "../auth/policy";
+import { notifyClient } from "../notify";
+
+
 import { createOffer } from "../offers/service";
 import { httpUrl, lockRow, refuseSecrets, today, checkVersion } from "./common";
 import { allowanceOf, consumeAllowance, currentTerm, releaseAllowance, reserveAllowance } from "./amc";
@@ -35,87 +35,9 @@ const submitSchema = z.object({
 async function event(tx: Tx, requestId: string, e: { status?: string | null; note?: string | null; internal?: boolean; role: string; id: string | null; name: string; via?: "WHATSAPP" }) {
   await tx.updateRequestEvent.create({ data: { requestId, status: (e.status ?? null) as never, note: e.note ?? null, internal: !!e.internal, authorRole: e.role, authorId: e.id, authorName: e.name, via: e.via ?? null } });
 }
-const contactName = async (tx: Tx, actor: ClientActor) => (await tx.clientContact.findFirst({ where: { id: actor.contactId, clientId: actor.clientId }, select: { name: true } }))?.name ?? "Client";
 const adminName = async (tx: Tx, userId: string) => (await tx.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? "Works Beyond";
 
-export async function submitRequest(actor: ClientActor, raw: unknown) {
-  const v = parse(submitSchema, raw);
-  refuseSecrets({ description: v.description, currentContent: v.currentContent, newContent: v.newContent, instructions: v.instructions });
-  if (!(await limit(`care-request:${actor.clientId}`, 15, 3600))) throw new AppError("RATE_LIMITED", "That is a lot of requests in an hour. Put related changes in one request, or try again later.");
-  const files = await ownUnattachedFiles(actor, v.fileIds, "care");
-  if (files.some((f) => f.clientId !== actor.clientId)) throw new AppError("INVALID", "One of the files does not belong to your account.");
-  return db.$transaction(async (tx) => {
-    if (v.assetId && !(await tx.digitalAsset.findFirst({ where: { id: v.assetId, clientId: actor.clientId, archivedAt: null }, select: { id: true } }))) throw new AppError("INVALID", "Choose one of your websites.", { assetId: "Choose a website." });
-    const name = await contactName(tx, actor);
-    const term = await currentTerm(tx, actor.clientId);
-    const reference = formatRef("WB-UR", await nextNumber(tx, "update-request"));
-    const r = await tx.updateRequest.create({ data: { reference, clientId: actor.clientId, assetId: v.assetId ?? null, termId: term?.id ?? null, title: v.title, description: v.description, pageUrl: v.pageUrl ?? null, currentContent: v.currentContent ?? null, newContent: v.newContent ?? null, instructions: v.instructions ?? null, priority: v.priority, submittedById: actor.userId, submittedByName: name }, select: { id: true } });
-    for (const f of files) await tx.updateRequestFile.create({ data: { requestId: r.id, fileId: f.id } });
-    await event(tx, r.id, { status: "SUBMITTED", role: "CLIENT", id: actor.userId, name });
-    const company = (await tx.client.findUniqueOrThrow({ where: { id: actor.clientId }, select: { companyName: true } })).companyName;
-    await notifyAdmins(tx, { kind: "care.request", title: `Website update request: ${v.title}`, body: `${company} · ${reference}${v.priority === "HIGH" ? " · high priority" : ""}`, href: `/admin/care/requests/${r.id}`, key: `ur:${r.id}:new`, clientId: actor.clientId, email: { subject: `New website update request from ${company}`, heading: "A client asked for a website change", intro: `${name} sent ${reference}: ${v.title}.${term ? " They have an active AMC." : " They have no active AMC."}`, quote: v.description.slice(0, 600) } });
-    await notifyClient(tx, actor.clientId, { key: `ur:${r.id}:received`, email: { subject: `We received your request ${reference}`, heading: "We received your request", intro: `Thank you. Your website update request "${v.title}" is in. We will review it and tell you whether it is a complimentary minor update or needs a separate quote.`, cta: "See the request" } });
-    await audit(actor, { action: "care.request_submitted", entityType: "UpdateRequest", entityId: r.id, clientId: actor.clientId, details: { reference, files: files.length } }, tx);
-    return { id: r.id, reference };
-  });
-}
 
-async function lockOwn(tx: Tx, actor: ClientActor, id: string) {
-  await lockRow(tx, "update_requests", id);
-  const r = await tx.updateRequest.findUnique({ where: { id } });
-  if (!r || r.clientId !== actor.clientId) throw notFound("Request");
-  return r;
-}
-
-const replySchema = z.object({ note: z.string().trim().min(2, "Write a reply.").max(4000), fileIds: z.array(z.string().max(40)).max(10).default([]) });
-export async function clientReply(actor: ClientActor, id: string, raw: unknown) {
-  const v = parse(replySchema, raw);
-  refuseSecrets({ note: v.note });
-  const files = await ownUnattachedFiles(actor, v.fileIds, "care");
-  await db.$transaction(async (tx) => {
-    const r = await lockOwn(tx, actor, id);
-    if (!(OPEN_REQUEST as readonly string[]).includes(r.status)) throw new AppError("CONFLICT", "This request is closed. Send a new one.");
-    const name = await contactName(tx, actor);
-    for (const f of files) await tx.updateRequestFile.create({ data: { requestId: id, fileId: f.id } });
-    const status = r.status === "NEEDS_INFO" ? "UNDER_REVIEW" : null;
-    if (status) await tx.updateRequest.update({ where: { id }, data: { status, version: { increment: 1 } } });
-    await event(tx, id, { status, note: v.note, role: "CLIENT", id: actor.userId, name });
-    await notifyAdmins(tx, { kind: "care.request", title: `Reply on ${r.reference}`, body: v.note.slice(0, 120), href: `/admin/care/requests/${id}`, key: `ur:${id}:reply:${Date.now()}`, clientId: r.clientId });
-    await audit(actor, { action: "care.request_reply", entityType: "UpdateRequest", entityId: id, clientId: r.clientId }, tx);
-  });
-}
-
-export async function clientCancel(actor: ClientActor, id: string) {
-  await db.$transaction(async (tx) => {
-    const r = await lockOwn(tx, actor, id);
-    if (!["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "ACCEPTED", "AWAITING_QUOTE_APPROVAL", "AWAITING_PAYMENT"].includes(r.status)) throw new AppError("CONFLICT", "Work has started or the request is closed, so it cannot be cancelled here. Reply to us instead.");
-    const released = await releaseAllowance(tx, id, actor.userId, "Cancelled by the client before work started");
-    await tx.updateRequest.update({ where: { id }, data: { status: "CANCELLED", complimentary: false, version: { increment: 1 } } });
-    await event(tx, id, { status: "CANCELLED", note: released ? "The complimentary update was given back." : null, role: "CLIENT", id: actor.userId, name: await contactName(tx, actor) });
-    await notifyAdmins(tx, { kind: "care.request", title: `Cancelled by the client: ${r.reference}`, href: `/admin/care/requests/${id}`, key: `ur:${id}:cancelled`, clientId: r.clientId });
-    await audit(actor, { action: "care.request_cancelled", entityType: "UpdateRequest", entityId: id, clientId: r.clientId, details: { released } }, tx);
-  });
-}
-
-/** The client confirms the finished work (or asks for a correction). Confirming completes the request. */
-export async function clientReview(actor: ClientActor, id: string, approve: boolean, raw: unknown) {
-  const v = parse(z.object({ note: optionalText(3000) }), raw);
-  if (!approve && !v.note) throw new AppError("INVALID", "Say what still needs to change.", { note: "What still needs to change?" });
-  await db.$transaction(async (tx) => {
-    const r = await lockOwn(tx, actor, id);
-    if (r.status !== "READY_FOR_REVIEW") throw new AppError("CONFLICT", "This request is not waiting for your review.");
-    const name = await contactName(tx, actor);
-    if (!approve) {
-      await tx.updateRequest.update({ where: { id }, data: { status: "IN_PROGRESS", version: { increment: 1 } } });
-      await event(tx, id, { status: "IN_PROGRESS", note: v.note, role: "CLIENT", id: actor.userId, name });
-      await notifyAdmins(tx, { kind: "care.request", title: `Changes asked on ${r.reference}`, body: v.note!.slice(0, 120), href: `/admin/care/requests/${id}`, key: `ur:${id}:changes:${Date.now()}`, clientId: r.clientId });
-      return;
-    }
-    await finish(tx, r, { role: "CLIENT", id: actor.userId, name }, v.note ?? "Confirmed by the client.");
-    await tx.updateRequest.update({ where: { id }, data: { confirmedAt: new Date() } });
-  });
-  await audit(actor, { action: approve ? "care.request_confirmed" : "care.request_changes", entityType: "UpdateRequest", entityId: id, clientId: actor.clientId });
-}
 
 async function finish(tx: Tx, r: { id: string; clientId: string; reference: string; title: string; assetId: string | null; termId: string | null; complimentary: boolean; classification: string | null }, by: { role: string; id: string | null; name: string }, note: string) {
   const consumed = r.complimentary ? await consumeAllowance(tx, r.id, by.id) : false;
@@ -246,20 +168,6 @@ export async function getRequestForAdmin(actor: Actor | null, id: string) {
   if (!r) throw notFound("Request");
   const term = await currentTerm(db, r.clientId);
   return { ...r, currentTerm: term, balance: term ? await allowanceOf(db, term.id) : null };
-}
-
-export async function listOwnRequests(actor: ClientActor) {
-  return db.updateRequest.findMany({ where: { clientId: actor.clientId }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, reference: true, title: true, status: true, classification: true, complimentary: true, createdAt: true, asset: { select: { name: true } } } });
-}
-
-export async function getOwnRequest(actor: ClientActor, id: string) {
-  const r = await db.updateRequest.findUnique({ where: { id }, select: { id: true, clientId: true, reference: true, title: true, description: true, pageUrl: true, currentContent: true, newContent: true, instructions: true, priority: true, status: true, classification: true, complimentary: true, createdAt: true, completedAt: true, asset: { select: { name: true, url: true } }, events: { where: { internal: false }, orderBy: { createdAt: "asc" }, select: { id: true, status: true, note: true, authorRole: true, authorName: true, createdAt: true } }, files: { select: { file: { select: { id: true, filename: true, sizeBytes: true, contentType: true } } } }, offer: { select: { id: true, reference: true, status: true } } } });
-  if (!r || r.clientId !== actor.clientId) throw notFound("Request");
-  return r;
-}
-
-export async function ownAssets(actor: ClientActor) {
-  return db.digitalAsset.findMany({ where: { clientId: actor.clientId, archivedAt: null, kind: { in: ["WEBSITE", "WEB_APP", "MOBILE_APP", "SOFTWARE"] } }, select: { id: true, name: true, url: true }, orderBy: { createdAt: "asc" } });
 }
 
 /* ─── Recorded from WhatsApp ───────────────────────────────────────────── */

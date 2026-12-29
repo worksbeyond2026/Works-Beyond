@@ -160,10 +160,6 @@ export async function onboardingProgress(clientId: string) {
   return { rows, done, total: rows.length };
 }
 
-export async function listOwnForms(actor: ClientActor) {
-  return onboardingProgress(actor.clientId);
-}
-
 const fileSelect = { include: { file: { select: { id: true, filename: true, sizeBytes: true, contentType: true } } }, orderBy: { createdAt: "asc" as const } };
 
 export async function getOwnForm(actor: ClientActor, service: string) {

@@ -6,7 +6,7 @@ import { AppError, notFound } from "../errors";
 import { formatMoney, parseMoney } from "../money";
 import { formatRef, nextNumber } from "../numbering";
 import { optionalDate, optionalText, parse } from "../validation";
-import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
+import { assertAdmin, type Actor } from "../auth/policy";
 import { draftInvoiceWithLine } from "../billing/service";
 import { notifyAdmins, notifyClient } from "../notify";
 import { frequencyLabel, frequencyMonths, retainerServiceLabel } from "../deliverables/types";
@@ -257,28 +257,6 @@ export async function retainerFormOptions(actor: Actor | null, clientId: string)
     db.document.findMany({ where: { clientId, type: { in: ["RETAINER_AGREEMENT", "MAINTENANCE_AGREEMENT", "SERVICE_AGREEMENT", "SLA"] } }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, reference: true } }),
   ]);
   return { projects, documents };
-}
-
-/** Clients see their running and past retainers, never drafts or internal notes. */
-export async function listOwnRetainers(actor: ClientActor) {
-  return db.retainer.findMany({ where: { clientId: actor.clientId, status: { not: "DRAFT" } }, orderBy: { createdAt: "desc" }, select: { id: true, reference: true, title: true, service: true, status: true, amountMinor: true, currency: true, frequency: true, endDate: true } });
-}
-
-export async function getOwnRetainer(actor: ClientActor, id: string) {
-  const r = await db.retainer.findFirst({
-    where: { id, clientId: actor.clientId, status: { not: "DRAFT" } },
-    select: {
-      id: true, reference: true, title: true, service: true, scope: true, status: true, amountMinor: true, currency: true, frequency: true, startDate: true, endDate: true, nextBillingOn: true, unitsIncluded: true, unitLabel: true, cancelReason: true,
-      agreement: { select: { id: true, title: true } },
-      periods: { orderBy: { periodStart: "desc" }, select: { id: true, periodStart: true, periodEnd: true, invoice: { select: { id: true, number: true, status: true, totalMinor: true } } } },
-      usage: { orderBy: [{ usedOn: "desc" }, { createdAt: "desc" }], take: 100, select: { id: true, usedOn: true, description: true, units: true } },
-    },
-  });
-  if (!r) throw notFound("Retainer");
-  const today = todayDate();
-  const period = currentPeriod(r.periods, today);
-  const used = period ? r.usage.filter((u) => u.usedOn >= period.periodStart && u.usedOn < period.periodEnd).reduce((s, u) => s + u.units, 0) : 0;
-  return { ...r, period, used };
 }
 
 export async function retainerClients(actor: Actor | null) {

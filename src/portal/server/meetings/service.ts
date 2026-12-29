@@ -9,10 +9,10 @@ import { nextNumber, formatRef } from "../numbering";
 import { enqueueJob } from "../jobs/queue";
 import { queueEmail } from "../email/send";
 import { AppError, notFound } from "../errors";
-import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
+import { assertAdmin, type Actor } from "../auth/policy";
 import { optionalDate, optionalText, parse } from "../validation";
 import { buildIcs } from "./ics";
-import { formatMeetingDate, formatMeetingTime, meetingModeLabel, meetingTimezones, meetingTypeLabel, meetingTypes, zonedToUtc } from "./time";
+import { formatMeetingDate, formatMeetingTime, meetingModeLabel, meetingTimezones, meetingTypes, zonedToUtc } from "./time";
 import type { MeetingNotes } from "./vars";
 
 const REMINDER_BEFORE_MS = 24 * 60 * 60 * 1000;
@@ -365,33 +365,6 @@ export async function sendReminder(meetingId: string, sequence: number) {
 }
 
 /* ─── Client portal ───────────────────────────────────────────────────────── */
-
-export async function listOwnMeetings(actor: ClientActor) {
-  return db.meeting.findMany({
-    where: { clientId: actor.clientId },
-    orderBy: { startsAt: "desc" },
-    take: 100,
-    select: { id: true, reference: true, title: true, type: true, status: true, startsAt: true, endsAt: true, timezone: true, mode: true },
-  });
-}
-
-/** One meeting for the client. Internal notes are never selected. */
-export async function getOwnMeeting(actor: ClientActor, id: string) {
-  const m = await db.meeting.findFirst({
-    where: { id, clientId: actor.clientId },
-    select: {
-      id: true, reference: true, title: true, type: true, status: true, purpose: true, agenda: true, startsAt: true, endsAt: true, timezone: true, mode: true,
-      meetingUrl: true, location: true, cancelReason: true, notes: true, icsUid: true,
-      project: { select: { id: true, name: true, status: true } },
-      attendees: { select: { contact: { select: { name: true } } } },
-      actionItems: { orderBy: { sortOrder: "asc" }, select: { id: true, text: true, owner: true, dueDate: true, doneAt: true } },
-      documents: { where: { status: "ISSUED", sharedVersion: { not: null } }, select: { id: true, reference: true, title: true, sharedVersion: true, versions: { select: { id: true, version: true } } } },
-    },
-  });
-  if (!m) throw notFound("Meeting");
-  const project = m.project && m.project.status !== "DRAFT" ? { id: m.project.id, name: m.project.name } : null;
-  return { ...m, project, typeLabel: meetingTypeLabel[m.type] };
-}
 
 /** Calendar file for a client's own scheduled meeting (Add to calendar). */
 export async function ownMeetingIcs(actor: Actor | null, id: string) {

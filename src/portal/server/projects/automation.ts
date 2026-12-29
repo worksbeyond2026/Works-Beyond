@@ -4,7 +4,7 @@ import { db, type Tx } from "../db";
 import { audit } from "../audit";
 import { AppError, notFound } from "../errors";
 import { parse } from "../validation";
-import { assertAdmin, principal, type Actor, type ClientActor } from "../auth/policy";
+import { assertAdmin, type Actor } from "../auth/policy";
 import { enqueueJob } from "../jobs/queue";
 import { notifyAdmins, notifyClient } from "../notify";
 
@@ -95,24 +95,4 @@ export async function feedbackReminder(projectId: string) {
   });
 }
 
-const feedbackSchema = z.object({
-  rating: z.coerce.number({ error: "Choose a rating." }).int().min(1, "Choose a rating.").max(5),
-  comment: z.string().trim().max(4000).optional().transform((v) => v || undefined),
-  mayQuote: z.literal("on").optional(),
-});
 
-export async function submitFeedback(actor: ClientActor, projectId: string, raw: unknown) {
-  const v = parse(feedbackSchema, raw);
-  await db.$transaction(async (tx) => {
-    const p = await tx.project.findFirst({ where: { id: projectId, clientId: actor.clientId }, select: { id: true, name: true, status: true, feedback: { select: { id: true } } } });
-    if (!p) throw notFound("Project");
-    if (p.status !== "COMPLETED") throw new AppError("CONFLICT", "Feedback opens when the project is complete.");
-    if (p.feedback) throw new AppError("CONFLICT", "Feedback for this project was already sent. Thank you.");
-    await tx.projectFeedback.create({ data: { projectId, rating: v.rating, comment: v.comment, mayQuote: !!v.mayQuote && !!v.comment, createdById: principal(actor), createdByName: actor.name } });
-    await audit(actor, { action: "project.feedback", entityType: "Project", entityId: projectId, clientId: actor.clientId, details: { rating: v.rating } }, tx);
-    await notifyAdmins(tx, {
-      kind: "project.feedback", title: `Feedback on ${p.name}: ${v.rating} of 5`, body: v.comment?.slice(0, 200) ?? null, href: `/admin/projects/${projectId}#feedback`, key: `project:${projectId}:feedback`, clientId: actor.clientId,
-      email: { subject: `Feedback on ${p.name}: ${v.rating} of 5`, heading: "Client feedback received", intro: `${actor.name} rated ${p.name} ${v.rating} out of 5.${v.mayQuote && v.comment ? " They agreed that the comment may be quoted." : ""}`, quote: v.comment ?? null },
-    });
-  });
-}

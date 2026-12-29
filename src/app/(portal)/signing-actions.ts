@@ -3,8 +3,8 @@ import { revalidatePath } from "next/cache";
 import { getActor } from "@/portal/server/auth/session";
 import { requestMeta } from "@/portal/server/audit";
 import { limit } from "@/portal/server/rate-limit";
-import { declineSigning, signDocument, startSigning } from "@/portal/server/signatures/service";
-import { fail, str, type FormState } from "@/portal/server/forms/echo";
+import { signDocument, startSigning } from "@/portal/server/signatures/service";
+import { str, type FormState } from "@/portal/server/forms/echo";
 import { toActionError } from "@/portal/server/errors";
 import { kickJobs } from "@/portal/server/jobs/kick";
 
@@ -42,13 +42,3 @@ export async function signAction(id: string, f: FormData): Promise<FormState> {
   }
 }
 
-export async function declineAction(id: string, _p: FormState, f: FormData): Promise<FormState> {
-  try {
-    await declineSigning(await getActor(), id, { reason: str(f, "reason") });
-    kickJobs();
-    paths(id);
-  } catch (e) {
-    return fail(e, f);
-  }
-  return { ok: true, message: "Thank you. We have been told and will be in touch." };
-}

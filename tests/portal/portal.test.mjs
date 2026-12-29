@@ -327,8 +327,9 @@ test("files reach a client by a secure link, and the link opens nothing else", a
   assert.match(dl.headers.get("cache-control"), /no-store/);
 
   // A wrong or shortened token reveals nothing.
-  assert.match((await anon.get(`/l/${token.slice(0, -1)}A`)).text, /This link does not work/);
-  assert.equal((await anon.get(`/api/links/${token.slice(0, -1)}A/file`)).status, 404);
+  const wrong = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+  assert.match((await anon.get(`/l/${wrong}`)).text, /This link does not work/);
+  assert.equal((await anon.get(`/api/links/${wrong}/file`)).status, 404);
   assert.equal((await anon.get("/l/short")).status, 200);
 
   // If the file stops being this client's, the link stops working.

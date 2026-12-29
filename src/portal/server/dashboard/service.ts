@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma } from "@/portal/generated/prisma/client";
 import { db } from "../db";
-import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
+import { assertAdmin, type Actor } from "../auth/policy";
 import { todayIST } from "../billing/service";
 
 /**
@@ -76,33 +76,3 @@ export async function adminDashboard(actor: Actor | null, opts: { range?: Range;
   };
 }
 
-/** What the client must do next, most urgent first. Scoped to the signed in contact's own client. */
-export async function clientNextSteps(actor: ClientActor) {
-  const clientId = actor.clientId;
-  const today = todayIST().date;
-  const [forms, offers, signatures, invoices, deliverables, changes, support, meetings] = await Promise.all([
-    db.onboardingForm.findMany({ where: { clientId, status: "PENDING" }, select: { service: true, requestNote: true } }),
-    db.offer.findMany({ where: { clientId, status: { in: ["SENT", "VIEWED"] } }, take: 3, select: { id: true, title: true, kind: true, validUntil: true } }),
-    db.signatory.findMany({ where: { contactId: actor.contactId, kind: "CLIENT", status: "PENDING", request: { status: "PENDING", clientId } }, take: 3, select: { request: { select: { id: true, document: { select: { title: true } } } } } }),
-    db.invoice.findMany({ where: { clientId, status: { in: ["ISSUED", "PARTIALLY_PAID"] } }, orderBy: { dueDate: "asc" }, take: 3, select: { id: true, number: true, title: true, dueDate: true, totalMinor: true, paidMinor: true, creditedMinor: true, payments: { where: { status: "SUBMITTED" }, select: { id: true }, take: 1 } } }),
-    db.deliverable.findMany({ where: { clientId, status: "IN_REVIEW" }, take: 3, select: { id: true, title: true } }),
-    db.changeRequest.findMany({ where: { clientId, status: "SENT" }, take: 3, select: { id: true, title: true } }),
-    db.supportRequest.findMany({ where: { clientId, status: "WAITING_ON_CLIENT" }, take: 3, select: { id: true, subject: true } }),
-    db.meeting.findMany({ where: { clientId, status: "SCHEDULED", startsAt: { gte: new Date() } }, orderBy: { startsAt: "asc" }, take: 2, select: { id: true, title: true, startsAt: true } }),
-  ]);
-  type Step = { key: string; title: string; body: string; href: string; cta: string; urgent?: boolean };
-  const steps: Step[] = [];
-  for (const s of signatures) steps.push({ key: `sig:${s.request.id}`, title: `Sign ${s.request.document.title}`, body: "Review the document and sign it online.", href: `/portal/signatures/${s.request.id}`, cta: "Review and sign", urgent: true });
-  for (const i of invoices) {
-    if (i.payments.length) continue; // a payment is already waiting for our check
-    const due = i.totalMinor - i.paidMinor - i.creditedMinor;
-    if (due <= 0n) continue;
-    steps.push({ key: `inv:${i.id}`, title: `Pay ${i.number ?? i.title}`, body: i.dueDate < today ? "This invoice is overdue." : `Due ${new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(i.dueDate)}`, href: `/portal/invoices/${i.id}`, cta: "View and pay", urgent: i.dueDate < today });
-  }
-  for (const o of offers) steps.push({ key: `offer:${o.id}`, title: `Review ${o.title}`, body: `A ${o.kind === "QUOTATION" ? "quotation" : "proposal"} is waiting for your decision.`, href: `/portal/offers/${o.id}`, cta: "Review" });
-  for (const d of deliverables) steps.push({ key: `del:${d.id}`, title: `Review ${d.title}`, body: "Approve it or tell us what to change.", href: `/portal/deliverables/${d.id}`, cta: "Review" });
-  for (const ch of changes) steps.push({ key: `cr:${ch.id}`, title: `Decide on ${ch.title}`, body: "A scope change is waiting for your answer.", href: `/portal/changes/${ch.id}`, cta: "Review" });
-  for (const s of support) steps.push({ key: `sup:${s.id}`, title: `Reply: ${s.subject}`, body: "We are waiting for your reply.", href: `/portal/support/${s.id}`, cta: "Reply" });
-  if (forms.length) steps.unshift({ key: "onboarding", title: forms.some((f) => f.requestNote) ? "Add a little more detail to your onboarding" : `Complete your onboarding (${forms.length} ${forms.length === 1 ? "form" : "forms"})`, body: "Tell us about your business and what you need, so we can plan the work.", href: "/portal/onboarding", cta: "Continue", urgent: forms.some((f) => f.requestNote) });
-  return { steps: steps.sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent)), meetings };
-}

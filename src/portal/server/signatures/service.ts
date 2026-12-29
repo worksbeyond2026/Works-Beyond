@@ -187,14 +187,6 @@ export async function getSigningSession(actor: Actor | null, requestId: string) 
   };
 }
 
-export async function listOwnSignatures(actor: Actor & { role: "CLIENT" }) {
-  return db.signatory.findMany({
-    where: { contactId: actor.contactId, kind: "CLIENT", request: { clientId: actor.clientId } },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, status: true, request: { select: { id: true, reference: true, status: true, pdfStatus: true, dueDate: true, createdAt: true, completedAt: true, document: { select: { title: true, type: true } } } } },
-  });
-}
-
 /**
  * Starts one signing attempt: a single use nonce, plus a 6 digit code emailed to the signer's verified
  * address when the request needs it. At most 5 attempts in 15 minutes.

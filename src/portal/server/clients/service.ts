@@ -6,14 +6,13 @@ import { db, type Tx } from "../db";
 import { audit } from "../audit";
 import { nextNumber, formatRef } from "../numbering";
 import { AppError, notFound } from "../errors";
-import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
+import { assertAdmin, type Actor } from "../auth/policy";
 import {
   addContactSchema, companyKey, createClientSchema, listClientsSchema, statusTransitions, updateClientSchema,
   type ClientStatusValue,
 } from "./schema";
 
 const PAGE_SIZE = 20;
-
 
 function invalid(err: z.ZodError): AppError {
   const fields: Record<string, string> = {};
@@ -240,21 +239,6 @@ export async function setContactAccess(actor: Actor | null, contactId: string, e
 }
 
 /* ─── Client portal: own company only ──────────────────────────────────────── */
-
-/** The client's own company. Internal notes and admin-only fields are never selected. */
-export async function getOwnClient(actor: ClientActor) {
-  const client = await db.client.findUnique({
-    where: { id: actor.clientId },
-    select: {
-      reference: true, companyName: true, industry: true, website: true, email: true, phone: true,
-      addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true, gstin: true,
-      status: true, servicesRequested: true, createdAt: true,
-      contacts: { where: { status: { not: "DISABLED" } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], select: { id: true, name: true, email: true, designation: true, isPrimary: true, status: true } },
-    },
-  });
-  if (!client) throw notFound("Client");
-  return client;
-}
 
 /* ─── Admin dashboard ─────────────────────────────────────────────────────── */
 

@@ -527,16 +527,6 @@ export async function invoiceFormOptions(actor: Actor | null, clientId: string) 
 
 const VISIBLE: Prisma.InvoiceWhereInput = { status: { not: "DRAFT" } };
 
-export async function listOwnInvoices(actor: ClientActor) {
-  const rows = await db.invoice.findMany({
-    where: { clientId: actor.clientId, ...VISIBLE },
-    orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }],
-    select: { id: true, number: true, title: true, status: true, issueDate: true, dueDate: true, totalMinor: true, paidMinor: true, creditedMinor: true, currency: true },
-  });
-  const open = rows.filter((r) => r.status === "ISSUED" || r.status === "PARTIALLY_PAID");
-  return { rows, outstandingMinor: open.reduce((s, r) => s + balanceOf(r), 0n), today: todayIST().date };
-}
-
 /** Only issued content: drafts, internal notes and other clients' invoices are never selected. */
 export async function getOwnInvoice(actor: ClientActor, id: string) {
   const inv = await db.invoice.findFirst({

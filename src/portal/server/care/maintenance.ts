@@ -7,12 +7,12 @@ import { AppError, notFound } from "../errors";
 import { formatMoney } from "../money";
 import { formatRef, nextNumber } from "../numbering";
 import { optionalDate, optionalText, parse } from "../validation";
-import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
+import { assertAdmin, type Actor } from "../auth/policy";
 import { notifyClient } from "../notify";
 import { appendSystemDocumentVersion } from "../documents/service";
 import { DAY, addMonths, fmtDate, lockRow, refuseSecrets, today, ymd } from "./common";
 import { allowanceOf } from "./amc";
-import { activityCategoryLabel, activityStatusLabel, assetKindLabel, checkResultLabel, healthLabel, renewalCategoryLabel, reportKindLabel, requestStatusLabel, serviceKindLabel } from "./types";
+import { activityCategoryLabel, activityStatusLabel, assetKindLabel, healthLabel, renewalCategoryLabel, reportKindLabel, requestStatusLabel, serviceKindLabel } from "./types";
 
 /* ─── Maintenance activities ─────────────────────────────────────────────── */
 
@@ -231,15 +231,3 @@ export async function getReport(actor: Actor | null, id: string) {
 
 /* ─── What the client sees ───────────────────────────────────────────────── */
 
-export async function ownCareRecords(actor: ClientActor) {
-  const t = today();
-  const [assets, services, activities, reports, renewals, checks] = await Promise.all([
-    db.digitalAsset.findMany({ where: { clientId: actor.clientId, archivedAt: null }, select: { id: true, name: true, kind: true, url: true, monitor: true, health: true, lastCheckedAt: true, lastAvailableAt: true, tlsValidTo: true }, orderBy: { createdAt: "asc" } }),
-    db.careService.findMany({ where: { clientId: actor.clientId, status: { in: ["ACTIVE", "EXPIRED"] } }, select: { id: true, kind: true, name: true, provider: true, expiresOn: true, responsibility: true, autoRenew: true, status: true, lastVerifiedOn: true }, orderBy: { expiresOn: { sort: "asc", nulls: "last" } } }),
-    db.maintenanceActivity.findMany({ where: { clientId: actor.clientId, clientVisible: true, withdrawnAt: null }, orderBy: [{ performedOn: "desc" }, { createdAt: "desc" }], take: 40, select: { id: true, performedOn: true, category: true, title: true, outcome: true, status: true, evidenceFileId: true, asset: { select: { name: true } } } }),
-    db.careReport.findMany({ where: { clientId: actor.clientId, status: "PUBLISHED" }, orderBy: { periodEnd: "desc" }, select: { id: true, reference: true, kind: true, periodStart: true, periodEnd: true, documentId: true, document: { select: { versions: { orderBy: { version: "desc" }, take: 1, select: { id: true, pdfStatus: true } } } } } }),
-    db.renewal.findMany({ where: { clientId: actor.clientId, status: { in: ["UPCOMING", "INVOICED", "PAID"] }, dueOn: { lte: new Date(t.getTime() + 120 * DAY) } }, orderBy: { dueOn: "asc" }, select: { id: true, category: true, dueOn: true, status: true, responsibility: true, amountMinor: true, currency: true, service: { select: { name: true } }, agreement: { select: { title: true } }, invoice: { select: { id: true, number: true, status: true } } } }),
-    db.healthCheck.groupBy({ by: ["assetId", "result"], where: { asset: { clientId: actor.clientId }, checkedAt: { gte: new Date(Date.now() - 30 * DAY) } }, _count: true }),
-  ]);
-  return { assets, services, activities, reports, renewals, checks, checkResultLabel };
-}

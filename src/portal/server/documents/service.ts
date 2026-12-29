@@ -9,7 +9,7 @@ import { nextNumber, formatRef } from "../numbering";
 import { enqueueJob } from "../jobs/queue";
 import { queueEmail } from "../email/send";
 import { AppError, notFound } from "../errors";
-import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
+import { assertAdmin, type Actor } from "../auth/policy";
 import { optionalText, parse } from "../validation";
 import { readFile } from "../storage";
 import { renderMarkup, resolveVariables, type Vars } from "./markup";
@@ -187,7 +187,6 @@ export async function createDocument(actor: Actor | null, raw: unknown, txIn?: T
   return txIn ? run(txIn) : db.$transaction(run);
 }
 
-
 /** Invoice numbers contain slashes (WB/2026-27/0001); file names use hyphens instead. */
 const fileSafe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "-");
 
@@ -305,16 +304,6 @@ export async function getDocumentForAdmin(actor: Actor | null, id: string) {
   if (!d) throw notFound("Document");
   const timeline = await db.auditLog.findMany({ where: { entityType: "Document", entityId: id }, orderBy: { at: "desc" }, take: 20, select: { id: true, at: true, action: true, details: true } });
   return { document: d, timeline };
-}
-
-/** Documents shared with the client. Drafts, archived documents and unshared versions never appear. */
-export async function listOwnDocuments(actor: ClientActor) {
-  const docs = await db.document.findMany({
-    where: { clientId: actor.clientId, sharedVersion: { not: null }, status: "ISSUED" },
-    orderBy: { sharedAt: "desc" },
-    select: { id: true, reference: true, title: true, type: true, sharedAt: true, sharedVersion: true, versions: { select: { id: true, version: true, pageCount: true, file: { select: { sizeBytes: true } } } } },
-  });
-  return docs.map(({ versions, ...d }) => ({ ...d, shared: versions.find((v) => v.version === d.sharedVersion) ?? null }));
 }
 
 /**
