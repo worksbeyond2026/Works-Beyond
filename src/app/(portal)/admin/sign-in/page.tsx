@@ -10,7 +10,7 @@ export default async function AdminSignInPage() {
   const actor = await getActor();
   if (actor?.role === "ADMIN") redirect("/admin");
   return (
-    <AuthFrame eyebrow="Admin panel" title="Sign in" intro="Password and authenticator code required.">
+    <AuthFrame variant="admin" eyebrow="Secure sign in" title="Welcome back" intro="Sign in to manage clients, projects and billing.">
       <AdminSignIn />
     </AuthFrame>
   );

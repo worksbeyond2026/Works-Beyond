@@ -10,7 +10,7 @@ export default async function Page() {
   const admin = await requireAdmin({ allowWithout2fa: true });
   if (admin.twoFactorEnabled) redirect("/admin");
   return (
-    <AuthFrame eyebrow="Admin security" title="Protect the admin panel" intro="Two factor sign in is required for admins. Use any authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password.">
+    <AuthFrame variant="admin" eyebrow="Admin security" title="Protect the admin panel" intro="Two factor sign in is required for admins. Use any authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password.">
       <TwoFactorSetup />
     </AuthFrame>
   );

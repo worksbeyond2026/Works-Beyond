@@ -33,9 +33,9 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
     <>
       <PageHead eyebrow="Overview" title={`${greet}, ${admin.name.split(" ")[0]}`} intro="Every figure comes straight from your live records." actions={<Link href="/admin/clients/new" className="btn btn-orange">Register a client</Link>} />
 
-      <form className="mb-6 flex flex-wrap items-end gap-3" action="/admin" aria-label="Filter the overview">
-        <div><label htmlFor="d-range" className="label">Period</label><select id="d-range" name="range" defaultValue={range} className="input min-w-44">{Object.entries(RANGES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-        <div><label htmlFor="d-client" className="label">Client</label><select id="d-client" name="client" defaultValue={clientId ?? ""} className="input min-w-56"><option value="">All clients</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}</select></div>
+      <form className="card mb-6 flex flex-wrap items-end gap-3 p-4 sm:p-5" action="/admin" aria-label="Filter the overview">
+        <div className="min-w-40 flex-1 sm:flex-none"><label htmlFor="d-range" className="label">Period</label><select id="d-range" name="range" defaultValue={range} className="input sm:min-w-44">{Object.entries(RANGES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+        <div className="min-w-48 flex-1 sm:flex-none"><label htmlFor="d-client" className="label">Client</label><select id="d-client" name="client" defaultValue={clientId ?? ""} className="input sm:min-w-56"><option value="">All clients</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}</select></div>
         <button className="btn btn-dark">Apply</button>
         {range !== "30" || clientId ? <Link href="/admin" className="btn btn-light">Reset</Link> : null}
       </form>

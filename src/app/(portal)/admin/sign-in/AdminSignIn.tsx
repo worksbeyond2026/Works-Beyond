@@ -4,6 +4,41 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/portal/lib/auth-client";
 import { Spinner, PasswordInput } from "@/portal/components/forms";
+import { Icon } from "@/portal/components/icons";
+
+/** Six boxes over one real input: typing, pasting and phone code suggestions all go to the input. */
+function CodeBoxes({ value, onChange, invalid }: { value: string; onChange: (v: string) => void; invalid: boolean }) {
+  return (
+    <div className="otp" data-invalid={invalid}>
+      <input id="code" name="code" type="text" required autoFocus autoComplete="one-time-code" inputMode="numeric" maxLength={6} pattern="[0-9]*"
+        className="otp-input" aria-invalid={invalid} aria-describedby="code-hint"
+        value={value} onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+      <div aria-hidden className="grid grid-cols-6 gap-2 sm:gap-2.5">
+        {Array.from({ length: 6 }, (_, i) => (
+          <span key={i} className="otp-cell" data-active={i === Math.min(value.length, 5)}>
+            {value[i] ?? (i === value.length ? <span className="otp-caret" /> : null)}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Steps({ step }: { step: 1 | 2 }) {
+  return (
+    <ol aria-label={`Step ${step} of 2`} className="mb-7 flex items-center gap-2 text-xs font-semibold text-slate">
+      {["Password", "Authenticator"].map((l, i) => (
+        <li key={l} className="flex items-center gap-2">
+          <span className={`grid h-6 w-6 place-items-center rounded-full text-[.7rem] ${i + 1 < step ? "bg-ink text-white" : i + 1 === step ? "bg-orange text-white shadow-[0_0_0_4px_rgb(242_82_29/.15)]" : "bg-white text-slate ring-1 ring-line-2"}`}>
+            {i + 1 < step ? <Icon name="check" className="h-3.5 w-3.5" /> : i + 1}
+          </span>
+          <span className={i + 1 === step ? "text-ink" : ""}>{l}</span>
+          {i === 0 ? <span className="mx-1 h-px w-8 bg-line-2" /> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export function AdminSignIn() {
   const router = useRouter();
@@ -57,28 +92,47 @@ export function AdminSignIn() {
   if (step === "totp") {
     return (
       <form key="totp" onSubmit={verify} className="grid gap-5" noValidate autoComplete="off">
+        <Steps step={2} />
         <div>
           <label htmlFor="code" className="label">{useBackup ? "Backup code" : "Authenticator code"}</label>
-          <input id="code" name="code" type="text" required autoFocus autoComplete="one-time-code" inputMode={useBackup ? "text" : "numeric"} maxLength={useBackup ? 24 : 6}
-            value={code} onChange={(e) => setCode(useBackup ? e.target.value.slice(0, 24) : e.target.value.replace(/\D/g, "").slice(0, 6))}
-            className="input text-center text-xl font-semibold tracking-[.3em]" aria-invalid={Boolean(error)} />
+          {useBackup ? (
+            <input id="code" name="code" type="text" required autoFocus autoComplete="off" maxLength={24} spellCheck={false}
+              className="input text-center font-mono text-lg tracking-[.2em]" aria-invalid={Boolean(error)} aria-describedby="code-hint"
+              value={code} onChange={(e) => setCode(e.target.value.slice(0, 24))} />
+          ) : <CodeBoxes value={code} onChange={setCode} invalid={Boolean(error)} />}
+          <p id="code-hint" className="hint">{useBackup ? "One of the codes you saved when you set up two factor sign in." : "The 6 digit code your authenticator app shows for Works Beyond."}</p>
         </div>
         {error ? <p role="alert" className="alert alert-error">{error}</p> : null}
-        <button className="btn btn-dark w-full" disabled={busy}>{busy ? <><Spinner />Verifying</> : "Verify and sign in"}</button>
-        <button type="button" className="text-sm font-semibold text-ember hover:underline" onClick={() => { setUseBackup(!useBackup); setCode(""); setError(null); }}>
-          {useBackup ? "Use my authenticator app instead" : "Lost your phone? Use a backup code"}
-        </button>
+        <button className="btn btn-dark h-12 w-full" disabled={busy || (!useBackup && code.length < 6)}>{busy ? <><Spinner />Verifying</> : <>Verify and sign in<Icon name="arrow" className="h-4 w-4" /></>}</button>
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <button type="button" className="font-semibold text-slate hover:text-ink" onClick={() => { setStep("password"); setUseBackup(false); setCode(""); setError(null); }}>Back</button>
+          <button type="button" className="font-semibold text-ember hover:underline" onClick={() => { setUseBackup(!useBackup); setCode(""); setError(null); }}>
+            {useBackup ? "Use my authenticator app instead" : "Lost your phone? Use a backup code"}
+          </button>
+        </div>
       </form>
     );
   }
 
   return (
     <form key="password" onSubmit={signIn} className="grid gap-5" noValidate>
-      <div><label htmlFor="email" className="label">Email</label><input id="email" name="email" type="email" autoComplete="username" required className="input" /></div>
-      <div><label htmlFor="password" className="label">Password</label><PasswordInput id="password" name="password" autoComplete="current-password" required /></div>
+      <Steps step={1} />
+      <div>
+        <label htmlFor="email" className="label">Email</label>
+        <div className="relative">
+          <Icon name="mail" className="pointer-events-none absolute left-3.5 top-1/2 h-[1.15rem] w-[1.15rem] -translate-y-1/2 text-mist" />
+          <input id="email" name="email" type="email" autoComplete="username" required placeholder="you@worksbeyond.com" className="input h-12 !pl-11" />
+        </div>
+      </div>
+      <div>
+        <div className="flex items-baseline justify-between"><label htmlFor="password" className="label">Password</label><Link href="/admin/forgot-password" className="text-xs font-semibold text-ember hover:underline">Forgot password?</Link></div>
+        <div className="relative">
+          <Icon name="lock" className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-[1.15rem] w-[1.15rem] -translate-y-1/2 text-mist" />
+          <PasswordInput id="password" name="password" autoComplete="current-password" required className="input h-12 !pl-11" />
+        </div>
+      </div>
       {error ? <p role="alert" className="alert alert-error">{error}</p> : null}
-      <button className="btn btn-dark w-full" disabled={busy}>{busy ? <><Spinner />Signing in</> : "Continue"}</button>
-      <Link href="/admin/forgot-password" className="text-center text-sm font-semibold text-ember hover:underline">Forgot your password?</Link>
+      <button className="btn btn-dark mt-1 h-12 w-full" disabled={busy}>{busy ? <><Spinner />Signing in</> : <>Continue<Icon name="arrow" className="h-4 w-4" /></>}</button>
     </form>
   );
 }

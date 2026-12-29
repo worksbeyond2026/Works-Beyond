@@ -49,10 +49,10 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 export function PageHead({ eyebrow, title, intro, actions }: { eyebrow?: string; title: string; intro?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-8 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-      <div>
-        {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
-        <h1 className="mt-2 text-[clamp(1.9rem,3.2vw,2.6rem)] font-semibold leading-[1.05]">{title}</h1>
-        {intro ? <p className="mt-3 max-w-[60ch] text-slate">{intro}</p> : null}
+      <div className="min-w-0">
+        {eyebrow ? <p className="eyebrow inline-flex items-center gap-2"><span aria-hidden className="h-px w-5 bg-orange" />{eyebrow}</p> : null}
+        <h1 className="mt-2.5 text-[clamp(1.85rem,3vw,2.5rem)] font-semibold leading-[1.08] tracking-[-0.035em]">{title}</h1>
+        {intro ? <p className="mt-2.5 max-w-[62ch] text-[.97rem] leading-relaxed text-slate">{intro}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-2.5">{actions}</div> : null}
     </div>
@@ -61,12 +61,15 @@ export function PageHead({ eyebrow, title, intro, actions }: { eyebrow?: string;
 
 export function EmptyState({ title, body, action }: { title: string; body: ReactNode; action?: ReactNode }) {
   return (
-    <div className="grid place-items-center px-6 py-14 text-center">
-      <span aria-hidden className="mb-5 grid h-14 w-14 place-items-center rounded-full bg-panel">
-        <span className="h-3 w-3 rounded-full bg-orange shadow-[0_0_18px_rgb(242_82_29/.7)]" />
+    <div className="grid place-items-center px-6 py-16 text-center">
+      <span aria-hidden className="relative mb-6 grid h-20 w-20 place-items-center rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.1),transparent)]">
+        <span className="absolute inset-2 rounded-full border border-dashed border-line-2" />
+        <span className="grid h-10 w-10 place-items-center rounded-full bg-white shadow-[0_0_0_1px_rgb(13_13_15/.08),0_6px_16px_-6px_rgb(13_13_15/.25)]">
+          <span className="h-2.5 w-2.5 rounded-full bg-orange shadow-[0_0_14px_rgb(242_82_29/.8)]" />
+        </span>
       </span>
-      <h2 className="text-lg font-semibold">{title}</h2>
-      <p className="mt-2 max-w-[44ch] text-slate">{body}</p>
+      <h2 className="text-lg font-semibold tracking-[-0.02em]">{title}</h2>
+      <p className="mt-2 max-w-[46ch] text-[.95rem] leading-relaxed text-slate">{body}</p>
       {action ? <div className="mt-6">{action}</div> : null}
     </div>
   );
@@ -75,12 +78,15 @@ export function EmptyState({ title, body, action }: { title: string; body: React
 export function Stat({ label, value, note, href, dark }: { label: string; value: ReactNode; note?: string; href?: string; dark?: boolean }) {
   const inner = (
     <>
-      <span className={`text-sm font-semibold ${dark ? "text-mist" : "text-slate"}`}>{label}</span>
-      <span className="mt-4 block text-[2.6rem] font-semibold leading-none tracking-[-0.04em]">{value}</span>
+      <span className="flex items-center justify-between gap-3">
+        <span className={`text-[.8rem] font-semibold uppercase tracking-[.08em] ${dark ? "text-mist" : "text-slate"}`}>{label}</span>
+        {href ? <span aria-hidden className={`grid h-7 w-7 place-items-center rounded-full transition-colors ${dark ? "bg-white/[.08] text-white group-hover:bg-orange" : "bg-panel text-ink group-hover:bg-ink group-hover:text-white"}`}><svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17 17 7M9 7h8v8" /></svg></span> : null}
+      </span>
+      <span className="mt-5 block text-[2.5rem] font-semibold leading-none tracking-[-0.045em] tabular-nums">{value}</span>
       {note ? <span className={`mt-3 block text-sm ${dark ? "text-mist" : "text-slate"}`}>{note}</span> : null}
     </>
   );
-  const cls = `${dark ? "card-dark" : "card"} block p-6 transition-transform duration-300 ${href ? "hover:-translate-y-0.5" : ""}`;
+  const cls = `group ${dark ? "card-dark" : "card"} block p-6 transition-[transform,box-shadow] duration-300 ${href ? "hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]" : ""}`;
   return href ? <Link href={href} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>;
 }
 
