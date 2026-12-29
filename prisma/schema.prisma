@@ -40,7 +40,6 @@ model User {
   sessions      Session[]
   accounts      Account[]
   twoFactors    TwoFactor[]
-  contact       ClientContact?
   notifications Notification[]
   signatories   Signatory[]
 
@@ -217,8 +216,6 @@ enum ContactStatus {
 model ClientContact {
   id          String             @id @default(cuid())
   clientId    String             @map("client_id")
-  /// The sign-in account. Created at invitation time, inactive until the invitation is accepted.
-  userId      String?            @unique @map("user_id")
   name        String
   email       String
   emailKey    String             @unique @map("email_key")
@@ -226,12 +223,9 @@ model ClientContact {
   designation String?
   isPrimary   Boolean            @default(false) @map("is_primary")
   status      ContactStatus      @default(INVITED)
-  activatedAt DateTime?          @map("activated_at")
   createdAt   DateTime           @default(now()) @map("created_at")
   updatedAt   DateTime           @updatedAt @map("updated_at")
   client      Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  user        User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
-  invitations ClientInvitation[]
   links       ClientLink[]
   meetings    MeetingAttendee[]
   signatories Signatory[]
@@ -239,22 +233,6 @@ model ClientContact {
 
   @@index([clientId])
   @@map("client_contacts")
-}
-
-model ClientInvitation {
-  id          String        @id @default(cuid())
-  contactId   String        @map("contact_id")
-  /// SHA-256 of the token. The token itself exists only in the email link.
-  tokenHash   String        @unique @map("token_hash")
-  expiresAt   DateTime      @map("expires_at")
-  acceptedAt  DateTime?     @map("accepted_at")
-  revokedAt   DateTime?     @map("revoked_at")
-  createdById String?       @map("created_by_id")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  contact     ClientContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
-
-  @@index([contactId, createdAt])
-  @@map("client_invitations")
 }
 
 /// What a client link lets its holder do. One link is for one record of one client.
@@ -857,7 +835,6 @@ model StoredFile {
   signatureImage    SignatureRecord?
   upiQrFor          BusinessProfile?     @relation("UpiQr")
   paymentProof      Payment?             @relation("PaymentProof")
-  updateRequestFile UpdateRequestFile?
   activityEvidence  MaintenanceActivity? @relation("ActivityEvidence")
 
   @@index([clientId])
@@ -2238,7 +2215,6 @@ model UpdateRequest {
   term            CareTerm?             @relation(fields: [termId], references: [id], onDelete: Restrict)
   offer           Offer?                @relation("UpdateRequestOffer", fields: [offerId], references: [id], onDelete: Restrict)
   events          UpdateRequestEvent[]
-  files           UpdateRequestFile[]
   allowance       AllowanceEntry[]
   activities      MaintenanceActivity[]
   communications  Communication[]
@@ -2265,16 +2241,6 @@ model UpdateRequestEvent {
 
   @@index([requestId, createdAt])
   @@map("update_request_events")
-}
-
-model UpdateRequestFile {
-  requestId String        @map("request_id")
-  fileId    String        @unique @map("file_id")
-  request   UpdateRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
-  file      StoredFile    @relation(fields: [fileId], references: [id], onDelete: Restrict)
-
-  @@id([requestId, fileId])
-  @@map("update_request_files")
 }
 
 enum ActivityStatus {

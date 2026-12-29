@@ -17,9 +17,9 @@ export type LinkContext = Awaited<ReturnType<typeof openLink>> & { actor: Client
 /** The contact a link was sent to, as the person acting. Null when the link went to nobody in particular. */
 async function actorFor(link: { clientId: string; contactId: string | null }): Promise<ClientActor | null> {
   if (!link.contactId) return null;
-  const c = await db.clientContact.findFirst({ where: { id: link.contactId, clientId: link.clientId }, select: { id: true, userId: true, name: true, email: true, status: true } });
+  const c = await db.clientContact.findFirst({ where: { id: link.contactId, clientId: link.clientId }, select: { id: true, name: true, email: true, status: true } });
   if (!c || c.status === "DISABLED") return null;
-  return { role: "CLIENT", userId: c.userId, name: c.name, email: c.email, clientId: link.clientId, contactId: c.id };
+  return { role: "CLIENT", userId: null, name: c.name, email: c.email, clientId: link.clientId, contactId: c.id };
 }
 
 /** For a link page: the link in any state (the page explains expired and cancelled links). Counts the open. */

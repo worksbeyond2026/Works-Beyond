@@ -227,7 +227,6 @@ export async function fileForDownload(actor: Actor | null, fileId: string, inlin
       deliverableFile: { select: { version: { select: { status: true, deliverable: { select: { clientId: true } } } } } },
       supportAttachment: { select: { message: { select: { request: { select: { clientId: true } } } } } },
       onboardingFile: { select: { form: { select: { clientId: true } } } },
-      updateRequestFile: { select: { request: { select: { clientId: true } } } },
       activityEvidence: { select: { clientId: true, clientVisible: true, withdrawnAt: true } },
     },
   });
@@ -237,7 +236,6 @@ export async function fileForDownload(actor: Actor | null, fileId: string, inlin
       (f.deliverableFile && f.deliverableFile.version.status !== "DRAFT" && f.deliverableFile.version.deliverable.clientId === actor.clientId) ||
       (f.supportAttachment && f.supportAttachment.message.request.clientId === actor.clientId) ||
       (f.onboardingFile && f.onboardingFile.form.clientId === actor.clientId) ||
-      (f.updateRequestFile && f.updateRequestFile.request.clientId === actor.clientId) ||
       (f.activityEvidence && f.activityEvidence.clientId === actor.clientId && f.activityEvidence.clientVisible && !f.activityEvidence.withdrawnAt) ||
       (f.uploadedById === principal(actor) && f.clientId === actor.clientId);
     if (!shared) throw notFound("File");
@@ -272,7 +270,6 @@ async function fileOwner(fileId: string) {
       deliverableFile: { select: { version: { select: { deliverable: { select: { clientId: true } } } } } },
       supportAttachment: { select: { message: { select: { request: { select: { clientId: true } } } } } },
       onboardingFile: { select: { form: { select: { clientId: true } } } },
-      updateRequestFile: { select: { request: { select: { clientId: true } } } },
       activityEvidence: { select: { clientId: true } },
       documentVersion: { select: { document: { select: { clientId: true } } } },
       signedRequest: { select: { clientId: true } },
@@ -280,7 +277,7 @@ async function fileOwner(fileId: string) {
   });
   if (!f) return null;
   const clientId = f.clientId ?? f.deliverableFile?.version.deliverable.clientId ?? f.supportAttachment?.message.request.clientId ?? f.onboardingFile?.form.clientId
-    ?? f.updateRequestFile?.request.clientId ?? f.activityEvidence?.clientId ?? f.documentVersion?.document.clientId ?? f.signedRequest?.clientId ?? null;
+    ?? f.activityEvidence?.clientId ?? f.documentVersion?.document.clientId ?? f.signedRequest?.clientId ?? null;
   return { file: f, clientId };
 }
 
@@ -310,7 +307,7 @@ export async function cleanupFiles() {
       OR: [
         { status: { in: ["UPLOADING", "VERIFYING"] }, expiresAt: { lt: new Date(now - 3600_000) } },
         { status: "REJECTED", createdAt: { lt: new Date(now - 7 * 86_400_000) } },
-        { status: "READY", purpose: { not: null }, deliverableFile: null, supportAttachment: null, onboardingFile: null, updateRequestFile: null, activityEvidence: null, createdAt: { lt: new Date(now - 24 * 3600_000) } },
+        { status: "READY", purpose: { not: null }, deliverableFile: null, supportAttachment: null, onboardingFile: null, activityEvidence: null, createdAt: { lt: new Date(now - 24 * 3600_000) } },
       ],
     },
     select: { id: true, driver: true, key: true, status: true },
@@ -330,15 +327,10 @@ export async function cleanupFiles() {
   return removed;
 }
 
-export async function storageUsage(clientId: string) {
-  const r = await db.storedFile.aggregate({ where: { clientId, status: "READY" }, _sum: { sizeBytes: true }, _count: true });
-  return { bytes: r._sum.sizeBytes ?? 0, files: r._count, quota: CLIENT_QUOTA };
-}
-
 /** Files a signed in user has just uploaded and not yet attached, for attaching to a message. */
 export async function ownUnattachedFiles(actor: Actor, ids: string[], purpose: "support" | "care") {
   if (!ids.length) return [];
-  const files = await db.storedFile.findMany({ where: { id: { in: ids }, uploadedById: principal(actor), status: "READY", purpose, supportAttachment: null, updateRequestFile: null, activityEvidence: null }, select: { id: true, clientId: true } });
+  const files = await db.storedFile.findMany({ where: { id: { in: ids }, uploadedById: principal(actor), status: "READY", purpose, supportAttachment: null, activityEvidence: null }, select: { id: true, clientId: true } });
   if (files.length !== new Set(ids).size) throw new AppError("INVALID", "One of the files is not ready or was already attached. Upload it again.");
   return files;
 }

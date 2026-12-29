@@ -331,11 +331,6 @@ export async function getDeliverableForAdmin(actor: Actor | null, id: string) {
   return { d, draft, pending };
 }
 
-/** Clients see sent work only: never drafts, internal notes or unsent versions. */
-export async function listOwnDeliverables(actor: ClientActor) {
-  return db.deliverable.findMany({ where: { clientId: actor.clientId, status: { not: "DRAFT" } }, orderBy: { updatedAt: "desc" }, select: { id: true, reference: true, title: true, kind: true, status: true, updatedAt: true, project: { select: { name: true } }, versions: { where: { status: { not: "DRAFT" } }, orderBy: { version: "desc" }, take: 1, select: { version: true, status: true, submittedAt: true } } } });
-}
-
 export async function getOwnDeliverable(actor: ClientActor, id: string) {
   const d = await db.deliverable.findFirst({
     where: { id, clientId: actor.clientId, status: { not: "DRAFT" } },

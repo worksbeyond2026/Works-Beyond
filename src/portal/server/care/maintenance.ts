@@ -44,7 +44,7 @@ export async function recordActivity(actor: Actor | null, clientId: string, raw:
     if (!(await tx.client.findUnique({ where: { id: clientId }, select: { id: true } }))) throw notFound("Client");
     if (v.assetId && !(await tx.digitalAsset.findFirst({ where: { id: v.assetId, clientId }, select: { id: true } }))) throw new AppError("INVALID", "Choose one of this client's assets.", { assetId: "Not this client's asset." });
     if (v.evidenceFileId) {
-      const f = await tx.storedFile.findFirst({ where: { id: v.evidenceFileId, clientId, uploadedById: actor.userId, status: "READY", purpose: "care", activityEvidence: null, updateRequestFile: null }, select: { id: true } });
+      const f = await tx.storedFile.findFirst({ where: { id: v.evidenceFileId, clientId, uploadedById: actor.userId, status: "READY", purpose: "care", activityEvidence: null }, select: { id: true } });
       if (!f) throw new AppError("INVALID", "The evidence file is not ready. Upload it again.");
     }
     const term = await tx.careTerm.findFirst({ where: { status: "ACTIVE", startsOn: { lte: on }, endsOn: { gt: on }, agreement: { clientId, ...(v.assetId ? { coverage: { some: { assetId: v.assetId } } } : {}) } }, select: { id: true } });

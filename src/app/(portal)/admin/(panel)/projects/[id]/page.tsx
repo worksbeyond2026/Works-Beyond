@@ -10,8 +10,8 @@ import { formatMoney, moneyInput } from "@/portal/server/money";
 import { dateInput } from "@/portal/server/validation";
 import { actionLabel, ProgressBar, StatusBadge, formatDate } from "@/portal/components/ui";
 import { ProjectForm } from "../ProjectForm";
-import { addMilestoneAction, postUpdateAction, setProjectStatusAction, updateProjectAction } from "../actions";
-import { AddMilestoneForm, MilestoneControls, PostUpdateForm, ProjectStatusForm } from "./ProjectControls";
+import { addMilestoneAction, postUpdateAction, recordFeedbackAction, setProjectStatusAction, updateProjectAction } from "../actions";
+import { AddMilestoneForm, FeedbackForm, MilestoneControls, PostUpdateForm, ProjectStatusForm } from "./ProjectControls";
 import { listDeliverables } from "@/portal/server/deliverables/service";
 import { listChanges } from "@/portal/server/deliverables/changes";
 import { changeStatusLabel, changeStatusTone, deliverableKinds, deliverableStatusLabel, deliverableStatusTone } from "@/portal/server/deliverables/types";
@@ -40,7 +40,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const closed = p.status === "CANCELLED";
   const services = editing ? await activeServices(admin) : [];
   const [deliverables, changes] = editing ? [[], []] : await Promise.all([listDeliverables(admin, { projectId: p.id }), listChanges(admin, { projectId: p.id })]);
-  const [start, feedback] = await Promise.all([startConditions(db, p.id), db.projectFeedback.findUnique({ where: { projectId: p.id } })]);
+  const completed = p.status === "COMPLETED";
+  const [start, feedback, primary] = await Promise.all([
+    startConditions(db, p.id),
+    db.projectFeedback.findUnique({ where: { projectId: p.id } }),
+    completed ? db.clientContact.findFirst({ where: { clientId: p.client.id, status: { not: "DISABLED" } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], select: { name: true } }) : null,
+  ]);
 
   return (
     <>
@@ -198,12 +203,27 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             </section>
           ) : null}
 
-          {feedback ? (
-            <section id="feedback" className="card scroll-mt-6 p-6" aria-labelledby="fb-h">
+          {completed || feedback ? (
+            <section id="feedback" className="card scroll-mt-6 p-5 md:p-6" aria-labelledby="fb-h">
               <h2 id="fb-h" className="text-lg font-semibold">Client feedback</h2>
-              <p className="mt-2 text-2xl font-semibold" aria-label={`${feedback.rating} out of 5`}>{feedback.rating} <span className="text-base font-medium text-slate">of 5</span></p>
-              {feedback.comment ? <blockquote className="mt-3 whitespace-pre-line border-l-4 border-orange pl-4 text-[.95rem]">{feedback.comment}</blockquote> : null}
-              <p className="mt-3 text-sm text-slate">{feedback.createdByName}, {formatDate(feedback.createdAt)} · {feedback.mayQuote ? "may be quoted publicly" : "private, do not quote"}</p>
+              {feedback ? (
+                <>
+                  <p className="mt-2 text-2xl font-semibold" aria-label={`${feedback.rating} out of 5`}>{feedback.rating} <span className="text-base font-medium text-slate">of 5</span></p>
+                  {feedback.comment ? <blockquote className="mt-3 whitespace-pre-line border-l-4 border-orange pl-4 text-[.95rem]">{feedback.comment}</blockquote> : null}
+                  <p className="mt-3 text-sm text-slate">{feedback.createdByName}, {formatDate(feedback.createdAt)} · {feedback.mayQuote ? "may be quoted publicly" : "private, do not quote"}</p>
+                  {completed ? (
+                    <details className="mt-3">
+                      <summary className="cursor-pointer text-sm font-semibold text-ember">Edit feedback</summary>
+                      <FeedbackForm action={recordFeedbackAction.bind(null, p.id)} from={feedback.createdByName} current={{ rating: feedback.rating, comment: feedback.comment, from: feedback.createdByName, mayQuote: feedback.mayQuote }} />
+                    </details>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <p className="mt-1 text-sm text-slate">When the client sends their feedback on WhatsApp or by email, record it here. Recording it stops the reminder.</p>
+                  <FeedbackForm action={recordFeedbackAction.bind(null, p.id)} from={primary?.name ?? ""} />
+                </>
+              )}
             </section>
           ) : null}
 

@@ -286,6 +286,30 @@ export async function postUpdate(actor: Actor | null, projectId: string, raw: un
 }
 
 
+const feedbackSchema = z.object({
+  rating: z.coerce.number({ message: "Choose a rating." }).int().min(1, "Choose a rating.").max(5, "Choose a rating."),
+  comment: optionalText(4000),
+  from: z.string().trim().min(1, "Who gave this feedback?").max(120),
+  mayQuote: z.boolean(),
+});
+
+/**
+ * Records what the client said about a finished project (they send it by WhatsApp or email; clients never
+ * sign in). Recording it stops the feedback reminder. Recording again replaces it.
+ */
+export async function recordFeedback(actor: Actor | null, projectId: string, raw: unknown) {
+  assertAdmin(actor);
+  const input = parse(feedbackSchema, raw);
+  await db.$transaction(async (tx) => {
+    const p = await tx.project.findUnique({ where: { id: projectId }, select: { status: true, clientId: true, feedback: { select: { id: true } } } });
+    if (!p) throw notFound("Project");
+    if (p.status !== "COMPLETED") throw new AppError("CONFLICT", "Feedback can be recorded once the project is completed.");
+    const data = { rating: input.rating, comment: input.comment, mayQuote: input.mayQuote, createdById: actor.userId, createdByName: input.from };
+    await tx.projectFeedback.upsert({ where: { projectId }, create: { projectId, ...data }, update: { ...data, createdAt: new Date() } });
+    await audit(actor, { action: p.feedback ? "project.feedback.updated" : "project.feedback.recorded", entityType: "Project", entityId: projectId, clientId: p.clientId, details: { rating: input.rating } }, tx);
+  });
+}
+
 /** Pickers for the admin project form. */
 export async function clientOptions(actor: Actor | null) {
   assertAdmin(actor);

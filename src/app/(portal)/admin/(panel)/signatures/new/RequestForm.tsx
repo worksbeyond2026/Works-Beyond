@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/portal/components/forms";
 import type { FormState } from "@/portal/server/forms/echo";
 
-type Contact = { id: string; name: string; email: string; designation: string | null; status: string; userId: string | null; isPrimary: boolean };
+type Contact = { id: string; name: string; email: string; designation: string | null; status: string; isPrimary: boolean };
 
 export function RequestForm({ action, documentId, contacts }: { action: (s: FormState, f: FormData) => Promise<FormState>; documentId: string; contacts: Contact[] }) {
   const [state, formAction] = useActionState(action, null);

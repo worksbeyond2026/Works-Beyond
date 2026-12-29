@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getActor } from "@/portal/server/auth/session";
-import { addMilestone, createProject, deleteMilestone, moveMilestone, postUpdate, setMilestoneStatus, setProjectStatus, updateProject } from "@/portal/server/projects/service";
+import { addMilestone, createProject, deleteMilestone, moveMilestone, postUpdate, recordFeedback, setMilestoneStatus, setProjectStatus, updateProject } from "@/portal/server/projects/service";
 import { projectStatuses } from "@/portal/server/projects/rules";
 import { setStartRules } from "@/portal/server/projects/automation";
 import { toActionError, type ActionResult } from "@/portal/server/errors";
@@ -82,6 +82,16 @@ export async function milestoneAction(projectId: string, milestoneId: string, op
   }
   revalidatePath(`/admin/projects/${projectId}`);
   return { ok: true };
+}
+
+export async function recordFeedbackAction(projectId: string, _p: FormState, f: FormData): Promise<FormState> {
+  try {
+    await recordFeedback(await getActor(), projectId, { rating: s(f, "rating"), comment: s(f, "comment"), from: s(f, "from"), mayQuote: f.get("mayQuote") === "on" });
+  } catch (e) {
+    return fail(e, f);
+  }
+  revalidatePath(`/admin/projects/${projectId}`);
+  return { ok: true, message: "Feedback recorded." };
 }
 
 export async function postUpdateAction(projectId: string, _p: FormState, f: FormData): Promise<FormState> {

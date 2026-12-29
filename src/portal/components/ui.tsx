@@ -121,6 +121,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "client.status.changed": "Status changed",
   "client.invitation.sent": "Portal invitation sent",
   "client.invitation.accepted": "Portal activated",
+  "project.feedback.recorded": "Client feedback recorded",
+  "project.feedback.updated": "Client feedback updated",
   "client.contact.added": "Contact added",
   "client.contact.enabled": "Contact access turned on",
   "client.contact.disabled": "Contact access turned off",

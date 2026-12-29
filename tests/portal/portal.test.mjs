@@ -267,11 +267,14 @@ test("admin registers clients in the browser, with duplicate protection", async 
 test("contacts have no accounts: registering a client sends nothing until the owner welcomes them", async () => {
   await new Promise((res) => setTimeout(res, 800));
   assert.equal((await mailsFor("asha@alpha.example.test", startedAt)).length, 0, "no invitation email");
-  const rows = await sql("SELECT c.status, c.user_id FROM client_contacts c WHERE c.client_id = ANY($1)", [[ids.a, ids.b]]);
+  const rows = await sql("SELECT c.status FROM client_contacts c WHERE c.client_id = ANY($1)", [[ids.a, ids.b]]);
   assert.ok(rows.length >= 2);
-  for (const r of rows) assert.deepEqual([r.status, r.user_id], ["ACTIVE", null], "a contact is active without any account");
+  for (const r of rows) assert.equal(r.status, "ACTIVE", "a contact is active without any account");
+  // The old portal's account columns and tables are gone for good.
+  const gone = await sql("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'client_contacts' AND column_name IN ('user_id', 'activated_at')");
+  assert.equal(gone[0].n, 0, "contacts have no account columns");
+  assert.equal((await sql("SELECT to_regclass('client_invitations') IS NULL AND to_regclass('update_request_files') IS NULL AS gone"))[0].gone, true, "no portal tables");
   assert.equal((await sql("SELECT count(*)::int AS n FROM users WHERE role = 'CLIENT'"))[0].n, 0, "no client user accounts");
-  assert.equal((await sql("SELECT count(*)::int AS n FROM client_invitations"))[0].n, 0, "no invitations");
   // An admin page is never reachable without the admin's own session.
   for (const p of ["/admin", "/admin/clients", `/admin/clients/${ids.a}`]) {
     const r = await agent("203.0.113.20").get(p);
@@ -2821,7 +2824,7 @@ test("every client step works by a link, for a contact with no account, and a li
   assert.equal(il.completed_at, null, "an invoice link stays open until the invoice is paid");
 
   // 4. Onboarding, filled in by Beta's contact, who has no account at all.
-  const [{ id: betaContact }] = await sql("SELECT id, user_id FROM client_contacts WHERE client_id = $1 AND status <> 'DISABLED' ORDER BY (user_id IS NULL) DESC, created_at LIMIT 1", [ids.b]);
+  const [{ id: betaContact }] = await sql("SELECT id FROM client_contacts WHERE client_id = $1 AND status <> 'DISABLED' ORDER BY created_at LIMIT 1", [ids.b]);
   await sql("INSERT INTO onboarding_forms (id, client_id, service, updated_at) VALUES ('linkformbeta0000000000001', $1, 'general', now()) ON CONFLICT (client_id, service) DO UPDATE SET status = 'PENDING'", [ids.b]);
   const [{ id: formId }] = await sql("SELECT id FROM onboarding_forms WHERE client_id = $1 AND service = 'general'", [ids.b]);
   await page.goto(`${BASE}/admin/clients/${ids.b}?send=ONBOARDING:${formId}#links`);
@@ -3030,6 +3033,33 @@ test("queued emails were all delivered", async () => {
 });
 
 // Visual review: SCREENSHOTS=1 npm test saves key screens to test-results/ (desktop and phone).
+test("client feedback sent by WhatsApp is recorded on a completed project, and only there", async () => {
+  const [done] = await sql("SELECT id FROM projects WHERE status = 'COMPLETED' ORDER BY created_at LIMIT 1");
+  assert.ok(done, "a completed project exists from the earlier tests");
+  await sql("DELETE FROM project_feedback WHERE project_id = $1", [done.id]);
+  const { ctx, page, errors } = await adminPage();
+  await page.goto(`${BASE}/admin/projects/${done.id}#feedback`);
+  await page.click("#feedback button:has-text('Record feedback')");
+  assert.ok(await shown(page, "#feedback .field-error:has-text('Choose a rating')"), "a rating is required");
+  await page.locator("#feedback label.chip-check", { hasText: "4 of 5" }).click();
+  await page.fill("#fb-comment", "Lovely work, very responsive team.");
+  await page.click("#feedback button:has-text('Record feedback')");
+  assert.ok(await shown(page, "#feedback blockquote:has-text('Lovely work')"), "the feedback shows on the project");
+  const [fb] = await sql("SELECT rating, comment, may_quote, created_by_name FROM project_feedback WHERE project_id = $1", [done.id]);
+  assert.equal(fb.rating, 4);
+  assert.equal(fb.may_quote, false, "not quotable unless the client agreed");
+  assert.ok(fb.created_by_name.length > 0, "who sent it is kept");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE entity_id = $1 AND action = 'project.feedback.recorded'", [done.id]))[0].n, 1);
+  // A project still in progress has no feedback form.
+  const [open] = await sql("SELECT id FROM projects WHERE status <> 'COMPLETED' ORDER BY created_at LIMIT 1");
+  if (open) {
+    await page.goto(`${BASE}/admin/projects/${open.id}`);
+    assert.equal(await page.locator("#feedback").count(), 0, "no feedback form before completion");
+  }
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+});
+
 test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () => {
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: admin.cookieHeader() } });

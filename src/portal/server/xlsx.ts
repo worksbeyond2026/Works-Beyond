@@ -130,8 +130,3 @@ function zip(entries: { name: string; data: Buffer }[]) {
 }
 
 export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-/** "works-beyond-clients-2026-12-25-1430.xlsx": unique to the minute, safe in a header. */
-export const xlsxName = (what: string) => {
-  const ist = new Date(Date.now() + 330 * 60_000).toISOString();
-  return `works-beyond-${what.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60)}-${ist.slice(0, 10)}-${ist.slice(11, 13)}${ist.slice(14, 16)}${ist.slice(17, 19)}.xlsx`;
-};

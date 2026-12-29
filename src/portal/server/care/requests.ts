@@ -12,7 +12,7 @@ import { notifyClient } from "../notify";
 import { createOffer } from "../offers/service";
 import { httpUrl, lockRow, refuseSecrets, today, checkVersion } from "./common";
 import { allowanceOf, consumeAllowance, currentTerm, releaseAllowance, reserveAllowance } from "./amc";
-import { OPEN_REQUEST, classLabel } from "./types";
+import { OPEN_REQUEST } from "./types";
 
 /**
  * Website update requests. A complimentary update is reserved when the owner accepts it (so parallel
@@ -164,7 +164,7 @@ export async function listRequests(actor: Actor | null, f: { view?: string; clie
 
 export async function getRequestForAdmin(actor: Actor | null, id: string) {
   assertAdmin(actor);
-  const r = await db.updateRequest.findUnique({ where: { id }, include: { client: { select: { id: true, companyName: true, reference: true } }, asset: { select: { id: true, name: true, url: true } }, events: { orderBy: { createdAt: "asc" } }, files: { include: { file: { select: { id: true, filename: true, sizeBytes: true, contentType: true } } } }, offer: { select: { id: true, reference: true, status: true, invoices: { select: { id: true, number: true, status: true } } } }, term: { select: { id: true, number: true, agreement: { select: { reference: true } } } }, allowance: { orderBy: { createdAt: "asc" } } } });
+  const r = await db.updateRequest.findUnique({ where: { id }, include: { client: { select: { id: true, companyName: true, reference: true } }, asset: { select: { id: true, name: true, url: true } }, events: { orderBy: { createdAt: "asc" } }, offer: { select: { id: true, reference: true, status: true, invoices: { select: { id: true, number: true, status: true } } } }, term: { select: { id: true, number: true, agreement: { select: { reference: true } } } }, allowance: { orderBy: { createdAt: "asc" } } } });
   if (!r) throw notFound("Request");
   const term = await currentTerm(db, r.clientId);
   return { ...r, currentTerm: term, balance: term ? await allowanceOf(db, term.id) : null };

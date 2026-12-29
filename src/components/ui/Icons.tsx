@@ -17,9 +17,6 @@ export function MailIcon({ className = "h-5 w-5" }: { className?: string }) {
 export function PhoneIcon({ className = "h-5 w-5" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" className={className} {...P} aria-hidden><path d="M6.5 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2Z" /></svg>;
 }
-export function ChatIcon({ className = "h-5 w-5" }: { className?: string }) {
-  return <svg viewBox="0 0 24 24" className={className} {...P} aria-hidden><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z" /><path d="M9 11h.01M12 11h.01M15 11h.01" /></svg>;
-}
 export function PinIcon({ className = "h-5 w-5" }: { className?: string }) {
   return <svg viewBox="0 0 24 24" className={className} {...P} aria-hidden><path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12Z" /><circle cx="12" cy="9" r="2.5" /></svg>;
 }

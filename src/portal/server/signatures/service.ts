@@ -63,7 +63,7 @@ export async function createSignatureRequest(actor: Actor | null, raw: unknown) 
     const open = await tx.signatureRequest.findFirst({ where: { documentId: d.id, status: { in: ["PENDING", "COMPLETED"] } }, select: { reference: true, status: true } });
     if (open) throw new AppError("CONFLICT", open.status === "PENDING" ? `${open.reference} is already waiting for signatures on this document.` : `This document is already signed (${open.reference}). Create a new version for changes.`);
 
-    const contacts = await tx.clientContact.findMany({ where: { id: { in: input.contactIds }, clientId: d.clientId, status: { not: "DISABLED" } }, select: { id: true, userId: true, name: true, email: true, designation: true } });
+    const contacts = await tx.clientContact.findMany({ where: { id: { in: input.contactIds }, clientId: d.clientId, status: { not: "DISABLED" } }, select: { id: true, name: true, email: true, designation: true } });
     if (contacts.length !== new Set(input.contactIds).size) throw new AppError("INVALID", "Every signer must be a contact of this client who is not turned off.", { contactIds: "Choose this client's contacts." });
     const me = await tx.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { name: true, email: true } });
 
@@ -75,7 +75,7 @@ export async function createSignatureRequest(actor: Actor | null, raw: unknown) 
         verificationCode: verificationCode(), createdById: actor.userId,
         signatories: {
           create: [
-            ...contacts.map((c, i) => ({ sortOrder: i, kind: "CLIENT" as const, contactId: c.id, userId: c.userId, name: c.name, email: c.email, designation: c.designation })),
+            ...contacts.map((c, i) => ({ sortOrder: i, kind: "CLIENT" as const, contactId: c.id, userId: null, name: c.name, email: c.email, designation: c.designation })),
             ...(input.includeWorksBeyond ? [{ sortOrder: 100, kind: "WORKS_BEYOND" as const, userId: actor.userId, name: me.name, email: me.email, designation: "Works Beyond" }] : []),
           ],
         },
@@ -146,7 +146,7 @@ export async function signingOptions(actor: Actor | null, documentId: string) {
     select: {
       id: true, reference: true, title: true, type: true, status: true, sharedVersion: true, clientId: true,
       offer: { select: { id: true } },
-      client: { select: { companyName: true, contacts: { where: { status: { not: "DISABLED" } }, orderBy: [{ isPrimary: "desc" }, { name: "asc" }], select: { id: true, name: true, email: true, designation: true, status: true, userId: true, isPrimary: true } } } },
+      client: { select: { companyName: true, contacts: { where: { status: { not: "DISABLED" } }, orderBy: [{ isPrimary: "desc" }, { name: "asc" }], select: { id: true, name: true, email: true, designation: true, status: true, isPrimary: true } } } },
       versions: { orderBy: { version: "desc" }, take: 1, select: { version: true, pdfStatus: true, templateVersion: { select: { template: { select: { legalReviewedAt: true } } } } } },
       signatureRequests: { where: { status: { in: ["PENDING", "COMPLETED"] } }, select: { id: true, reference: true, status: true } },
     },

@@ -58,6 +58,31 @@ export function AddMilestoneForm({ action }: { action: (s: FormState, f: FormDat
   );
 }
 
+/** The client's feedback, as they sent it by WhatsApp or email. */
+export function FeedbackForm({ action, from, current }: { action: (s: FormState, f: FormData) => Promise<FormState>; from: string; current?: { rating: number; comment: string | null; from: string; mayQuote: boolean } }) {
+  const [state, formAction] = useActionState(action, null);
+  const err = (k: string) => (state && !state.ok ? state.fields?.[k] : undefined);
+  const rating = valueOf(state, "rating") ?? (current ? String(current.rating) : "");
+  return (
+    <form action={formAction} className="mt-4 grid gap-4" noValidate>
+      <fieldset aria-describedby={err("rating") ? "fb-rating-error" : undefined}>
+        <legend className="label">Rating</legend>
+        <div className="flex flex-wrap gap-2">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <label key={n} className="chip-check"><input type="radio" name="rating" value={n} defaultChecked={rating === String(n)} className="sr-only" /><span>{n} of 5</span></label>
+          ))}
+        </div>
+        {err("rating") ? <p id="fb-rating-error" className="field-error">{err("rating")}</p> : null}
+      </fieldset>
+      <Field name="fb-from" label="From" error={err("from")}><input id="fb-from" name="from" defaultValue={valueOf(state, "from") ?? current?.from ?? from} className="input" maxLength={120} /></Field>
+      <Field name="fb-comment" label="What they said" error={err("comment")}><textarea id="fb-comment" name="comment" defaultValue={valueOf(state, "comment") ?? current?.comment ?? ""} className="input" maxLength={4000} placeholder="Paste their message" /></Field>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="mayQuote" defaultChecked={current?.mayQuote ?? false} className="mt-0.5 accent-[#f2521d]" /> They agreed we may quote this publicly</label>
+      <FormAlert state={state} />
+      <div><SubmitButton className="btn btn-dark btn-sm" pendingText="Saving">{current ? "Save changes" : "Record feedback"}</SubmitButton></div>
+    </form>
+  );
+}
+
 export function PostUpdateForm({ action, clientCanSee }: { action: (s: FormState, f: FormData) => Promise<FormState>; clientCanSee: boolean }) {
   const [state, formAction] = useActionState(action, null);
   const ref = useResetOnSuccess(state);

@@ -198,11 +198,6 @@ export async function setClientStatus(actor: Actor | null, id: string, next: Cli
       where: { id },
       data: { status: next, archivedAt: next === "ARCHIVED" ? new Date() : null, version: { increment: 1 } },
     });
-    if (next === "ARCHIVED") {
-      // Archived clients keep every record, but nobody from the client can sign in.
-      const users = await tx.clientContact.findMany({ where: { clientId: id, userId: { not: null } }, select: { userId: true } });
-      await tx.session.deleteMany({ where: { userId: { in: users.map((u) => u.userId!) } } });
-    }
     await audit(actor, { action: "client.status.changed", entityType: "Client", entityId: id, clientId: id, details: { from: c.status, to: next } }, tx);
   });
 }
@@ -225,45 +220,11 @@ export async function addContact(actor: Actor | null, clientId: string, raw: unk
 export async function setContactAccess(actor: Actor | null, contactId: string, enabled: boolean) {
   assertAdmin(actor);
   await db.$transaction(async (tx) => {
-    const c = await tx.clientContact.findUnique({ where: { id: contactId }, select: { clientId: true, userId: true } });
+    const c = await tx.clientContact.findUnique({ where: { id: contactId }, select: { clientId: true } });
     if (!c) throw notFound("Contact");
     await tx.clientContact.update({ where: { id: contactId }, data: { status: enabled ? "ACTIVE" : "DISABLED" } });
-    // Accounts from the old client portal stay signed out for good.
-    if (c.userId) {
-      await tx.user.update({ where: { id: c.userId }, data: { status: "DISABLED" } });
-      await tx.session.deleteMany({ where: { userId: c.userId } });
-    }
     if (!enabled) await tx.clientLink.updateMany({ where: { contactId, revokedAt: null, completedAt: null }, data: { revokedAt: new Date() } });
     await audit(actor, { action: enabled ? "client.contact.enabled" : "client.contact.disabled", entityType: "ClientContact", entityId: contactId, clientId: c.clientId }, tx);
   });
 }
 
-/* ─── Client portal: own company only ──────────────────────────────────────── */
-
-/* ─── Admin dashboard ─────────────────────────────────────────────────────── */
-
-export async function adminOverview(actor: Actor | null) {
-  assertAdmin(actor);
-  const since = new Date(Date.now() - 30 * 86_400_000);
-  const [byStatus, newClients, deadJobs, failedEmails, recent, openProjects, dueSoon] = await Promise.all([
-    db.client.groupBy({ by: ["status"], _count: { _all: true } }),
-    db.client.count({ where: { createdAt: { gte: since } } }),
-    db.job.count({ where: { status: "DEAD", dismissedAt: null } }),
-    db.emailMessage.count({ where: { status: { in: ["FAILED", "BOUNCED"] } } }),
-    db.auditLog.findMany({ where: { clientId: { not: null } }, orderBy: { at: "desc" }, take: 8, select: { id: true, at: true, action: true, clientId: true } }),
-    db.project.count({ where: { status: { in: ["PLANNING", "IN_PROGRESS", "IN_REVIEW"] } } }),
-    db.project.findMany({
-      where: { status: { in: ["PLANNING", "IN_PROGRESS", "IN_REVIEW"] }, dueDate: { not: null, lte: new Date(Date.now() + 14 * 86_400_000) } },
-      orderBy: { dueDate: "asc" }, take: 5, select: { id: true, name: true, reference: true, dueDate: true, client: { select: { companyName: true } } },
-    }),
-  ]);
-  const counts = Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])) as Partial<Record<ClientStatusValue, number>>;
-  const ids = [...new Set(recent.map((r) => r.clientId!))];
-  const names = new Map((await db.client.findMany({ where: { id: { in: ids } }, select: { id: true, companyName: true } })).map((c) => [c.id, c.companyName]));
-  return {
-    counts,
-    total: Object.entries(counts).filter(([s]) => s !== "ARCHIVED").reduce((a, [, n]) => a + (n ?? 0), 0),
-    newClients, deadJobs, failedEmails, openProjects, dueSoon,
-    recent: recent.map((r) => ({ ...r, companyName: names.get(r.clientId!) ?? "Client" })),
-  };
-}

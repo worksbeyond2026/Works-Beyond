@@ -9,8 +9,9 @@ import type { AdminActor } from "./policy";
 /**
  * Resolves the signed-in admin from the session cookie, re-checking the database on every request so
  * a disabled account loses access immediately. Cached per request. Clients never sign in: they use links.
+ * Includes an admin who has not set up two factor yet, for the setup page only.
  */
-export const getActor = cache(async (): Promise<(AdminActor & { twoFactorEnabled: boolean; sessionId: string }) | null> => {
+const resolveAdmin = cache(async (): Promise<(AdminActor & { twoFactorEnabled: boolean; sessionId: string }) | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const user = await db.user.findUnique({
@@ -24,9 +25,18 @@ export const getActor = cache(async (): Promise<(AdminActor & { twoFactorEnabled
   return user.role === "ADMIN" ? { ...base, role: "ADMIN" } : null;
 });
 
+/**
+ * The admin for actions, downloads and APIs: only once two factor is set up, the same rule as every
+ * admin page, so a password alone never reaches client records.
+ */
+export const getActor = cache(async () => {
+  const a = await resolveAdmin();
+  return a?.twoFactorEnabled ? a : null;
+});
+
 /** For admin pages and actions. Admins without two-factor are sent to set it up first. */
 export async function requireAdmin(opts: { allowWithout2fa?: boolean } = {}): Promise<AdminActor & { sessionId: string; twoFactorEnabled: boolean }> {
-  const a = await getActor();
+  const a = await resolveAdmin();
   if (!a || a.role !== "ADMIN") redirect("/admin/sign-in");
   if (!a.twoFactorEnabled && !opts.allowWithout2fa) redirect("/admin/setup-2fa");
   return a;

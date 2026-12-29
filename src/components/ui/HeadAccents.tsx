@@ -7,26 +7,6 @@ import { serviceVisual } from "@/content/showcase";
  */
 const pill = "relative mx-[.14em] inline-block h-[.8em] translate-y-[.06em] rounded-full align-baseline";
 
-/** Dark pill with three client-site thumbnails fanned out of it. */
-export function ShotsPill() {
-  const shots = [
-    { src: "/media/clients/rapid-reel-720.webp", cls: "left-[-6%] top-[-62%] w-[62%] sm:left-[4%] sm:top-[-30%] sm:w-[46%]", r: "-9deg", d: "0s" },
-    { src: "/media/clients/tiny-treats-720.webp", cls: "left-[22%] top-[-80%] w-[62%] z-[1] sm:left-[30%] sm:top-[-46%] sm:w-[46%]", r: "4deg", d: "-2s" },
-    { src: "/media/clients/shre-dhruti-720.webp", cls: "right-[-8%] top-[-56%] w-[60%] sm:right-[2%] sm:top-[-24%] sm:w-[44%]", r: "11deg", d: "-4s" },
-  ];
-  return (
-    <span aria-hidden className={`${pill} max-sm:!hidden w-[1.85em] sm:w-[2.3em] [background:linear-gradient(180deg,#34343a_0%,#141417_60%,#0b0b0d_100%)] shadow-[inset_0_1px_0_rgb(255_255_255/.18),0_22px_44px_-16px_rgb(13_13_15/.7)]`}>
-      {shots.map((s) => (
-        <span key={s.src} className={`float absolute ${s.cls}`} style={{ ["--r" as string]: s.r, animationDelay: s.d }}>
-          <span className="block overflow-hidden rounded-[.09em] bg-white p-[.025em] shadow-[0_12px_22px_-8px_rgb(13_13_15/.55)]">
-            <img src={s.src} alt="" width={720} height={450} className="block aspect-[16/10] w-full rounded-[.07em] object-cover object-top" />
-          </span>
-        </span>
-      ))}
-    </span>
-  );
-}
-
 /** Orange pill with the four process stages lighting up in turn. */
 export function StepsPill() {
   return (

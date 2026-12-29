@@ -16,7 +16,6 @@ import { classifyAction, recordUpdateReplyAction, reopenRequestAction, requestSt
 
 export const metadata: Metadata = { title: "Update request" };
 const DONE: Record<string, string> = { recorded: "Recorded from WhatsApp. Review it and reply to the client on WhatsApp.", reply: "Recorded the client's reply from WhatsApp.", review: "Marked under review.", ask: "Question sent to the client.", start: "Work started. The client was told.", ready: "Sent to the client to review.", complete: "Completed and recorded in the maintenance history.", reject: "Declined. The client was told why.", note: "Note saved.", classified: "Decision saved and the client was told.", reopened: "Decision reopened. Any reserved update was given back." };
-const fmtBytes = (n: number) => (n > 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 export default async function RequestPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> }) {
   const admin = await requireAdmin();
@@ -60,7 +59,6 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
               {r.newContent ? <div><dt className="text-sm text-slate">New content</dt><dd className="whitespace-pre-wrap rounded-2xl bg-panel p-4">{r.newContent}</dd></div> : null}
               {r.instructions ? <div><dt className="text-sm text-slate">Instructions</dt><dd className="whitespace-pre-wrap">{r.instructions}</dd></div> : null}
             </dl>
-            {r.files.length ? <ul className="mt-5 flex flex-wrap gap-2">{r.files.map((f) => <li key={f.file.id}><a href={`/api/files/${f.file.id}`} download className="inline-flex items-center gap-2 rounded-full bg-panel px-3 py-1.5 text-sm ring-1 ring-line hover:ring-orange"><span className="font-medium">{f.file.filename}</span><span className="text-xs text-slate">{fmtBytes(f.file.sizeBytes)}</span></a></li>)}</ul> : null}
           </section>
 
           <section className="card p-5 md:p-6" aria-labelledby="tl-h">

@@ -66,7 +66,3 @@ export async function runDueJobs({ limit = 10, deadlineMs = 25_000 } = {}) {
   return { processed, failed };
 }
 
-/** Admin action: put a dead or failed job back in the queue. */
-export async function retryJob(id: string) {
-  await db.job.updateMany({ where: { id, status: { in: ["DEAD", "FAILED"] } }, data: { status: "PENDING", runAt: new Date(), attempts: 0, lastError: null } });
-}
