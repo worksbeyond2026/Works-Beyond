@@ -6,7 +6,7 @@ import { fileSummary, PURPOSES } from "@/portal/server/links/service";
 import { viewLink } from "@/portal/server/links/access";
 import { AmcView, ChangeView, DeliverableView, InvoiceView, LinkShell, OfferView, OnboardingView, SignView, WHATSAPP } from "./views";
 
-export const metadata: Metadata = { title: "Works Beyond", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: { absolute: "Works Beyond" }, robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 const PREVIEWABLE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "video/mp4", "video/webm", "audio/mpeg"]);
 

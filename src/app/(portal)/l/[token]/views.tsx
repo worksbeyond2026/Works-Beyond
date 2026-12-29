@@ -211,7 +211,7 @@ export async function AmcView({ token, actor, targetId }: V) {
 
 /* ─── Invoice ───────────────────────────────────────────────────────────── */
 
-export async function InvoiceView({ token, actor, targetId }: V) {
+export async function InvoiceView({ token, actor, targetId, done }: V) {
   const inv = await getOwnInvoice(actor, targetId);
   const st = invoiceState(inv, inv.today);
   const pdf = inv.document?.versions[0];
@@ -223,6 +223,7 @@ export async function InvoiceView({ token, actor, targetId }: V) {
   return (
     <>
       <RefreshWhile when={making} />
+      <Done text={done === "paid" ? "Payment received. Thank you. Your receipt is on its way by email." : undefined} />
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
         <article className="card min-w-0 p-6 md:p-10">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">

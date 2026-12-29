@@ -19,10 +19,9 @@ import { notifyAdmins, notifyClient } from "../notify";
 export async function startConditions(tx: Tx | typeof db, projectId: string) {
   const p = await tx.project.findUnique({ where: { id: projectId }, select: { status: true, autoStart: true, startNeedsSignature: true, startNeedsAdvance: true } });
   if (!p) return null;
-  const [signed, advances] = await Promise.all([
-    p.startNeedsSignature ? tx.signatureRequest.count({ where: { status: "COMPLETED", document: { projectId } } }) : Promise.resolve(0),
-    p.startNeedsAdvance ? tx.invoice.findMany({ where: { projectId, kind: "ADVANCE", status: { in: ["ISSUED", "PARTIALLY_PAID", "PAID"] } }, select: { status: true } }) : Promise.resolve([]),
-  ]);
+  // One after another: inside a transaction there is a single connection.
+  const signed = p.startNeedsSignature ? await tx.signatureRequest.count({ where: { status: "COMPLETED", document: { projectId } } }) : 0;
+  const advances = p.startNeedsAdvance ? await tx.invoice.findMany({ where: { projectId, kind: "ADVANCE", status: { in: ["ISSUED", "PARTIALLY_PAID", "PAID"] } }, select: { status: true } }) : [];
   const rules = [
     ...(p.startNeedsSignature ? [{ key: "signature", label: "Agreement signed by everyone", met: signed > 0 }] : []),
     ...(p.startNeedsAdvance ? [{ key: "advance", label: "Advance invoice paid in full", met: advances.length > 0 && advances.every((a) => a.status === "PAID") }] : []),

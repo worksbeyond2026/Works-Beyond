@@ -128,6 +128,26 @@ test("admin sign in now needs the authenticator code", async () => {
   assert.equal((await fresh.get("/admin")).status, 200);
 });
 
+test("the sign in page asks for the code in an empty box, not one holding the email", async () => {
+  const ctx = await visitorContext();
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${BASE}/admin/sign-in`);
+    await page.fill("#email", ADMIN.email);
+    await page.fill("#password", ADMIN.password);
+    await page.click("button:has-text('Continue')");
+    await page.waitForSelector("text=Authenticator code");
+    assert.equal(await page.inputValue("#code"), "", "the code box starts empty");
+    await page.type("#code", "12ab 3");
+    assert.equal(await page.inputValue("#code"), "123", "only digits are kept");
+    await page.fill("#code", "");
+    await new Promise((res) => setTimeout(res, 30_000 - (Date.now() % 30_000) + 200));
+    await page.type("#code", totp(totpSecret));
+    await page.click("button:has-text('Verify and sign in')");
+    await page.waitForURL(/\/admin(\?|$|\/(?!sign-in))/);
+  } finally { await ctx.close(); }
+});
+
 test("the admin can change the password, stays signed in, and other devices are signed out", async () => {
   const other = agent("203.0.113.3");
   // The other device holds a session from a full sign in.

@@ -194,14 +194,14 @@ const fileSafe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "-");
 async function assertNotOfferDocument(tx: Tx, documentId: string) {
   const o = await tx.offer.findUnique({ where: { documentId }, select: { reference: true } });
   if (o) throw new AppError("CONFLICT", `This document belongs to ${o.reference}. Change it from the ${o.reference.startsWith("WB-Q") ? "quotation" : "proposal"} instead.`);
-  const [inv, rcpt, cn] = await Promise.all([
-    tx.invoice.findUnique({ where: { documentId }, select: { number: true } }),
-    tx.receipt.findUnique({ where: { documentId }, select: { number: true } }),
-    tx.creditNote.findUnique({ where: { documentId }, select: { number: true } }),
-  ]);
+  // One after another: a transaction has a single connection, which runs one query at a time.
+  const inv = await tx.invoice.findUnique({ where: { documentId }, select: { number: true } });
+  const rcpt = await tx.receipt.findUnique({ where: { documentId }, select: { number: true } });
+  const cn = await tx.creditNote.findUnique({ where: { documentId }, select: { number: true } });
   const owner = inv?.number ?? rcpt?.number ?? cn?.number;
   if (owner) throw new AppError("CONFLICT", `This document is the financial record ${owner} and cannot be edited, shared again or archived here.`);
-  const [cr, doc] = await Promise.all([tx.changeRequest.findUnique({ where: { documentId }, select: { reference: true } }), tx.document.findUnique({ where: { id: documentId }, select: { type: true } })]);
+  const cr = await tx.changeRequest.findUnique({ where: { documentId }, select: { reference: true } });
+  const doc = await tx.document.findUnique({ where: { id: documentId }, select: { type: true } });
   if (cr) throw new AppError("CONFLICT", `This document belongs to change request ${cr.reference} and cannot be edited here.`);
   if (doc?.type === "DELIVERABLE_APPROVAL") throw new AppError("CONFLICT", "This is a client approval record and cannot be edited, shared again or archived.");
   const sig = await tx.signatureRequest.findFirst({ where: { documentId, status: { in: ["PENDING", "COMPLETED"] } }, select: { reference: true, status: true } });

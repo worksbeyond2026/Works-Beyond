@@ -44,7 +44,7 @@ export function TwoFactorSetup() {
 
   if (step === "password") {
     return (
-      <form onSubmit={start} className="grid gap-5">
+      <form key="password" onSubmit={start} className="grid gap-5">
         <div><label htmlFor="password" className="label">Confirm your password</label><PasswordInput id="password" name="password" autoComplete="current-password" required /></div>
         {error ? <p role="alert" className="alert alert-error">{error}</p> : null}
         <button className="btn btn-dark w-full" disabled={busy}>{busy ? <><Spinner />Checking</> : "Continue"}</button>
@@ -54,7 +54,7 @@ export function TwoFactorSetup() {
 
   if (step === "scan") {
     return (
-      <form onSubmit={confirm} className="grid gap-5">
+      <form key="scan" onSubmit={confirm} className="grid gap-5" autoComplete="off">
         <p className="text-sm text-slate">Scan this code with your authenticator app, then enter the 6 digit code it shows.</p>
         {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
         {qr ? <img src={qr} alt="QR code for your authenticator app" width={220} height={220} className="mx-auto rounded-2xl ring-1 ring-line" /> : null}

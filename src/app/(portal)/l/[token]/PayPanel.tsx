@@ -65,7 +65,12 @@ export function PayOnline({ id, balanceMinor, allowPartial, balanceInput, act }:
         void act.confirm(id, { orderId: resp.razorpay_order_id, paymentId: resp.razorpay_payment_id, signature: resp.razorpay_signature }).then((c) => {
           if (!c.ok || !c.data) { setMsg({ tone: "error", text: c.ok ? "We could not confirm the payment yet." : c.error }); return; }
           const s = c.data;
-          if (s.state === "paid") { setMsg({ tone: "ok", text: "Payment received. Thank you. Your receipt is on its way by email." }); router.refresh(); return; }
+          if (s.state === "paid") {
+            // Paid in full: the payment box goes away on refresh, taking its message with it, so the
+            // page itself shows the thank you instead.
+            if (o.amount >= balanceMinor - 99) { router.replace(`${window.location.pathname}?done=paid`, { scroll: false }); return; }
+            setMsg({ tone: "ok", text: "Payment received. Thank you. Your receipt is on its way by email." }); router.refresh(); return;
+          }
           else if (s.state === "pending") { setPolls(0); setMsg({ tone: "wait", text: s.message ?? "We are confirming your payment. This page updates by itself." }); }
           else setMsg({ tone: "error", text: s.message ?? "The payment did not go through. No money was taken." });
           router.refresh();

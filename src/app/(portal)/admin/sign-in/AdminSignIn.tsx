@@ -11,6 +11,7 @@ export function AdminSignIn() {
   const [useBackup, setUseBackup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState("");
 
   const done = () => { router.replace("/admin"); router.refresh(); };
 
@@ -25,16 +26,15 @@ export function AdminSignIn() {
       setError(error.status === 429 ? "Too many attempts. Please wait a few minutes." : "The email or password is not correct.");
       return;
     }
-    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) { setStep("totp"); return; }
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) { setCode(""); setStep("totp"); return; }
     done(); // first sign-in before two-factor is set up: the panel sends you to set it up
   }
 
   async function verify(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get("code")).trim();
     setBusy(true); setError(null);
     const { error } = useBackup
-      ? await authClient.twoFactor.verifyBackupCode({ code, trustDevice: false })
+      ? await authClient.twoFactor.verifyBackupCode({ code: code.trim(), trustDevice: false })
       : await authClient.twoFactor.verifyTotp({ code, trustDevice: false });
     setBusy(false);
     if (error) {
@@ -52,17 +52,20 @@ export function AdminSignIn() {
     done();
   }
 
+  // Each step gets its own key, so React builds a fresh form: without it the email box would be
+  // reused as the code box and keep the email in it.
   if (step === "totp") {
     return (
-      <form onSubmit={verify} className="grid gap-5" noValidate>
+      <form key="totp" onSubmit={verify} className="grid gap-5" noValidate autoComplete="off">
         <div>
           <label htmlFor="code" className="label">{useBackup ? "Backup code" : "Authenticator code"}</label>
-          <input id="code" name="code" required autoFocus autoComplete="one-time-code" inputMode={useBackup ? "text" : "numeric"} maxLength={useBackup ? 24 : 6}
+          <input id="code" name="code" type="text" required autoFocus autoComplete="one-time-code" inputMode={useBackup ? "text" : "numeric"} maxLength={useBackup ? 24 : 6}
+            value={code} onChange={(e) => setCode(useBackup ? e.target.value.slice(0, 24) : e.target.value.replace(/\D/g, "").slice(0, 6))}
             className="input text-center text-xl font-semibold tracking-[.3em]" aria-invalid={Boolean(error)} />
         </div>
         {error ? <p role="alert" className="alert alert-error">{error}</p> : null}
         <button className="btn btn-dark w-full" disabled={busy}>{busy ? <><Spinner />Verifying</> : "Verify and sign in"}</button>
-        <button type="button" className="text-sm font-semibold text-ember hover:underline" onClick={() => { setUseBackup(!useBackup); setError(null); }}>
+        <button type="button" className="text-sm font-semibold text-ember hover:underline" onClick={() => { setUseBackup(!useBackup); setCode(""); setError(null); }}>
           {useBackup ? "Use my authenticator app instead" : "Lost your phone? Use a backup code"}
         </button>
       </form>
@@ -70,7 +73,7 @@ export function AdminSignIn() {
   }
 
   return (
-    <form onSubmit={signIn} className="grid gap-5" noValidate>
+    <form key="password" onSubmit={signIn} className="grid gap-5" noValidate>
       <div><label htmlFor="email" className="label">Email</label><input id="email" name="email" type="email" autoComplete="username" required className="input" /></div>
       <div><label htmlFor="password" className="label">Password</label><PasswordInput id="password" name="password" autoComplete="current-password" required /></div>
       {error ? <p role="alert" className="alert alert-error">{error}</p> : null}
