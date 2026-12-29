@@ -19,7 +19,7 @@ export function OfferOps({ id, canSend, sendLabel, canWithdraw, canConvert, send
   };
   return (
     <div className="mt-4 grid gap-2">
-      {canSend ? <button type="button" className="btn btn-orange btn-sm" disabled={pending} onClick={() => run("send", "Send this to the client? They are emailed and can accept it in their portal. The sent version cannot be edited afterwards.")}>{sendLabel}</button> : null}
+      {canSend ? <button type="button" className="btn btn-orange btn-sm" disabled={pending} onClick={() => run("send", "Send this to the client? They are emailed a secure link to accept it. The sent version cannot be edited afterwards.")}>{sendLabel}</button> : null}
       {sendHint ? <p className="hint">{sendHint}</p> : null}
       {canConvert ? <button type="button" className="btn btn-dark btn-sm" disabled={pending} onClick={() => run("convert", "Add the accepted scope and budget to a project?")}>Turn into project scope</button> : null}
       <button type="button" className="btn btn-light btn-sm" disabled={pending} onClick={() => run("duplicate")}>Duplicate</button>

@@ -52,13 +52,12 @@ export const createClientSchema = z.object({
   ...contactFields,
   /** The admin saw the "similar company already exists" warning and chose to continue. */
   confirmSimilar: z.boolean().default(false),
-  sendInvitation: z.boolean().default(true),
 });
 export type CreateClientInput = z.input<typeof createClientSchema>;
 
 export const updateClientSchema = z.object({ ...companyFields, version: z.coerce.number().int().positive() });
 
-export const addContactSchema = z.object({ ...contactFields, sendInvitation: z.boolean().default(true) });
+export const addContactSchema = z.object({ ...contactFields });
 
 export const listClientsSchema = z.object({
   q: z.string().trim().max(100).optional(),

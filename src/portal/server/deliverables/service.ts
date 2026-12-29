@@ -134,10 +134,8 @@ export async function submitVersion(actor: Actor | null, id: string) {
     await tx.deliverableVersion.update({ where: { id: draft.id }, data: { status: "IN_REVIEW", contentHash: hash, submittedAt: new Date() } });
     await tx.deliverable.update({ where: { id }, data: { status: "IN_REVIEW", remindedAt: null, reminderCount: 0, version: { increment: 1 } } });
     const again = draft.version > 1;
-    await notifyClient(tx, d.clientId, {
-      kind: "deliverable.submitted", title: `${again ? "New version" : "Ready for review"}: ${d.title}`, body: `${d.reference} · version ${draft.version}`, href: `/portal/deliverables/${id}`, key: `deliverable:${draft.id}:submitted`,
-      email: { subject: `${again ? `Version ${draft.version} of` : "Ready for your review:"} ${d.title}`, heading: again ? "A new version is ready" : "Ready for your review", intro: `${d.title} for ${d.project.name} is ready for you to review. You can approve it, ask for changes or leave comments in your client portal.`, rows: [["Deliverable", `${d.reference}, version ${draft.version}`], ["Type", deliverableKindLabel[d.kind] ?? d.kind], ["Files", String(draft.files.length)]], quote: draft.note, cta: "Review it" },
-    });
+    await notifyClient(tx, d.clientId, { link: { purpose: "DELIVERABLE", targetId: id }, key: `deliverable:${draft.id}:submitted`,
+      email: { subject: `${again ? `Version ${draft.version} of` : "Ready for your review:"} ${d.title}`, heading: again ? "A new version is ready" : "Ready for your review", intro: `${d.title} for ${d.project.name} is ready for you to review. You can approve it, ask for changes or leave comments with the link below.`, rows: [["Deliverable", `${d.reference}, version ${draft.version}`], ["Type", deliverableKindLabel[d.kind] ?? d.kind], ["Files", String(draft.files.length)]], quote: draft.note, cta: "Review it" } });
     await audit(actor, { action: "deliverable.submitted", entityType: "Deliverable", entityId: id, clientId: d.clientId, details: { version: draft.version, contentHash: hash } }, tx);
     return { version: draft.version };
   });
@@ -164,10 +162,8 @@ export async function markDelivered(actor: Actor | null, id: string) {
     const d = await lockDeliverable(tx, id);
     if (d.status !== "APPROVED") throw new AppError("CONFLICT", "Only an approved deliverable can be marked as delivered.");
     await tx.deliverable.update({ where: { id }, data: { status: "DELIVERED", deliveredAt: new Date(), version: { increment: 1 } } });
-    await notifyClient(tx, d.clientId, {
-      kind: "deliverable.delivered", title: `Final files: ${d.title}`, href: `/portal/deliverables/${id}`, key: `deliverable:${id}:delivered`,
-      email: { subject: `Final files for ${d.title}`, heading: "Your final files are ready", intro: `the approved files for ${d.title} are ready to download in your client portal. Please confirm once you have them.`, rows: [["Deliverable", d.reference], ["Project", d.project.name]], cta: "Download the files" },
-    });
+    await notifyClient(tx, d.clientId, { link: { purpose: "DELIVERABLE", targetId: id }, key: `deliverable:${id}:delivered`,
+      email: { subject: `Final files for ${d.title}`, heading: "Your final files are ready", intro: `the approved files for ${d.title} are ready to download with the link below. Please confirm once you have them.`, rows: [["Deliverable", d.reference], ["Project", d.project.name]], cta: "Download the files" } });
     await audit(actor, { action: "deliverable.delivered", entityType: "Deliverable", entityId: id, clientId: d.clientId }, tx);
   });
 }
@@ -199,7 +195,7 @@ export async function addAdminComment(actor: Actor | null, id: string, raw: unkn
     if (d.status === "DRAFT") throw new AppError("CONFLICT", "Send the deliverable before commenting, so the client can see it.");
     const current = d.versions.find((v) => v.status !== "DRAFT");
     await tx.deliverableComment.create({ data: { deliverableId: id, versionId: current?.id ?? null, authorId: actor.userId, authorRole: "ADMIN", authorName: "Works Beyond", body } });
-    await notifyClient(tx, d.clientId, { kind: "deliverable.comment", title: `New comment on ${d.title}`, body: body.slice(0, 140), href: `/portal/deliverables/${id}`, key: `deliverable:${id}:comment:${Date.now()}`, email: { subject: `New comment on ${d.title}`, heading: "We replied", intro: `there is a new comment on ${d.title}.`, quote: body, cta: "Open the conversation" } });
+    await notifyClient(tx, d.clientId, { link: { purpose: "DELIVERABLE", targetId: id }, key: `deliverable:${id}:comment:${Date.now()}`, email: { subject: `New comment on ${d.title}`, heading: "We replied", intro: `there is a new comment on ${d.title}.`, quote: body, cta: "Open the conversation" } });
   });
 }
 
@@ -371,7 +367,7 @@ export async function remindDeliverables() {
       const v = d.versions.find((x) => x.status === "IN_REVIEW");
       if (!v) return;
       await tx.deliverable.update({ where: { id }, data: { remindedAt: new Date(), reminderCount: { increment: 1 } } });
-      await notifyClient(tx, d.clientId, { kind: "deliverable.reminder", title: `Waiting for your review: ${d.title}`, href: `/portal/deliverables/${id}`, key: `deliverable:${v.id}:remind:${d.reminderCount + 1}`, email: { subject: `Reminder: ${d.title} is waiting for your review`, heading: "Waiting for your review", intro: `version ${v.version} of ${d.title} is waiting for your review. Approving it, or telling us what to change, keeps the project moving.`, rows: [["Deliverable", d.reference], ["Project", d.project.name]], cta: "Review it" } });
+      await notifyClient(tx, d.clientId, { link: { purpose: "DELIVERABLE", targetId: id }, key: `deliverable:${v.id}:remind:${d.reminderCount + 1}`, email: { subject: `Reminder: ${d.title} is waiting for your review`, heading: "Waiting for your review", intro: `version ${v.version} of ${d.title} is waiting for your review. Approving it, or telling us what to change, keeps the project moving.`, rows: [["Deliverable", d.reference], ["Project", d.project.name]], cta: "Review it" } });
       sent++;
     });
   }

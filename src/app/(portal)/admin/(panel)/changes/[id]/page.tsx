@@ -13,7 +13,7 @@ import { SendByLink } from "@/portal/components/SendByLink";
 
 export const metadata: Metadata = { title: "Change request" };
 
-const DONE: Record<string, string> = { send: "Sent. The client has been emailed and can approve or decline it in the portal.", withdraw: "Withdrawn. The client has been told." };
+const DONE: Record<string, string> = { send: "Sent. The client has been emailed a secure link to approve or decline it.", withdraw: "Withdrawn. The client has been told." };
 
 export default async function ChangePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; done?: string }> }) {
   const admin = await requireAdmin();

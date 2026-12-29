@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getActor } from "@/portal/server/auth/session";
-import { addContact, createClient, resendInvitation, setClientStatus, setContactAccess, updateClient } from "@/portal/server/clients/service";
+import { addContact, createClient, setClientStatus, setContactAccess, updateClient } from "@/portal/server/clients/service";
 import { clientStatusValues } from "@/portal/server/clients/schema";
 import { toActionError, type ActionResult } from "@/portal/server/errors";
 import { kickJobs } from "@/portal/server/jobs/kick";
@@ -45,7 +45,6 @@ export async function createClientAction(_prev: CreateState, f: FormData): Promi
       ...companyInput(f),
       contactName: str(f, "contactName"), contactEmail: str(f, "contactEmail"), contactPhone: str(f, "contactPhone"), contactWhatsapp: str(f, "contactWhatsapp"), designation: str(f, "designation"),
       confirmSimilar: f.get("confirmSimilar") === "1",
-      sendInvitation: f.get("sendInvitation") === "on",
     });
     if (!r.ok) return { ok: false, error: "A client with a very similar name already exists. Check it is not the same business, then confirm to continue.", similar: r.similar, values: echo(f) };
     id = r.client.id;
@@ -83,7 +82,6 @@ export async function addContactAction(clientId: string, _prev: FormState, f: Fo
   try {
     await addContact(await getActor(), clientId, {
       contactName: str(f, "contactName"), contactEmail: str(f, "contactEmail"), contactPhone: str(f, "contactPhone"), contactWhatsapp: str(f, "contactWhatsapp"), designation: str(f, "designation"),
-      sendInvitation: f.get("sendInvitation") === "on",
     });
   } catch (e) {
     return withEcho(toActionError(e), f);
@@ -93,16 +91,6 @@ export async function addContactAction(clientId: string, _prev: FormState, f: Fo
   return { ok: true, message: "Contact added." };
 }
 
-export async function resendInviteAction(clientId: string, contactId: string): Promise<ActionResult> {
-  try {
-    await resendInvitation(await getActor(), contactId);
-  } catch (e) {
-    return toActionError(e);
-  }
-  kickJobs();
-  revalidatePath(`/admin/clients/${clientId}`);
-  return { ok: true, message: "A new invitation is on its way. Earlier links no longer work." };
-}
 
 export async function contactAccessAction(clientId: string, contactId: string, enabled: boolean): Promise<ActionResult> {
   try {
@@ -111,5 +99,5 @@ export async function contactAccessAction(clientId: string, contactId: string, e
     return toActionError(e);
   }
   revalidatePath(`/admin/clients/${clientId}`);
-  return { ok: true, message: enabled ? "Access turned on." : "Access turned off and signed out everywhere." };
+  return { ok: true, message: enabled ? "Turned on." : "Turned off. Links already sent to this contact stop working." };
 }

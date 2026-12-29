@@ -1,9 +1,9 @@
 import "server-only";
+import { issueEmailLink } from "../links/issue";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/portal/generated/prisma/client";
 import { db, type Tx } from "../db";
-import { env } from "../env";
 import { audit } from "../audit";
 import { company } from "../company";
 import { nextNumber } from "../numbering";
@@ -303,8 +303,7 @@ export async function issueInvoice(actor: Actor | null, id: string) {
     });
     for (const c of await billingContacts(tx, inv.clientId)) {
       const key = `invoice-issued:${id}:${c.id}`;
-      if (c.userId) await tx.notification.create({ data: { userId: c.userId, kind: "invoice.issued", title: `Invoice ${number}`, body: `${money(p.oneTime.totalMinor, inv.currency)} due ${longDate(inv.dueDate)}`, href: `/portal/invoices/${id}`, dedupeKey: key } });
-      await queueEmail(tx, { template: "invoice.issued", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, number, title: inv.title, total: money(p.oneTime.totalMinor, inv.currency), due: longDate(inv.dueDate), url: `${env.PORTAL_URL}/portal/invoices/${id}` } });
+      await queueEmail(tx, { template: "invoice.issued", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, number, title: inv.title, total: money(p.oneTime.totalMinor, inv.currency), due: longDate(inv.dueDate), url: c.contactId ? await issueEmailLink(tx, { clientId: inv.clientId, contactId: c.contactId, purpose: "INVOICE", targetId: id }) : null } });
     }
     await audit(actor, { action: "invoice.issued", entityType: "Invoice", entityId: id, clientId: inv.clientId, details: { number, totalMinor: p.oneTime.totalMinor.toString(), contentHash: hash } }, tx);
     return { number };
@@ -326,7 +325,6 @@ export async function cancelInvoice(actor: Actor | null, id: string, raw: unknow
     await tx.invoice.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason, nextRepeatOn: null, repeatMonthly: false, version: { increment: 1 } } });
     for (const c of await billingContacts(tx, inv.clientId)) {
       const key = `invoice-cancelled:${id}:${c.id}`;
-      if (c.userId) await tx.notification.create({ data: { userId: c.userId, kind: "invoice.cancelled", title: `Invoice ${inv.number} cancelled`, body: reason.slice(0, 140), href: `/portal/invoices/${id}`, dedupeKey: key } });
       await queueEmail(tx, { template: "invoice.cancelled", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, number: inv.number!, title: inv.title, reason } });
     }
     await audit(actor, { action: "invoice.cancelled", entityType: "Invoice", entityId: id, clientId: inv.clientId, details: { number: inv.number, reason } }, tx);
@@ -367,8 +365,7 @@ export async function issueCreditNote(actor: Actor | null, id: string, raw: unkn
     await tx.razorpayOrder.updateMany({ where: { invoiceId: id, status: "CREATED" }, data: { status: "EXPIRED" } });
     for (const c of await billingContacts(tx, inv.clientId)) {
       const key = `credit:${number}:${c.id}`;
-      if (c.userId) await tx.notification.create({ data: { userId: c.userId, kind: "credit.issued", title: `Credit note ${number}`, body: `${money(amount, inv.currency)} off ${inv.number}`, href: `/portal/invoices/${id}`, dedupeKey: key } });
-      await queueEmail(tx, { template: "credit.issued", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, number, invoice: inv.number!, amount: money(amount, inv.currency), balance: money(after, inv.currency), url: `${env.PORTAL_URL}/portal/invoices/${id}` } });
+      await queueEmail(tx, { template: "credit.issued", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, number, invoice: inv.number!, amount: money(amount, inv.currency), balance: money(after, inv.currency), url: after > 0n && c.contactId ? await issueEmailLink(tx, { clientId: inv.clientId, contactId: c.contactId, purpose: "INVOICE", targetId: id }) : null } });
     }
     await audit(actor, { action: "invoice.credited", entityType: "Invoice", entityId: id, clientId: inv.clientId, details: { creditNote: number, amountMinor: amount.toString(), reason: v.reason } }, tx);
     return { number };
@@ -411,8 +408,7 @@ export async function remindInvoices() {
       const stamp = ymd(today);
       for (const c of await billingContacts(tx, inv.clientId)) {
         const key = `invoice-reminder:${id}:${stamp}:${c.id}`;
-        if (c.userId) await tx.notification.create({ data: { userId: c.userId, kind: "invoice.reminder", title: overdue ? `Overdue: ${inv.number}` : `Due soon: ${inv.number}`, body: `${money(balance, inv.currency)} outstanding`, href: `/portal/invoices/${id}`, dedupeKey: key } });
-        await queueEmail(tx, { template: "invoice.reminder", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, number: inv.number!, title: inv.title, balance: money(balance, inv.currency), due: longDate(inv.dueDate), overdue, url: `${env.PORTAL_URL}/portal/invoices/${id}` } });
+        await queueEmail(tx, { template: "invoice.reminder", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, number: inv.number!, title: inv.title, balance: money(balance, inv.currency), due: longDate(inv.dueDate), overdue, url: c.contactId ? await issueEmailLink(tx, { clientId: inv.clientId, contactId: c.contactId, purpose: "INVOICE", targetId: id }) : null } });
       }
       await tx.invoice.update({ where: { id }, data: { remindedAt: new Date() } });
       await audit(null, { action: overdue ? "invoice.reminder.overdue" : "invoice.reminder", entityType: "Invoice", entityId: id, clientId: inv.clientId, details: { balanceMinor: balance.toString() } }, tx);

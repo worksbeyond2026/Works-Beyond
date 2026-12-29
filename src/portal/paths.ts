@@ -1,9 +1,9 @@
 /**
- * The client portal's addresses on www.worksbeyond.com. The portal lives in the same app as the website
+ * The admin panel and client link addresses on www.worksbeyond.com (there is no client portal any more). The portal lives in the same app as the website
  * (src/app/(portal), code in src/portal) but has its own root layout, security headers and front door.
  * Keep the lists in step with the folders in src/app/(portal).
  */
-export const PORTAL_PAGE_PREFIXES = ["/admin", "/portal", "/sign-in", "/invite", "/verify", "/l"];
+export const PORTAL_PAGE_PREFIXES = ["/admin", "/verify", "/l"];
 export const PORTAL_API = ["admin", "auth", "documents", "files", "health", "jobs", "links", "meetings", "notifications", "payments", "settings", "signatures", "uploads", "webhooks"];
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);

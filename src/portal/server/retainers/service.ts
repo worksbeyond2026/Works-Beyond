@@ -111,7 +111,7 @@ export async function setRetainerState(actor: Actor | null, id: string, op: "act
       if (r.status !== "DRAFT") throw new AppError("CONFLICT", "This retainer has already started.");
       if (r.endDate && r.endDate <= today) throw new AppError("CONFLICT", "The end date has passed.");
       await tx.retainer.update({ where: { id }, data: { status: "ACTIVE", nextBillingOn: r.startDate, version: { increment: 1 } } });
-      await notifyClient(tx, r.clientId, { kind: "retainer.started", title: `Started: ${r.title}`, href: `/portal/retainers/${id}`, key: `retainer:${id}:started`, email: { subject: `Your ${retainerServiceLabel[r.service]?.toLowerCase() ?? "service"} has started`, heading: "Your ongoing service has started", intro: `${r.title} is now active. You can see what is included and how much has been used each period in your client portal.`, rows: [["Reference", r.reference], ["Amount", `${formatMoney(r.amountMinor, r.currency)} ${frequencyLabel[r.frequency]!.toLowerCase()}, plus any GST`], ["Starts", fmt(r.startDate)]], cta: "See the details" } });
+      await notifyClient(tx, r.clientId, { key: `retainer:${id}:started`, email: { subject: `Your ${retainerServiceLabel[r.service]?.toLowerCase() ?? "service"} has started`, heading: "Your ongoing service has started", intro: `${r.title} is now active. Ask us on WhatsApp any time for what is included and how much has been used.`, rows: [["Reference", r.reference], ["Amount", `${formatMoney(r.amountMinor, r.currency)} ${frequencyLabel[r.frequency]!.toLowerCase()}, plus any GST`], ["Starts", fmt(r.startDate)]], cta: "See the details" } });
     } else if (op === "pause") {
       if (r.status !== "ACTIVE") throw new AppError("CONFLICT", "Only an active retainer can be paused.");
       await tx.retainer.update({ where: { id }, data: { status: "PAUSED", version: { increment: 1 } } });
@@ -125,7 +125,7 @@ export async function setRetainerState(actor: Actor | null, id: string, op: "act
       if (r.status !== "ACTIVE" && r.status !== "PAUSED" && r.status !== "DRAFT") throw new AppError("CONFLICT", "This retainer has already ended.");
       if (!reason) throw new AppError("INVALID", "Give a reason for the record.", { reason: "Why is it ending?" });
       await tx.retainer.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason, nextBillingOn: null, version: { increment: 1 } } });
-      if (r.status !== "DRAFT") await notifyClient(tx, r.clientId, { kind: "retainer.cancelled", title: `Ended: ${r.title}`, href: `/portal/retainers/${id}`, key: `retainer:${id}:cancelled`, email: { subject: `${r.title} has ended`, heading: "Your ongoing service has ended", intro: `${r.title} (${r.reference}) has been cancelled and will not be billed again. Invoices already issued stay payable.`, quote: reason, cta: "See the history" } });
+      if (r.status !== "DRAFT") await notifyClient(tx, r.clientId, { key: `retainer:${id}:cancelled`, email: { subject: `${r.title} has ended`, heading: "Your ongoing service has ended", intro: `${r.title} (${r.reference}) has been cancelled and will not be billed again. Invoices already issued stay payable.`, quote: reason, cta: "See the history" } });
     }
     await audit(actor, { action: `retainer.${op}`, entityType: "Retainer", entityId: id, clientId: r.clientId, details: reason ? { reason } : undefined }, tx);
   });
@@ -139,7 +139,7 @@ export async function renewRetainer(actor: Actor | null, id: string, raw: unknow
     if (r.status !== "ACTIVE" && r.status !== "PAUSED") throw new AppError("CONFLICT", "Only a running retainer can be renewed. Create a new one for a client whose service ended.");
     if (endDate && (endDate <= todayDate() || (r.endDate && endDate <= r.endDate))) throw new AppError("INVALID", "Choose a later end date.", { endDate: "Later than the current end date." });
     await tx.retainer.update({ where: { id }, data: { endDate: endDate ?? null, renewalNoticeFor: null, version: { increment: 1 } } });
-    await notifyClient(tx, r.clientId, { kind: "retainer.renewed", title: `Renewed: ${r.title}`, href: `/portal/retainers/${id}`, key: `retainer:${id}:renewed:${endDate ? ymd(endDate) : "open"}`, email: { subject: `${r.title} is renewed`, heading: "Your ongoing service is renewed", intro: `${r.title} continues ${endDate ? `until ${fmt(endDate)}` : "with no end date"}.`, cta: "See the details" } });
+    await notifyClient(tx, r.clientId, { key: `retainer:${id}:renewed:${endDate ? ymd(endDate) : "open"}`, email: { subject: `${r.title} is renewed`, heading: "Your ongoing service is renewed", intro: `${r.title} continues ${endDate ? `until ${fmt(endDate)}` : "with no end date"}.`, cta: "See the details" } });
     await audit(actor, { action: "retainer.renewed", entityType: "Retainer", entityId: id, clientId: r.clientId, details: { endDate: endDate ? ymd(endDate) : null } }, tx);
   });
 }
@@ -206,14 +206,14 @@ export async function retainerHousekeeping() {
       if (!r.endDate || (r.status !== "ACTIVE" && r.status !== "PAUSED")) return;
       if (r.endDate <= today && (!r.nextBillingOn || r.nextBillingOn >= r.endDate || r.status === "PAUSED")) {
         await tx.retainer.update({ where: { id }, data: { status: "EXPIRED", nextBillingOn: null, version: { increment: 1 } } });
-        await notifyClient(tx, r.clientId, { kind: "retainer.expired", title: `Ended: ${r.title}`, href: `/portal/retainers/${id}`, key: `retainer:${id}:expired` });
+        await notifyClient(tx, r.clientId, { key: `retainer:${id}:expired` });
         await audit(null, { action: "retainer.expired", entityType: "Retainer", entityId: id, clientId: r.clientId }, tx);
         return;
       }
       if (r.endDate > today && r.renewalNoticeFor?.getTime() !== r.endDate.getTime()) {
         await tx.retainer.update({ where: { id }, data: { renewalNoticeFor: r.endDate } });
         const key = `retainer:${id}:renewal:${ymd(r.endDate)}`;
-        await notifyClient(tx, r.clientId, { kind: "retainer.renewal", title: `Ending soon: ${r.title}`, href: `/portal/retainers/${id}`, key, email: { subject: `${r.title} ends on ${fmt(r.endDate)}`, heading: "Your ongoing service ends soon", intro: `${r.title} is set to end on ${fmt(r.endDate)}. If you would like it to continue, reply to this email or tell us in the portal.`, cta: "See the details" } });
+        await notifyClient(tx, r.clientId, { key, email: { subject: `${r.title} ends on ${fmt(r.endDate)}`, heading: "Your ongoing service ends soon", intro: `${r.title} is set to end on ${fmt(r.endDate)}. If you would like it to continue, reply to this email or message us on WhatsApp.`, cta: "See the details" } });
         await notifyAdmins(tx, { kind: "retainer.renewal", title: `Ends ${fmt(r.endDate)}: ${r.title}`, body: r.client.companyName, href: `/admin/retainers/${id}`, key, clientId: r.clientId, email: { subject: `Renewal due: ${r.client.companyName}, ${r.title}`, heading: "A retainer ends soon", intro: `${r.title} for ${r.client.companyName} ends on ${fmt(r.endDate)}. Renew it or let it end.` } });
         notices++;
       }

@@ -29,7 +29,7 @@ export function ProjectForm({ action, values, clients, services, mode }: {
           </Field>
         ) : null}
         <Field name="name" label="Project name" required error={err("name")}><input id="name" name="name" defaultValue={v.name ?? ""} className="input" placeholder="Website redesign" aria-invalid={Boolean(err("name"))} /></Field>
-        <Field name="summary" label="Summary for the client" hint="Shown in the client portal." error={err("summary")}><textarea id="summary" name="summary" defaultValue={v.summary ?? ""} className="input" maxLength={2000} /></Field>
+        <Field name="summary" label="Summary for the client" hint="A short description for your records." error={err("summary")}><textarea id="summary" name="summary" defaultValue={v.summary ?? ""} className="input" maxLength={2000} /></Field>
         <fieldset>
           <legend className="label">Services</legend>
           <div className="mt-2 flex flex-wrap gap-2">

@@ -10,7 +10,7 @@ export default async function NewClientPage() {
   await requireAdmin();
   return (
     <>
-      <PageHead eyebrow="Clients" title="Register a client" intro="A client reference is created automatically. The primary contact gets a branded invitation to their private portal." />
+      <PageHead eyebrow="Clients" title="Register a client" intro="A client reference is created automatically. Next you can welcome the primary contact by WhatsApp and email." />
       <ClientForm mode="create" action={createClientAction} />
     </>
   );

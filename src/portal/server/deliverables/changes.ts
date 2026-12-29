@@ -130,10 +130,8 @@ export async function sendChangeRequest(actor: Actor | null, id: string) {
       data: { ref: c.reference, meta: [["Change request", c.reference], ["Project", c.project.name], ["Total", money(priced.totalMinor, c.currency)]] } as Prisma.InputJsonValue, actorId: actor.userId,
     });
     await tx.changeRequest.update({ where: { id }, data: { status: "SENT", sentAt: new Date(), snapshot: snapshot as unknown as Prisma.InputJsonValue, contentHash: hash, taxMode: tax.taxMode, taxRateBps: tax.taxRateBps, documentId: doc.documentId, version: { increment: 1 } } });
-    await notifyClient(tx, c.clientId, {
-      kind: "change.sent", title: `Change request for your approval: ${c.title}`, body: `${c.reference} · ${money(priced.totalMinor, c.currency)}`, href: `/portal/changes/${id}`, key: `change:${id}:sent`,
-      email: { subject: `For your approval: ${c.title} (${c.reference})`, heading: "A change for your approval", intro: `we have prepared a change to the scope of ${c.project.name}. Please review it and approve or decline it in your client portal.`, rows: [["Change request", c.reference], ["Total", money(priced.totalMinor, c.currency)], ["Timeline", c.extraDays ? `${c.extraDays} days` : "No change"]], cta: "Review the change" },
-    });
+    await notifyClient(tx, c.clientId, { link: { purpose: "CHANGE", targetId: id }, key: `change:${id}:sent`,
+      email: { subject: `For your approval: ${c.title} (${c.reference})`, heading: "A change for your approval", intro: `we have prepared a change to the scope of ${c.project.name}. Please review it and approve or decline it with the link below.`, rows: [["Change request", c.reference], ["Total", money(priced.totalMinor, c.currency)], ["Timeline", c.extraDays ? `${c.extraDays} days` : "No change"]], cta: "Review the change" } });
     await audit(actor, { action: "change.sent", entityType: "ChangeRequest", entityId: id, clientId: c.clientId, details: { contentHash: hash, totalMinor: String(priced.totalMinor) } }, tx);
   });
 }
@@ -144,7 +142,7 @@ export async function withdrawChange(actor: Actor | null, id: string) {
     const c = await lockChange(tx, id);
     if (c.status !== "SENT") throw new AppError("CONFLICT", "Only a change request waiting for the client can be withdrawn.");
     await tx.changeRequest.update({ where: { id }, data: { status: "WITHDRAWN", version: { increment: 1 } } });
-    await notifyClient(tx, c.clientId, { kind: "change.withdrawn", title: `Withdrawn: ${c.title}`, href: `/portal/changes/${id}`, key: `change:${id}:withdrawn` });
+    await notifyClient(tx, c.clientId, { link: { purpose: "CHANGE", targetId: id }, key: `change:${id}:withdrawn` });
     await audit(actor, { action: "change.withdrawn", entityType: "ChangeRequest", entityId: id, clientId: c.clientId }, tx);
   });
 }

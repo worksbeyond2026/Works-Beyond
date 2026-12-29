@@ -54,7 +54,7 @@ export async function submitRequest(actor: ClientActor, raw: unknown) {
     await event(tx, r.id, { status: "SUBMITTED", role: "CLIENT", id: actor.userId, name });
     const company = (await tx.client.findUniqueOrThrow({ where: { id: actor.clientId }, select: { companyName: true } })).companyName;
     await notifyAdmins(tx, { kind: "care.request", title: `Website update request: ${v.title}`, body: `${company} · ${reference}${v.priority === "HIGH" ? " · high priority" : ""}`, href: `/admin/care/requests/${r.id}`, key: `ur:${r.id}:new`, clientId: actor.clientId, email: { subject: `New website update request from ${company}`, heading: "A client asked for a website change", intro: `${name} sent ${reference}: ${v.title}.${term ? " They have an active AMC." : " They have no active AMC."}`, quote: v.description.slice(0, 600) } });
-    await notifyClient(tx, actor.clientId, { kind: "care.request", title: `Request received: ${reference}`, href: `/portal/care/requests/${r.id}`, key: `ur:${r.id}:received`, email: { subject: `We received your request ${reference}`, heading: "We received your request", intro: `Thank you. Your website update request "${v.title}" is in. We will review it and tell you whether it is a complimentary minor update or needs a separate quote.`, cta: "See the request" } });
+    await notifyClient(tx, actor.clientId, { key: `ur:${r.id}:received`, email: { subject: `We received your request ${reference}`, heading: "We received your request", intro: `Thank you. Your website update request "${v.title}" is in. We will review it and tell you whether it is a complimentary minor update or needs a separate quote.`, cta: "See the request" } });
     await audit(actor, { action: "care.request_submitted", entityType: "UpdateRequest", entityId: r.id, clientId: actor.clientId, details: { reference, files: files.length } }, tx);
     return { id: r.id, reference };
   });
@@ -125,7 +125,7 @@ async function finish(tx: Tx, r: { id: string; clientId: string; reference: stri
   const reserved = consumed ? await tx.allowanceEntry.findFirst({ where: { requestId: r.id, kind: "CONSUME" }, select: { termId: true } }) : null;
   await tx.maintenanceActivity.create({ data: { clientId: r.clientId, assetId: r.assetId, termId: reserved?.termId ?? r.termId, requestId: r.id, performedOn: today(), category: "content", title: `Website update: ${r.title}`.slice(0, 200), action: note.slice(0, 2000), outcome: "Completed", status: "DONE", clientVisible: true, source: "request", createdById: by.role === "ADMIN" ? by.id : null, createdByName: by.name } });
   if (r.assetId) await tx.digitalAsset.update({ where: { id: r.assetId }, data: { lastUpdateOn: today() } });
-  await notifyClient(tx, r.clientId, { kind: "care.request", title: `Completed: ${r.reference}`, href: `/portal/care/requests/${r.id}`, key: `ur:${r.id}:completed`, email: { subject: `Your website update is complete: ${r.reference}`, heading: "Your website update is complete", intro: `"${r.title}" is done.${consumed ? " It used one of your complimentary minor updates for this year." : ""}`, cta: "See the request" } });
+  await notifyClient(tx, r.clientId, { key: `ur:${r.id}:completed`, email: { subject: `Your website update is complete: ${r.reference}`, heading: "Your website update is complete", intro: `"${r.title}" is done.${consumed ? " It used one of your complimentary minor updates for this year." : ""}`, cta: "See the request" } });
 }
 
 /* ─── Owner actions ──────────────────────────────────────────────────────── */
@@ -148,7 +148,7 @@ export async function requestStep(actor: Actor | null, id: string, op: "review" 
   await db.$transaction(async (tx) => {
     const r = await lockAdmin(tx, id, v.version);
     const by = { role: "ADMIN", id: actor.userId, name: await adminName(tx, actor.userId) };
-    const tell = async (title: string, intro: string) => notifyClient(tx, r.clientId, { kind: "care.request", title, href: `/portal/care/requests/${id}`, key: `ur:${id}:${op}:${r.version}`, email: { subject: `${title}`, heading: title, intro, quote: v.note ?? null, cta: "See the request" } });
+    const tell = async (title: string, intro: string) => notifyClient(tx, r.clientId, { key: `ur:${id}:${op}:${r.version}`, email: { subject: `${title}`, heading: title, intro, quote: v.note ?? null, cta: "See the request" } });
     const allowed: Record<string, string[]> = {
       review: ["SUBMITTED"], ask: ["SUBMITTED", "UNDER_REVIEW", "ACCEPTED", "IN_PROGRESS"], start: ["ACCEPTED", "AWAITING_PAYMENT"],
       ready: ["IN_PROGRESS"], complete: ["IN_PROGRESS", "READY_FOR_REVIEW"], reject: ["SUBMITTED", "UNDER_REVIEW", "NEEDS_INFO", "ACCEPTED", "AWAITING_QUOTE_APPROVAL", "AWAITING_PAYMENT"], note: [...OPEN_REQUEST, "COMPLETED", "REJECTED", "CANCELLED"],
@@ -162,7 +162,7 @@ export async function requestStep(actor: Actor | null, id: string, op: "review" 
     if (op === "reject") released = await releaseAllowance(tx, id, actor.userId, "Rejected before work started");
     await tx.updateRequest.update({ where: { id }, data: { status: next, ...(op === "reject" ? { complimentary: false } : {}), version: { increment: 1 } } });
     await event(tx, id, { status: next, note: released ? `${v.note} The complimentary update was given back.` : v.note, role: "ADMIN", id: actor.userId, name: by.name });
-    if (op === "ask") await tell(`We need a little more information: ${r.reference}`, "Before we can make this change, we need a few details from you. Reply in the portal.");
+    if (op === "ask") await tell(`We need a little more information: ${r.reference}`, "Before we can make this change, we need a few details from you. Reply on WhatsApp or to this email.");
     if (op === "start") await tell(`Work has started: ${r.reference}`, `We have started on "${r.title}".`);
     if (op === "ready") await tell(`Ready for your review: ${r.reference}`, `"${r.title}" is done. Please check it and confirm, or tell us what still needs to change.`);
     if (op === "reject") await tell(`About your request ${r.reference}`, "We are not able to take this request on as it stands. Our note explains why.");
@@ -208,7 +208,7 @@ export async function classifyRequest(actor: Actor | null, id: string, raw: unkn
     await tx.updateRequest.update({ where: { id }, data: { classification: v.classification, complimentary, termId, status, offerId: offerId ?? r.offerId, version: { increment: 1 } } });
     await tx.updateRequestEvent.create({ data: { requestId: id, status, note, authorRole: "ADMIN", authorId: actor.userId, authorName: by } });
     const intro = v.classification === "MINOR" ? `We will make "${r.title}" as one of your complimentary minor updates.` : v.classification === "INCLUDED" ? `We will make "${r.title}" at no charge; it is covered by work we already owe you.` : `"${r.title}" goes beyond a minor update. We will send you a quotation to approve before any work or charge.`;
-    await notifyClient(tx, r.clientId, { kind: "care.request", title: `${classLabel[v.classification]}: ${r.reference}`, href: `/portal/care/requests/${id}`, key: `ur:${id}:classified:${r.version}`, email: { subject: `About your request ${r.reference}`, heading: "We reviewed your request", intro, cta: "See the request" } });
+    await notifyClient(tx, r.clientId, { key: `ur:${id}:classified:${r.version}`, email: { subject: `About your request ${r.reference}`, heading: "We reviewed your request", intro, cta: "See the request" } });
     await audit(actor, { action: "care.request_classified", entityType: "UpdateRequest", entityId: id, clientId: r.clientId, details: { classification: v.classification, complimentary, offerId } }, tx);
   });
   return { offerId };
@@ -290,19 +290,34 @@ export async function recordFromWhatsapp(actor: Actor | null, raw: unknown) {
   });
 }
 
-/** What the client said on WhatsApp about a request. An answer to a question moves it back to review, as a reply here would. */
+/**
+ * What the client said on WhatsApp about a request. An answer to a question moves it back to review.
+ * On work waiting for their review, the owner records their answer: approved completes it (using the
+ * reserved update, as the client's own approval would), changes sends it back to work.
+ */
 export async function recordReplyFromWhatsapp(actor: Actor | null, id: string, raw: unknown) {
   assertAdmin(actor);
-  const v = parse(z.object({ note: z.string().trim().min(2, "Paste or write what they said.").max(4000) }), raw);
+  const v = parse(z.object({
+    note: z.string().trim().min(2, "Paste or write what they said.").max(4000),
+    outcome: z.enum(["message", "approved", "changes"]).optional(),
+  }), raw);
   refuseSecrets({ note: v.note });
+  const outcome = v.outcome ?? "message";
   await db.$transaction(async (tx) => {
     await lockRow(tx, "update_requests", id);
     const r = await tx.updateRequest.findUnique({ where: { id } });
     if (!r) throw notFound("Request");
     if (!(OPEN_REQUEST as readonly string[]).includes(r.status)) throw new AppError("CONFLICT", "This request is closed. Record a new request instead.");
-    const status = r.status === "NEEDS_INFO" ? "UNDER_REVIEW" : null;
-    if (status) await tx.updateRequest.update({ where: { id }, data: { status, version: { increment: 1 } } });
-    await event(tx, id, { status, note: v.note, role: "CLIENT", id: null, name: r.submittedByName ?? "Client", via: "WHATSAPP" });
-    await audit(actor, { action: "care.request_reply_recorded", entityType: "UpdateRequest", entityId: id, clientId: r.clientId, details: { via: "WHATSAPP" } }, tx);
+    if (outcome !== "message" && r.status !== "READY_FOR_REVIEW") throw new AppError("CONFLICT", "This request is not waiting for the client's review. Record it as a message.", { outcome: "Not waiting for review." });
+    const by = { role: "CLIENT", id: null, name: r.submittedByName ?? "Client" };
+    if (outcome === "approved") {
+      await finish(tx, r, by, `Approved on WhatsApp: ${v.note}`);
+      await tx.updateRequest.update({ where: { id }, data: { confirmedAt: new Date() } });
+    } else {
+      const status = outcome === "changes" ? "IN_PROGRESS" : r.status === "NEEDS_INFO" ? "UNDER_REVIEW" : null;
+      if (status) await tx.updateRequest.update({ where: { id }, data: { status, version: { increment: 1 } } });
+      await event(tx, id, { status, note: v.note, role: "CLIENT", id: null, name: by.name, via: "WHATSAPP" });
+    }
+    await audit(actor, { action: "care.request_reply_recorded", entityType: "UpdateRequest", entityId: id, clientId: r.clientId, details: { via: "WHATSAPP", outcome } }, tx);
   });
 }

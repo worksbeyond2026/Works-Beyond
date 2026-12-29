@@ -55,10 +55,28 @@ export async function processQueuedEmail(emailId: string) {
     const r = await deliver({ to: msg.toEmail, subject, html, text, calendar });
     // SENT means the provider accepted it. DELIVERED / BOUNCED come later from provider webhooks.
     // A client link is a key: once it has gone out, keep no working copy of it in the outbox.
-    const scrub = msg.template === "client.link" || msg.template === "client.welcome" ? { payload: { ...(msg.payload as Record<string, unknown>), url: "(link removed after sending)" } } : {};
+    const scrubbed = scrubLinks(msg.payload);
+    const scrub = scrubbed.changed ? { payload: scrubbed.value as never } : {};
     await db.emailMessage.update({ where: { id: emailId }, data: { status: "SENT", sentAt: new Date(), providerMessageId: r.providerMessageId, lastError: null, ...scrub } });
   } catch (err) {
     await db.emailMessage.update({ where: { id: emailId }, data: { status: "FAILED", lastError: err instanceof Error ? err.message.slice(0, 300) : "unknown" } });
     throw err; // let the job retry with backoff
   }
+}
+
+/** Any secure client link (/l/<token>) anywhere in a payload, replaced once the email has gone out. */
+const LINK_IN_TEXT = /https?:\/\/[^\s"'<>]*\/l\/[A-Za-z0-9_-]{20,}/g;
+export function scrubLinks(value: unknown): { value: unknown; changed: boolean } {
+  let changed = false;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") {
+      const out = v.replace(LINK_IN_TEXT, () => { changed = true; return "(link removed after sending)"; });
+      return out;
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  const out = walk(value);
+  return { value: out, changed };
 }

@@ -11,7 +11,7 @@ import { OpButton, SimpleForm } from "@/portal/components/delivery/Forms";
 import { publishReportAction, updateReportAction } from "../../actions";
 
 export const metadata: Metadata = { title: "Care report" };
-const DONE: Record<string, string> = { created: "Draft created from the recorded work and checks. Add a summary, then publish.", saved: "Saved.", published: "Published. The client sees it with their documents, and the PDF is being prepared." };
+const DONE: Record<string, string> = { created: "Draft created from the recorded work and checks. Add a summary, then publish.", saved: "Saved.", published: "Published. The PDF is being prepared. Once it is ready, send it to the client by link from their page." };
 
 export default async function ReportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string }> }) {
   const admin = await requireAdmin();

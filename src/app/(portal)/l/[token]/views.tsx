@@ -24,8 +24,8 @@ import { ChangeDecision, DeliverableDecision } from "@/portal/components/deliver
 import { OpButton, SimpleForm } from "@/portal/components/delivery/Forms";
 import { FileUploader } from "@/portal/components/delivery/FileUploader";
 import { OnboardingFormView } from "@/portal/components/onboarding/OnboardingForm";
-import { FeedbackForm, ResponseForms } from "@/app/(portal)/portal/offers/[id]/ResponseForms";
-import { ManualPayForm, PayOnline } from "@/app/(portal)/portal/invoices/[id]/PayPanel";
+import { FeedbackForm, ResponseForms } from "./ResponseForms";
+import { ManualPayForm, PayOnline } from "./PayPanel";
 import * as A from "./actions";
 
 export const WHATSAPP = "https://wa.me/919014621810";

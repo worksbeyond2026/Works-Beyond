@@ -23,15 +23,11 @@ export function portalProxy(request: NextRequest) {
   if (!hasSession && pathname.startsWith("/admin") && !pathname.startsWith("/admin/sign-in") && !pathname.startsWith("/admin/reset-password") && !pathname.startsWith("/admin/forgot-password")) {
     return NextResponse.redirect(new URL("/admin/sign-in", request.url));
   }
-  if (!hasSession && pathname.startsWith("/portal")) {
-    return NextResponse.redirect(new URL("/sign-in", request.url));
-  }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
-  // Razorpay Checkout runs in its own frames, and only on a client's invoice page.
-  // Razorpay Checkout loads only where an invoice can be paid: the portal invoice page and client links.
-  const pay = pathname.startsWith("/portal/invoices/") || pathname.startsWith("/l/") ? razorpayOrigins() : null;
+  // Razorpay Checkout runs in its own frames, and only on client links (where an invoice can be paid).
+  const pay = pathname.startsWith("/l/") ? razorpayOrigins() : null;
   // Uploads and previews go straight to the private R2 bucket with short lived signed links.
   const r2 = storageOrigin();
   const files = r2 ? ` ${r2}` : "";

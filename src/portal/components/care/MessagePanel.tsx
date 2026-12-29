@@ -54,7 +54,7 @@ function EmailForm({ target, draft, recipients, back, nonce }: { target: Target;
           <p className="text-sm text-slate">Subject</p>
           <p className="font-semibold">{subject}</p>
           <div className="mt-4 grid gap-3 text-[.95rem]">{body.split(/\n{2,}/).map((p, i) => <p key={i} className="whitespace-pre-wrap">{p}</p>)}</div>
-          <p className="mt-4 text-sm text-slate">The email adds your logo, a button to the portal and the usual footer.</p>
+          <p className="mt-4 text-sm text-slate">The email adds your logo, a button (the secure link when there is one, otherwise WhatsApp) and the usual footer. Write [secure link] where the link should go.</p>
           <input type="hidden" name="subject" value={subject} />
           <input type="hidden" name="body" value={body} />
         </div>

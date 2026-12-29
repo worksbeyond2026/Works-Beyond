@@ -27,7 +27,7 @@ export type IcsEvent = {
 
 export function buildIcs(e: IcsEvent) {
   const lines = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Works Beyond//Client Portal//EN", "CALSCALE:GREGORIAN", `METHOD:${e.method}`,
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Works Beyond//Meetings//EN", "CALSCALE:GREGORIAN", `METHOD:${e.method}`,
     "BEGIN:VEVENT",
     `UID:${e.uid}`, `SEQUENCE:${e.sequence}`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(e.start)}`, `DTEND:${stamp(e.end)}`,
     `SUMMARY:${esc(e.title)}`, `DESCRIPTION:${esc(e.description)}`,

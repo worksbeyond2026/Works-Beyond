@@ -175,7 +175,7 @@ export async function newVersion(actor: Actor | null, agreementId: string, raw: 
     }
     await tx.careAgreement.update({ where: { id: agreementId }, data: { version: { increment: 1 }, ...(v.documentId ? { documentId: v.documentId } : {}) } });
     if (a.status === "OPEN") {
-      await notifyClient(tx, a.clientId, { kind: "care.terms", title: `Updated maintenance terms: ${a.reference}`, href: "/portal/care", key: `amc:${agreementId}:v${ver.number}`, email: { subject: "Updated terms for your website maintenance", heading: "Your maintenance terms for the next year", intro: `We have prepared updated terms for ${a.title}. They apply from your next maintenance year and do not change anything already paid. Please review them in the portal.`, cta: "Review the terms" } });
+      await notifyClient(tx, a.clientId, { link: { purpose: "AMC", targetId: agreementId }, key: `amc:${agreementId}:v${ver.number}`, email: { subject: "Updated terms for your website maintenance", heading: "Your maintenance terms for the next year", intro: `We have prepared updated terms for ${a.title}. They apply from your next maintenance year and do not change anything already paid. Please review them with the link below.`, cta: "Review the terms" } });
     }
     await audit(actor, { action: "care.amc_version", entityType: "CareAgreement", entityId: agreementId, clientId: a.clientId, details: { version: ver.number, feeMinor: terms.feeMinor.toString(), allowance: terms.allowance } }, tx);
   });
@@ -190,10 +190,8 @@ export async function offerAgreement(actor: Actor | null, agreementId: string) {
     if (a.status !== "DRAFT") throw new AppError("CONFLICT", "This AMC has already been sent.");
     await tx.careAgreement.update({ where: { id: agreementId }, data: { status: "OPEN", version: { increment: 1 } } });
     const ver = a.versions[0]!;
-    await notifyClient(tx, a.clientId, {
-      kind: "care.offered", title: `Website maintenance: ${a.reference}`, href: "/portal/care", key: `amc:${agreementId}:offered`,
-      email: { subject: `Your website maintenance plan: ${a.title}`, heading: "Your website maintenance plan", intro: `We have prepared ${a.title}. It covers your website for a year with ${ver.allowance} complimentary minor updates.${ver.needsAcceptance ? " Please review and accept the terms in the portal." : ""}`, rows: [["Yearly fee", formatMoney(ver.feeMinor - ver.discountMinor, ver.currency)!]], cta: "Review the plan" },
-    });
+    await notifyClient(tx, a.clientId, { link: { purpose: "AMC", targetId: agreementId }, key: `amc:${agreementId}:offered`,
+      email: { subject: `Your website maintenance plan: ${a.title}`, heading: "Your website maintenance plan", intro: `We have prepared ${a.title}. It covers your website for a year with ${ver.allowance} complimentary minor updates.${ver.needsAcceptance ? " Please review and accept the terms with the link below." : ""}`, rows: [["Yearly fee", formatMoney(ver.feeMinor - ver.discountMinor, ver.currency)!]], cta: "Review the plan" } });
     await audit(actor, { action: "care.amc_offered", entityType: "CareAgreement", entityId: agreementId, clientId: a.clientId }, tx);
   });
 }
@@ -267,10 +265,8 @@ export async function activateTerm(termId: string) {
       update: {},
     });
     const until = fmtDate(new Date(t.endsOn.getTime() - DAY));
-    await notifyClient(tx, t.agreement.clientId, {
-      kind: "care.active", title: `Website maintenance active until ${until}`, href: "/portal/care", key: `term:${termId}:active`,
-      email: { subject: `Your website maintenance is active: ${t.agreement.reference}`, heading: "Your website maintenance is active", intro: `${t.agreement.title} is active from ${fmtDate(t.startsOn)} until ${until}. It includes ${t.termVersion.allowance} complimentary minor updates this year. You can request an update any time in the portal.`, cta: "See your website care" },
-    });
+    await notifyClient(tx, t.agreement.clientId, { key: `term:${termId}:active`,
+      email: { subject: `Your website maintenance is active: ${t.agreement.reference}`, heading: "Your website maintenance is active", intro: `${t.agreement.title} is active from ${fmtDate(t.startsOn)} until ${until}. It includes ${t.termVersion.allowance} complimentary minor updates this year. Message us on WhatsApp any time you need an update.`, cta: "See your website care" } });
     await notifyAdmins(tx, { kind: "care.active", title: `AMC year ${t.number} active: ${t.agreement.reference}`, href: `/admin/care/amc/${t.agreement.id}`, key: `term:${termId}:active`, clientId: t.agreement.clientId });
     await audit(null, { action: "care.term_activated", entityType: "CareTerm", entityId: termId, clientId: t.agreement.clientId, details: { agreement: t.agreement.reference, number: t.number, startsOn: ymd(t.startsOn), endsOn: ymd(t.endsOn), allowance: t.termVersion.allowance } }, tx);
   });

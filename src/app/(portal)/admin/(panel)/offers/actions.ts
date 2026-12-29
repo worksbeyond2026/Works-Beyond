@@ -58,7 +58,7 @@ export async function offerOpAction(id: string, op: "send" | "withdraw" | "dupli
   kickJobs();
   revalidatePath(`/admin/offers/${id}`);
   if (to) redirect(to);
-  return { ok: true, message: op === "send" ? (emailed ? "Sent. The client has been emailed." : "Ready. Send it to the client by link.") : "Withdrawn. The client can no longer accept it." };
+  return { ok: true, message: op === "send" ? (emailed ? "Sent. The client has been emailed a secure link." : "Ready. Send it to the client by link.") : "Withdrawn. The client can no longer accept it." };
 }
 
 export async function templateAction(id: string, _p: FormState, f: FormData): Promise<FormState> {

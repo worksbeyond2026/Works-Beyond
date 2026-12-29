@@ -3,7 +3,6 @@ import { onProjectCompleted } from "./automation";
 import { z } from "zod";
 import type { Prisma } from "@/portal/generated/prisma/client";
 import { db, type Tx } from "../db";
-import { env } from "../env";
 import { audit } from "../audit";
 import { nextNumber, formatRef } from "../numbering";
 import { queueEmail } from "../email/send";
@@ -273,16 +272,14 @@ export async function postUpdate(actor: Actor | null, projectId: string, raw: un
     await audit(actor, { action: "project.update.posted", entityType: "Project", entityId: projectId, clientId: p.clientId, details: { updateId: u.id, visibility: input.visibility } }, tx);
 
     if (input.visibility !== "CLIENT" || !clientVisibleStatuses.includes(p.status)) return;
-    const contacts = await tx.clientContact.findMany({ where: { clientId: p.clientId, status: "ACTIVE", userId: { not: null } }, select: { id: true, name: true, email: true, userId: true } });
-    const href = `/portal/projects/${p.id}`;
+    const contacts = await tx.clientContact.findMany({ where: { clientId: p.clientId, status: { not: "DISABLED" } }, select: { id: true, name: true, email: true } });
     for (const c of contacts) {
-      await tx.notification.create({ data: { userId: c.userId!, kind: "project.update", title: input.title, body: p.name, href, dedupeKey: `project-update:${u.id}:${c.id}` } });
       await queueEmail(tx, {
         template: "project.update",
         to: c.email,
         clientId: p.clientId,
         dedupeKey: `project-update:${u.id}:${c.id}`,
-        data: { name: c.name, projectName: p.name, reference: p.reference, title: input.title, body: input.body.slice(0, 1200), url: `${env.PORTAL_URL}${href}` },
+        data: { name: c.name, projectName: p.name, reference: p.reference, title: input.title, body: input.body.slice(0, 1200), url: null },
       });
     }
   });

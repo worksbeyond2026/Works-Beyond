@@ -1,10 +1,10 @@
 import "server-only";
+import { issueEmailLink } from "../links/issue";
 import { z } from "zod";
 import type { Prisma } from "@/portal/generated/prisma/client";
 import { db, type Tx } from "../db";
 import { audit } from "../audit";
 import { AppError, notFound } from "../errors";
-import { env } from "../env";
 import { formatMoney, parseMoney } from "../money";
 import { optionalText, parse } from "../validation";
 import { assertAdmin, type Actor } from "../auth/policy";
@@ -178,7 +178,7 @@ export async function evaluateRenewals() {
         if (!made.count) return false;
         const draft = await composeMessage(tx, { renewalId: r.id });
         for (const c of draft.recipients.filter((x) => x.email).slice(0, 3)) {
-          await sendCareEmailTx(tx, null, { clientId: r.clientId, purpose: `renewal.auto.${o}`, renewalId: r.id, to: c.email!, name: c.name, subject: draft.subject, body: draft.body, automatic: true, dedupe: `care.auto:${r.id}:${o}:${c.key}` });
+          await sendCareEmailTx(tx, null, { clientId: r.clientId, purpose: `renewal.auto.${o}`, renewalId: r.id, to: c.email!, name: c.name, subject: draft.subject, body: draft.body, automatic: true, dedupe: `care.auto:${r.id}:${o}:${c.key}`, cta: draft.cta, link: draft.link, contactId: c.contactId });
         }
         return true;
       });
@@ -190,12 +190,16 @@ export async function evaluateRenewals() {
 
 /* ─── Messages: email and WhatsApp ───────────────────────────────────────── */
 
-type Recipient = { key: string; name: string; email: string | null; whatsapp: string | null; preferred: boolean };
+type Recipient = { key: string; contactId: string | null; name: string; email: string | null; whatsapp: string | null; preferred: boolean };
+
+/** Where a secure link goes in a care message. Replaced per person when the message is sent; removed when there is no link. */
+export const LINK_PLACEHOLDER = "[secure link]";
+const withLink = (text: string, url: string | null) => (url ? text.split(LINK_PLACEHOLDER).join(url) : text.split(LINK_PLACEHOLDER).join("").replace(/[ \t]*:[ \t]*$/gm, ".").replace(/\.\.$/gm, "."));
 
 async function recipientsOf(tx: Tx | typeof db, clientId: string): Promise<{ list: Recipient[]; preferredChannel: string; companyName: string }> {
-  const c = await tx.client.findUniqueOrThrow({ where: { id: clientId }, select: { companyName: true, email: true, phone: true, whatsapp: true, country: true, preferredChannel: true, contacts: { where: { status: { in: ["ACTIVE", "INVITED"] } }, select: { id: true, name: true, email: true, phone: true, whatsapp: true, isPrimary: true }, orderBy: { isPrimary: "desc" } } } });
-  const list: Recipient[] = c.contacts.map((x) => ({ key: x.id, name: x.name, email: x.email, whatsapp: whatsappNumber(x.whatsapp ?? x.phone, c.country), preferred: x.isPrimary }));
-  list.push({ key: "company", name: c.companyName, email: c.email, whatsapp: whatsappNumber(c.whatsapp ?? c.phone, c.country), preferred: !list.length });
+  const c = await tx.client.findUniqueOrThrow({ where: { id: clientId }, select: { companyName: true, email: true, phone: true, whatsapp: true, country: true, preferredChannel: true, contacts: { where: { status: { not: "DISABLED" } }, select: { id: true, name: true, email: true, phone: true, whatsapp: true, isPrimary: true }, orderBy: { isPrimary: "desc" } } } });
+  const list: Recipient[] = c.contacts.map((x) => ({ key: x.id, contactId: x.id, name: x.name, email: x.email, whatsapp: whatsappNumber(x.whatsapp ?? x.phone, c.country), preferred: x.isPrimary }));
+  list.push({ key: "company", contactId: null, name: c.companyName, email: c.email, whatsapp: whatsappNumber(c.whatsapp ?? c.phone, c.country), preferred: !list.length });
   return { list, preferredChannel: c.preferredChannel, companyName: c.companyName };
 }
 
@@ -204,9 +208,10 @@ export async function composeMessage(tx: Tx | typeof db, target: { renewalId?: s
   const s = await careSettings(tx);
   let clientId = target.clientId ?? "";
   let key: TemplateKey = target.template ?? "software";
-  const vars: Record<string, string> = { portal_link: `${env.PORTAL_URL}/portal/care` };
-  let cta = "Open your client portal";
-  let url = `${env.PORTAL_URL}/portal/care`;
+  // {portal_link} is a placeholder: the secure link is made for the one person a message goes to, when it goes.
+  const vars: Record<string, string> = { portal_link: "" };
+  let cta = "Message us on WhatsApp";
+  let link: { purpose: "INVOICE"; targetId: string } | null = null;
   if (target.renewalId) {
     const r = await tx.renewal.findUniqueOrThrow({ where: { id: target.renewalId }, include: { service: { include: { asset: { select: { url: true } } } }, agreement: { include: { terms: { where: { status: "PENDING" }, include: { termVersion: true }, take: 1 } } }, invoice: { select: { id: true, status: true, dueDate: true, totalMinor: true } } } });
     clientId = r.clientId;
@@ -214,30 +219,31 @@ export async function composeMessage(tx: Tx | typeof db, target: { renewalId?: s
     const pending = r.agreement?.terms[0];
     const amount = r.invoice && r.invoice.status !== "CANCELLED" && r.invoice.status !== "DRAFT" ? r.invoice.totalMinor : pending ? pending.termVersion.feeMinor - pending.termVersion.discountMinor : r.amountMinor;
     Object.assign(vars, { asset: r.service?.name ?? r.agreement?.title ?? "", renewal_date: fmtDate(r.dueOn), due_date: fmtDate(r.invoice && r.invoice.status !== "DRAFT" ? r.invoice.dueDate : new Date(r.dueOn.getTime() - 7 * DAY < today().getTime() ? r.dueOn.getTime() : r.dueOn.getTime() - 7 * DAY)), amount: amount ? formatMoney(amount, r.currency)! : "to be confirmed" });
-    if (r.invoice && ["ISSUED", "PARTIALLY_PAID"].includes(r.invoice.status)) { url = `${env.PORTAL_URL}/portal/invoices/${r.invoice.id}`; cta = "View and pay the invoice"; vars.portal_link = url; }
-    else cta = "See your website care";
+    if (r.invoice && ["ISSUED", "PARTIALLY_PAID"].includes(r.invoice.status)) { link = { purpose: "INVOICE", targetId: r.invoice.id }; cta = "View and pay the invoice"; vars.portal_link = LINK_PLACEHOLDER; }
   } else if (target.invoiceId) {
     const i = await tx.invoice.findUniqueOrThrow({ where: { id: target.invoiceId }, select: { id: true, clientId: true, number: true, title: true, totalMinor: true, paidMinor: true, creditedMinor: true, dueDate: true, currency: true, status: true } });
     if (!["ISSUED", "PARTIALLY_PAID"].includes(i.status)) throw new AppError("CONFLICT", "Only an issued, unpaid invoice can be followed up.");
     clientId = i.clientId; key = "invoice";
-    url = `${env.PORTAL_URL}/portal/invoices/${i.id}`; cta = "View and pay the invoice";
-    Object.assign(vars, { asset: i.number ?? i.title, amount: formatMoney(i.totalMinor - i.paidMinor - i.creditedMinor, i.currency)!, due_date: fmtDate(i.dueDate), renewal_date: fmtDate(i.dueDate), portal_link: url });
+    link = { purpose: "INVOICE", targetId: i.id }; cta = "View and pay the invoice";
+    Object.assign(vars, { asset: i.number ?? i.title, amount: formatMoney(i.totalMinor - i.paidMinor - i.creditedMinor, i.currency)!, due_date: fmtDate(i.dueDate), renewal_date: fmtDate(i.dueDate), portal_link: LINK_PLACEHOLDER });
   } else if (target.requestId) {
     const q = await tx.updateRequest.findUniqueOrThrow({ where: { id: target.requestId }, select: { id: true, clientId: true, reference: true, title: true } });
     clientId = q.clientId; key = "request";
-    url = `${env.PORTAL_URL}/portal/care/requests/${q.id}`; cta = "See the request";
-    Object.assign(vars, { asset: `${q.reference}, ${q.title}`, portal_link: url });
+    Object.assign(vars, { asset: `${q.reference}, ${q.title}` });
   }
   if (!clientId) throw new AppError("INVALID", "Choose what the message is about.");
   const { list, preferredChannel, companyName } = await recipientsOf(tx, clientId);
   const lead = list[0]!;
   Object.assign(vars, { client_name: lead.name.split(/\s+/)[0] ?? lead.name, company_name: companyName });
   const tpl = s.templates[key];
-  return { clientId, template: key, subject: fillTemplate(tpl.subject, vars).slice(0, 200), body: fillTemplate(tpl.body, vars), whatsapp: fillTemplate(tpl.whatsapp, vars), recipients: list, preferredChannel, cta, url };
+  return { clientId, template: key, subject: fillTemplate(tpl.subject, vars).slice(0, 200), body: fillTemplate(tpl.body, vars), whatsapp: fillTemplate(tpl.whatsapp, vars), recipients: list, preferredChannel, cta, link };
 }
 
-async function sendCareEmailTx(tx: Tx, actorId: string | null, m: { clientId: string; purpose: string; renewalId?: string; invoiceId?: string; requestId?: string; to: string; name: string; subject: string; body: string; automatic?: boolean; dedupe: string; cta?: string; url?: string }) {
-  const emailId = await queueEmail(tx, { template: "care.message", to: m.to, clientId: m.clientId, dedupeKey: m.dedupe, data: { name: m.name, subject: m.subject, body: m.body, cta: m.cta ?? "Open your client portal", url: m.url ?? `${env.PORTAL_URL}/portal/care` } });
+async function sendCareEmailTx(tx: Tx, actorId: string | null, m: { clientId: string; purpose: string; renewalId?: string; invoiceId?: string; requestId?: string; to: string; name: string; subject: string; body: string; automatic?: boolean; dedupe: string; cta?: string; link?: { purpose: "INVOICE"; targetId: string } | null; contactId?: string | null; url?: string }) {
+  // The link is made for this one person; the stored message keeps the placeholder, never the link.
+  const url = m.link && m.contactId ? await issueEmailLink(tx, { clientId: m.clientId, contactId: m.contactId, purpose: m.link.purpose, targetId: m.link.targetId }) : null;
+  const sentBody = withLink(m.body, url);
+  const emailId = await queueEmail(tx, { template: "care.message", to: m.to, clientId: m.clientId, dedupeKey: m.dedupe, data: { name: m.name, subject: m.subject, body: sentBody, cta: url ? m.cta ?? "Open it" : "Message us on WhatsApp", url } });
   const exists = await tx.communication.findUnique({ where: { emailId }, select: { id: true } });
   if (exists) return exists.id;
   return (await tx.communication.create({ data: { clientId: m.clientId, channel: "EMAIL", purpose: m.purpose, renewalId: m.renewalId ?? null, invoiceId: m.invoiceId ?? null, requestId: m.requestId ?? null, toAddress: m.to, subject: m.subject, body: m.body, status: "QUEUED", emailId, automatic: !!m.automatic, createdById: actorId }, select: { id: true } })).id;
@@ -260,7 +266,7 @@ export async function sendCareEmail(actor: Actor | null, raw: unknown) {
     const draft = await composeMessage(tx, { renewalId: v.renewalId, invoiceId: v.invoiceId, requestId: v.requestId });
     const to = draft.recipients.find((r) => r.key === v.recipient);
     if (!to?.email) throw new AppError("INVALID", "Choose one of the client's contacts with an email address.", { recipient: "Choose a contact." });
-    const id = await sendCareEmailTx(tx, actor.userId, { clientId: draft.clientId, purpose: v.renewalId ? "renewal" : v.invoiceId ? "invoice" : "request", renewalId: v.renewalId, invoiceId: v.invoiceId, requestId: v.requestId, to: to.email, name: to.name, subject: v.subject, body: v.body, dedupe: `care.email:${v.nonce}`, cta: draft.cta, url: draft.url });
+    const id = await sendCareEmailTx(tx, actor.userId, { clientId: draft.clientId, purpose: v.renewalId ? "renewal" : v.invoiceId ? "invoice" : "request", renewalId: v.renewalId, invoiceId: v.invoiceId, requestId: v.requestId, to: to.email, name: to.name, subject: v.subject, body: v.body, dedupe: `care.email:${v.nonce}`, cta: draft.cta, link: draft.link, contactId: to.contactId });
     if (v.renewalId) await tx.renewal.update({ where: { id: v.renewalId }, data: { lastRemindedAt: new Date() } });
     await audit(actor, { action: "care.email_sent", entityType: "Communication", entityId: id, clientId: draft.clientId, details: { renewalId: v.renewalId ?? null, invoiceId: v.invoiceId ?? null, requestId: v.requestId ?? null } }, tx);
     return { id };
@@ -285,9 +291,11 @@ export async function openWhatsapp(actor: Actor | null, raw: unknown) {
     const to = draft.recipients.find((r) => r.key === v.recipient);
     if (!to?.whatsapp) throw new AppError("INVALID", "That contact has no valid WhatsApp number. Add one with the country code, like +91 90000 00000.");
     const c = await tx.communication.create({ data: { clientId: draft.clientId, channel: "WHATSAPP", purpose: v.renewalId ? "renewal" : v.invoiceId ? "invoice" : v.requestId ? "request" : "general", renewalId: v.renewalId ?? null, invoiceId: v.invoiceId ?? null, requestId: v.requestId ?? null, toAddress: `+${to.whatsapp}`, body: v.text, status: "OPENED", createdById: actor.userId }, select: { id: true } });
+    // The WhatsApp text gets this person's own secure link; the record keeps the placeholder.
+    const url = draft.link && to.contactId && v.text.includes(LINK_PLACEHOLDER) ? await issueEmailLink(tx, { clientId: draft.clientId, contactId: to.contactId, purpose: draft.link.purpose, targetId: draft.link.targetId }) : null;
     if (v.renewalId) await tx.renewal.update({ where: { id: v.renewalId }, data: { lastRemindedAt: new Date() } });
     await audit(actor, { action: "care.whatsapp_opened", entityType: "Communication", entityId: c.id, clientId: draft.clientId }, tx);
-    return { id: c.id, href: whatsappLink(to.whatsapp, v.text) };
+    return { id: c.id, href: whatsappLink(to.whatsapp, withLink(v.text, url)) };
   });
 }
 

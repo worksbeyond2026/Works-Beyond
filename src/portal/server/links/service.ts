@@ -97,8 +97,9 @@ export async function createLink(actor: Actor | null, raw: unknown) {
   const expiresAt = new Date(Date.now() + (v.days ?? info.days) * DAY);
 
   const link = await db.$transaction(async (tx) => {
+    // Only links the owner made by hand are replaced; links in automatic emails keep working.
     await tx.clientLink.updateMany({
-      where: { clientId: client.id, purpose: v.purpose, targetId: v.targetId, contactId: contact?.id ?? null, revokedAt: null, completedAt: null },
+      where: { clientId: client.id, purpose: v.purpose, targetId: v.targetId, contactId: contact?.id ?? null, revokedAt: null, completedAt: null, createdById: { not: null } },
       data: { revokedAt: new Date() },
     });
     const created = await tx.clientLink.create({

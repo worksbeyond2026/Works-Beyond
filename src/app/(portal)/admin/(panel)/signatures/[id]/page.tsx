@@ -37,7 +37,7 @@ export default async function SignatureRequestPage({ params, searchParams }: { p
     <>
       <RefreshWhile when={r.status === "COMPLETED" && (r.pdfStatus === "RENDERING" || r.pdfStatus === "WAITING")} />
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/signatures" className="hover:text-ink">Signatures</Link> <span aria-hidden>/</span> {r.reference}</nav>
-      {sp.sent ? <p role="status" className="alert alert-success mb-5">Sent. The client signers have been emailed and can sign in their portal.</p> : null}
+      {sp.sent ? <p role="status" className="alert alert-success mb-5">Sent. The client signers have been emailed a secure link to sign.</p> : null}
       <header className="card-dark p-7 md:p-10">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">

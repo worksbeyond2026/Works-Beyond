@@ -49,7 +49,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
     <>
       <RefreshWhile when={pendingPdf} />
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/invoices" className="hover:text-ink">Invoices</Link> <span aria-hidden>/</span> {inv.number ?? "Draft"}</nav>
-      {sp.issued && !draft ? <p role="status" className="alert alert-success mb-5">Issued as {inv.number}. The client has been emailed and can pay in the portal.</p> : null}
+      {sp.issued && !draft ? <p role="status" className="alert alert-success mb-5">Issued as {inv.number}. The client has been emailed a secure link to view and pay it.</p> : null}
       {sp.created ? <p role="status" className="alert alert-success mb-5">Draft created. It has no number and the client sees nothing until you issue it.</p> : null}
       {sp.recorded ? <p role="status" className="alert alert-success mb-5">Payment recorded. A receipt has been issued and emailed.</p> : null}
 

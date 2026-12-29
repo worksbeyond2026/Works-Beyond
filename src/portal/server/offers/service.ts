@@ -1,4 +1,6 @@
 import "server-only";
+import { notifyClient } from "../notify";
+import { issueEmailLink } from "../links/issue";
 import { careOnOfferAnswered } from "../care/hooks";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -262,7 +264,7 @@ export async function sendOffer(actor: Actor | null, id: string) {
     if (o.items.some((i) => i.unitMinor === 0n && !i.optional)) throw new AppError("INVALID", "A line has no price. Enter a price or remove it.");
     // Someone must be able to answer it: any contact who is not turned off can, by a link.
     if (!(await tx.clientContact.count({ where: { clientId: o.clientId, status: { not: "DISABLED" } } }))) throw new AppError("CONFLICT", "This client has no contacts yet, so no one could accept it. Add a contact first.");
-    const contacts = await tx.clientContact.findMany({ where: { clientId: o.clientId, status: "ACTIVE", userId: { not: null } }, select: { id: true, name: true, email: true, userId: true } });
+    const contacts = await tx.clientContact.findMany({ where: { clientId: o.clientId, status: { not: "DISABLED" } }, select: { id: true, name: true, email: true } });
 
     const p = price(draftOf(o));
     const version = (o.sentVersion ?? 0) + 1;
@@ -280,8 +282,7 @@ export async function sendOffer(actor: Actor | null, id: string) {
     const kind = offerKindLabel[o.kind];
     for (const c of contacts) {
       const key = `offer-sent:${id}:${version}:${c.id}`;
-      await tx.notification.create({ data: { userId: c.userId!, kind: "offer.sent", title: `${kind}: ${o.title}`, body: `${o.reference} is ready for your review`, href: `/portal/offers/${id}`, dedupeKey: key } });
-      await queueEmail(tx, { template: "offer.sent", to: c.email, clientId: o.clientId, dedupeKey: key, data: { name: c.name, kind, title: o.title, reference: o.reference, revised: version > 1, validUntil: new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", dateStyle: "long" }).format(o.validUntil), url: `${env.PORTAL_URL}/portal/offers/${id}` } });
+      await queueEmail(tx, { template: "offer.sent", to: c.email, clientId: o.clientId, dedupeKey: key, data: { name: c.name, kind, title: o.title, reference: o.reference, revised: version > 1, validUntil: new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", dateStyle: "long" }).format(o.validUntil), url: await issueEmailLink(tx, { clientId: o.clientId, contactId: c.id, purpose: "OFFER", targetId: id }) } });
     }
     await audit(actor, { action: "offer.sent", entityType: "Offer", entityId: id, clientId: o.clientId, details: { version, contentHash: hash, totalMinor: p.oneTime.totalMinor.toString() } }, tx);
     return { version, emailed: contacts.length };
@@ -342,8 +343,7 @@ export async function addAdminNote(actor: Actor | null, id: string, raw: unknown
     if (!o) throw notFound("Offer");
     const user = await tx.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { name: true } });
     await tx.offerFeedback.create({ data: { offerId: id, authorId: actor.userId, authorName: user.name ?? "Works Beyond", fromClient: false, body } });
-    const contacts = await tx.clientContact.findMany({ where: { clientId: o.clientId, status: "ACTIVE", userId: { not: null } }, select: { userId: true } });
-    for (const c of contacts) await tx.notification.create({ data: { userId: c.userId!, kind: "offer.reply", title: `Reply on ${o.reference}`, body: body.slice(0, 140), href: `/portal/offers/${id}` } });
+    await notifyClient(tx, o.clientId, { link: { purpose: "OFFER", targetId: id }, key: `offer-reply:${id}:${Date.now()}`, email: { subject: `Re: ${o.reference} ${o.title}`, heading: "We answered your question", intro: `here is our reply about ${o.title}.`, quote: body, cta: "Open it" } });
     await audit(actor, { action: "offer.reply", entityType: "Offer", entityId: id, clientId: o.clientId }, tx);
   });
 }

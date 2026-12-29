@@ -41,7 +41,7 @@ export function ClientForm(props: Props) {
       {props.mode === "create" ? (
         <section className="card p-6 md:p-8" aria-labelledby="contact-h">
           <h2 id="contact-h" className="text-lg font-semibold">Primary contact</h2>
-          <p className="mt-1 text-sm text-slate">This person receives the portal invitation and signs in with a one time email code.</p>
+          <p className="mt-1 text-sm text-slate">This person receives the welcome message and the secure links you send.</p>
           <div className="mt-5 grid gap-5 md:grid-cols-2">
             <Field name="contactName" label="Full name" required error={err("contactName")}><input id="contactName" name="contactName" defaultValue={text("contactName")} required className="input" aria-invalid={Boolean(err("contactName"))} autoComplete="off" /></Field>
             <Field name="contactEmail" label="Email" required error={err("contactEmail")}><input id="contactEmail" name="contactEmail" defaultValue={text("contactEmail")} type="email" required className="input" aria-invalid={Boolean(err("contactEmail"))} autoComplete="off" /></Field>
@@ -110,7 +110,7 @@ export function ClientForm(props: Props) {
 
       <section className="card p-6 md:p-8" aria-labelledby="notes-h">
         <h2 id="notes-h" className="text-lg font-semibold">Internal notes</h2>
-        <p className="mt-1 text-sm text-slate">Only you see these. They never appear in the client portal.</p>
+        <p className="mt-1 text-sm text-slate">Only you see these. The client never sees them.</p>
         <textarea id="internalNotes" name="internalNotes" aria-label="Internal notes" defaultValue={v.internalNotes ?? ""} className="input mt-4" maxLength={4000} />
       </section>
 
@@ -126,7 +126,7 @@ export function ClientForm(props: Props) {
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         {props.mode === "create" ? (
-          <label className="flex items-center gap-2.5 text-sm font-medium"><input type="checkbox" name="sendInvitation" defaultChecked={echoed ? echoed.sendInvitation === "on" : true} className="h-4 w-4 accent-[#f2521d]" /> Send the portal invitation now</label>
+          <span className="text-sm text-slate">Next you can send the welcome message by WhatsApp and email.</span>
         ) : <span />}
         <SubmitButton className="btn btn-orange" pendingText="Saving">{props.mode === "create" ? "Register client" : "Save changes"}</SubmitButton>
       </div>

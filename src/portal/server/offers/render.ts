@@ -66,7 +66,7 @@ export function offerMarkup(s: Snapshot) {
   if (s.paymentTerms?.trim()) out.push("## Payment terms", "", prose(s.paymentTerms), "");
   if (s.terms?.trim()) out.push("## Terms and conditions", "", prose(s.terms), "");
   out.push("## Acceptance", "",
-    `To accept this ${kindWord}, sign in to your Works Beyond client portal, open ${s.reference} and choose Accept. Your acceptance is recorded with your name and the date and time, against this exact version.`,
+    `To accept this ${kindWord}, open the secure link we sent you for ${s.reference} and choose Accept. Your acceptance is recorded with your name and the date and time, against this exact version.`,
     "", `Questions? Write to ${s.company.email} or call ${s.company.phone}.`);
   return out.join("\n");
 }

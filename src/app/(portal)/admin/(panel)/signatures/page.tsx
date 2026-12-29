@@ -40,7 +40,7 @@ export default async function SignaturesPage({ searchParams }: { searchParams: P
           })}
         </ul>
       ) : (
-        <div className="card"><EmptyState title="No signature requests" body="Open an issued document, such as a service agreement, and choose Request signatures. Clients sign in their portal with a typed, drawn or uploaded signature." action={<Link href="/admin/documents" className="btn btn-dark">Go to documents</Link>} /></div>
+        <div className="card"><EmptyState title="No signature requests" body="Open an issued document, such as a service agreement, and choose Request signatures. Clients sign by secure link with a typed, drawn or uploaded signature." action={<Link href="/admin/documents" className="btn btn-dark">Go to documents</Link>} /></div>
       )}
       {pages > 1 ? (
         <nav aria-label="Pagination" className="mt-5 flex items-center justify-between">

@@ -37,12 +37,12 @@ export async function lockInvoice(tx: Tx, id: string, clientId?: string) {
 }
 export type LockedInvoice = Awaited<ReturnType<typeof lockInvoice>>;
 
-/** Who hears about an invoice: active portal contacts, or the company email when nobody uses the portal yet. */
+/** Who hears about an invoice: the client's contacts (everyone not turned off), or the company email when there is none. */
 export async function billingContacts(tx: Tx, clientId: string) {
-  const contacts = await tx.clientContact.findMany({ where: { clientId, status: "ACTIVE", userId: { not: null } }, select: { id: true, name: true, email: true, userId: true } });
-  if (contacts.length) return contacts;
+  const contacts = await tx.clientContact.findMany({ where: { clientId, status: { not: "DISABLED" } }, orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], select: { id: true, name: true, email: true } });
+  if (contacts.length) return contacts.map((c) => ({ ...c, contactId: c.id as string | null }));
   const c = await tx.client.findUniqueOrThrow({ where: { id: clientId }, select: { companyName: true, email: true } });
-  return [{ id: `client:${clientId}`, name: c.companyName, email: c.email, userId: null as string | null }];
+  return [{ id: `client:${clientId}`, name: c.companyName, email: c.email, contactId: null as string | null }];
 }
 
 export async function notifyAdminsOfPayment(tx: Tx, n: { invoiceId: string; clientId: string; what: string; companyName: string; number: string; amountMinor: bigint; currency: string; note: string | null; key: string }) {
@@ -93,8 +93,7 @@ export async function applyConfirmedPayment(tx: Tx, actor: Actor | null, inv: Lo
   const amount = formatMoney(p.amountMinor, p.currency)!;
   for (const c of await billingContacts(tx, inv.clientId)) {
     const key = `payment-received:${p.id}:${c.id}`;
-    if (c.userId) await tx.notification.create({ data: { userId: c.userId, kind: "payment.received", title: `Payment received: ${amount}`, body: `${inv.number} · receipt ${number}`, href: `/portal/invoices/${inv.id}`, dedupeKey: key } });
-    await queueEmail(tx, { template: "payment.received", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, invoice: inv.number!, amount, method: methodLabel[p.method] ?? p.method, receipt: number, balance: formatMoney(balance > 0n ? balance : 0n, p.currency)!, url: `${env.PORTAL_URL}/portal/invoices/${inv.id}` } });
+    await queueEmail(tx, { template: "payment.received", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, invoice: inv.number!, amount, method: methodLabel[p.method] ?? p.method, receipt: number, balance: formatMoney(balance > 0n ? balance : 0n, p.currency)!, url: null } });
   }
   await audit(actor, { action: "payment.confirmed", entityType: "Invoice", entityId: inv.id, clientId: inv.clientId, details: { paymentId: p.id, receipt: number, amountMinor: p.amountMinor.toString(), method: p.method, balanceMinor: balance.toString() } }, tx);
 
@@ -124,8 +123,7 @@ export async function applyProcessedRefund(tx: Tx, actor: Actor | null, refundId
   const amount = formatMoney(r.amountMinor, r.payment.currency)!;
   for (const c of await billingContacts(tx, inv.clientId)) {
     const key = `payment-refunded:${r.id}:${c.id}`;
-    if (c.userId) await tx.notification.create({ data: { userId: c.userId, kind: "payment.refunded", title: `Refund of ${amount}`, body: inv.number!, href: `/portal/invoices/${inv.id}`, dedupeKey: key } });
-    await queueEmail(tx, { template: "payment.refunded", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, invoice: inv.number!, amount, url: `${env.PORTAL_URL}/portal/invoices/${inv.id}` } });
+    await queueEmail(tx, { template: "payment.refunded", to: c.email, clientId: inv.clientId, dedupeKey: key, data: { name: c.name, invoice: inv.number!, amount, url: null } });
   }
   await audit(actor, { action: "payment.refunded", entityType: "Invoice", entityId: inv.id, clientId: inv.clientId, details: { refundId: r.id, paymentId: r.paymentId, amountMinor: r.amountMinor.toString() } }, tx);
 }

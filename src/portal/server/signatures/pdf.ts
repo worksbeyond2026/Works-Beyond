@@ -103,7 +103,7 @@ export async function buildSignedPdf(requestId: string) {
     <table><thead><tr><th>Time</th><th>Event</th></tr></thead><tbody>${timeline}</tbody></table>
     <h2>Check this document</h2>
     <p>Open <strong>${escapeHtml(verifyUrl)}</strong> to confirm this record exists and to check that a copy of this PDF is unchanged. The check page shows no names or contents.</p>
-    <p class="note">These are electronic signatures captured and recorded by the Works Beyond client portal. They are not certificate based digital signatures or Aadhaar eSign.</p>`;
+    <p class="note">These are electronic signatures captured and recorded by Works Beyond through a secure personal link. They are not certificate based digital signatures or Aadhaar eSign.</p>`;
 
   const { documentHtml } = await import("../pdf/layout");
   const { renderPdf } = await import("../pdf/render");
@@ -145,7 +145,7 @@ export async function buildSignedPdf(requestId: string) {
   out.setTitle(`${r.document.title} (signed)`);
   out.setSubject(`${typeLabel} ${r.document.reference}, signed under ${r.reference}`);
   out.setKeywords([r.reference, r.document.reference, "electronically signed"]);
-  out.setProducer("Works Beyond client portal");
+  out.setProducer("Works Beyond");
   out.setCreator("Works Beyond");
   const bytes = await out.save();
   return { bytes, pages: out.getPageCount() };

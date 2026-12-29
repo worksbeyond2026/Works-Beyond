@@ -1,4 +1,5 @@
 import "server-only";
+import { issueEmailLink } from "../links/issue";
 import { z } from "zod";
 import { Prisma } from "@/portal/generated/prisma/client";
 import { db } from "../db";
@@ -9,11 +10,10 @@ import { optionalText, parse } from "../validation";
 import { formatMoney, parseMoney } from "../money";
 import { putFile, readFile } from "../storage";
 import { getBusinessProfile } from "../settings/service";
-import { applyConfirmedPayment, applyProcessedRefund, lockInvoice, notifyAdminsOfPayment } from "../billing/ledger";
+import { applyConfirmedPayment, applyProcessedRefund, billingContacts, lockInvoice, notifyAdminsOfPayment } from "../billing/ledger";
 import { balanceOf, manualMethods, needsReference } from "../billing/types";
 import { todayIST } from "../billing/service";
 import { queueEmail } from "../email/send";
-import { env } from "../env";
 import {
   capturePayment, createOrder, fetchPayment, fetchRefund, orderPayments, razorpayStatus, refundPayment, verifyCheckoutSignature, verifyWebhookSignature,
   RazorpayError, type RazorpayConfig, type RzpPayment,
@@ -108,13 +108,9 @@ export async function reviewPayment(actor: Actor | null, paymentId: string, raw:
     if (p.status !== "SUBMITTED") throw new AppError("CONFLICT", "This payment has already been reviewed.");
     if (v.decision === "reject") {
       await tx.payment.update({ where: { id: paymentId }, data: { status: "REJECTED", reviewedById: actor.userId, reviewedAt: new Date(), rejectReason: v.reason } });
-      if (p.submittedById) {
-        const c = await tx.clientContact.findFirst({ where: { userId: p.submittedById, clientId: p.clientId }, select: { name: true, email: true } });
-        if (c) {
-          const key = `payment-rejected:${p.id}`;
-          await tx.notification.create({ data: { userId: p.submittedById, kind: "payment.rejected", title: `Payment not confirmed: ${money(p.amountMinor, p.currency)}`, body: v.reason.slice(0, 140), href: `/portal/invoices/${inv.id}`, dedupeKey: key } });
-          await queueEmail(tx, { template: "payment.rejected", to: c.email, clientId: p.clientId, dedupeKey: key, data: { name: c.name, invoice: inv.number!, amount: money(p.amountMinor, p.currency), reason: v.reason, url: `${env.PORTAL_URL}/portal/invoices/${inv.id}` } });
-        }
+      for (const c of await billingContacts(tx, p.clientId)) {
+        const key = `payment-rejected:${p.id}:${c.id}`;
+        await queueEmail(tx, { template: "payment.rejected", to: c.email, clientId: p.clientId, dedupeKey: key, data: { name: c.name, invoice: inv.number!, amount: money(p.amountMinor, p.currency), reason: v.reason, url: c.contactId ? await issueEmailLink(tx, { clientId: p.clientId, contactId: c.contactId, purpose: "INVOICE", targetId: inv.id }) : null } });
       }
       await audit(actor, { action: "payment.rejected", entityType: "Invoice", entityId: inv.id, clientId: inv.clientId, details: { paymentId, reason: v.reason } }, tx);
       return { confirmed: false };

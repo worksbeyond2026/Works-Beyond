@@ -42,10 +42,8 @@ export async function evaluateProjectStart(projectId: string) {
     if (client.status === "ARCHIVED" || client.status === "INACTIVE") return;
     await tx.project.update({ where: { id: projectId }, data: { status: "IN_PROGRESS", startedAt: new Date(), version: { increment: 1 } } });
     await audit(null, { action: "project.started", entityType: "Project", entityId: projectId, clientId: row.client_id, details: { rules: c.rules.map((r) => r.key) } }, tx);
-    await notifyClient(tx, row.client_id, {
-      kind: "project.started", title: `${row.name} has started`, body: "Everything we needed is in place. Work is under way.", href: `/portal/projects/${projectId}`, key: `project:${projectId}:started`,
-      email: { subject: `${row.name} has started`, heading: "Your project has started", intro: `everything we needed to begin ${row.name} is in place, so work is now under way. You can follow milestones and updates in your portal.`, cta: "Follow the project" },
-    });
+    await notifyClient(tx, row.client_id, { key: `project:${projectId}:started`,
+      email: { subject: `${row.name} has started`, heading: "Your project has started", intro: `everything we needed to begin ${row.name} is in place, so work is now under way. We will keep you updated on WhatsApp.`, cta: "Follow the project" } });
     await notifyAdmins(tx, { kind: "project.started", title: `${row.name} started automatically`, body: c.rules.map((r) => r.label).join(" · "), href: `/admin/projects/${projectId}`, key: `project:${projectId}:started`, clientId: row.client_id });
   });
 }
@@ -82,10 +80,8 @@ export async function onProjectCompleted(tx: Tx, actor: Actor, projectId: string
   const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { name: true, clientId: true, feedback: { select: { id: true } } } });
   await audit(actor, { action: "project.completed", entityType: "Project", entityId: projectId, clientId: p.clientId }, tx);
   const ask = !p.feedback;
-  await notifyClient(tx, p.clientId, {
-    kind: "project.completed", title: `${p.name} is complete`, body: ask ? "Thank you. Tell us how it went." : "Thank you for working with us.", href: `/portal/projects/${projectId}${ask ? "#feedback" : ""}`, key: `project:${projectId}:completed:${completions}`,
-    email: { subject: `${p.name} is complete`, heading: "Your project is complete", intro: `${p.name} is now complete. Thank you for working with Works Beyond.${ask ? " We would value two minutes of honest feedback: what went well and what we could do better." : ""} Your files, documents and invoices stay available in your portal.`, cta: ask ? "Share feedback" : "Open the project" },
-  });
+  await notifyClient(tx, p.clientId, { key: `project:${projectId}:completed:${completions}`,
+    email: { subject: `${p.name} is complete`, heading: "Your project is complete", intro: `${p.name} is now complete. Thank you for working with Works Beyond.${ask ? " We would value two minutes of honest feedback: what went well and what we could do better." : ""} If you need any of your files, documents or invoices again, message us on WhatsApp.`, cta: ask ? "Share feedback" : "Open the project" } });
   if (ask) await enqueueJob(tx, { type: "project.feedback_reminder", payload: { projectId }, runAt: new Date(Date.now() + 5 * 86_400_000), dedupeKey: `project.feedback_reminder:${projectId}` });
 }
 
@@ -94,10 +90,8 @@ export async function feedbackReminder(projectId: string) {
   await db.$transaction(async (tx) => {
     const p = await tx.project.findUnique({ where: { id: projectId }, select: { name: true, status: true, clientId: true, feedback: { select: { id: true } } } });
     if (!p || p.status !== "COMPLETED" || p.feedback) return;
-    await notifyClient(tx, p.clientId, {
-      kind: "project.feedback", title: `How did ${p.name} go?`, href: `/portal/projects/${projectId}#feedback`, key: `project:${projectId}:feedback-reminder`,
-      email: { subject: `A quick question about ${p.name}`, heading: "How did we do?", intro: `if you have two minutes, we would value your feedback on ${p.name}. It goes only to the Works Beyond team and helps us improve.`, cta: "Share feedback" },
-    });
+    await notifyClient(tx, p.clientId, { key: `project:${projectId}:feedback-reminder`,
+      email: { subject: `A quick question about ${p.name}`, heading: "How did we do?", intro: `if you have two minutes, we would value your feedback on ${p.name}. It goes only to the Works Beyond team and helps us improve.`, cta: "Share feedback" } });
   });
 }
 

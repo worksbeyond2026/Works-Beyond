@@ -75,7 +75,7 @@ export function ActivityForm({ clientId, assets, back, assetId }: { clientId: st
         { name: "action", label: "What you did", type: "textarea", rows: 2, maxLength: 2000 },
         { name: "outcome", label: "Outcome", maxLength: 1000 },
         { name: "nextAction", label: "Next step", maxLength: 500 },
-        { name: "clientVisible", label: "Show this to the client in their portal and care reports", type: "checkbox", value: "on" },
+        { name: "clientVisible", label: "Show this to the client in care reports", type: "checkbox", value: "on" },
         { name: "confirm", label: "I confirm this work was actually performed", type: "checkbox" },
       ]}
       extra={<FileUploader purpose="care" targetId={clientId} maxMb={25} mode="attach" label="Attach evidence (optional)" />} />

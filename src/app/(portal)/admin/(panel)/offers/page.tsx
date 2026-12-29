@@ -61,7 +61,7 @@ export default async function OffersPage({ searchParams }: { searchParams: Promi
           })}
         </ul>
       ) : (
-        <div className="card"><EmptyState title="Nothing here yet" body="Create a proposal for narrative scope and pricing, or a quotation for itemised pricing. Clients review and accept them in their portal." action={<Link href="/admin/offers/new?kind=QUOTATION" className="btn btn-dark">New quotation</Link>} /></div>
+        <div className="card"><EmptyState title="Nothing here yet" body="Create a proposal for narrative scope and pricing, or a quotation for itemised pricing. Clients review and accept them by secure link." action={<Link href="/admin/offers/new?kind=QUOTATION" className="btn btn-dark">New quotation</Link>} /></div>
       )}
       {pages > 1 ? (
         <nav aria-label="Pagination" className="mt-5 flex items-center justify-between">

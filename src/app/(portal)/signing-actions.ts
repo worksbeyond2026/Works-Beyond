@@ -8,8 +8,8 @@ import { fail, str, type FormState } from "@/portal/server/forms/echo";
 import { toActionError } from "@/portal/server/errors";
 import { kickJobs } from "@/portal/server/jobs/kick";
 
-/** Shared by the client portal and the admin countersign panel. Each checks the signer's own session. */
-const paths = (id: string) => { revalidatePath(`/portal/signatures/${id}`); revalidatePath(`/admin/signatures/${id}`); };
+/** The admin countersign panel. Each action checks the signer's own session. */
+const paths = (id: string) => { revalidatePath(`/admin/signatures/${id}`); };
 
 export async function startSigningAction(id: string) {
   try {

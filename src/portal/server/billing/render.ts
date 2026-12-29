@@ -51,13 +51,13 @@ export function invoiceMarkup(s: InvoiceSnapshot) {
   const p = s.payment;
   out.push("## How to pay", "");
   const ways: string[] = [];
-  if (p.razorpay) ways.push("- **Online:** open this invoice in your Works Beyond client portal and choose Pay online (cards, UPI, net banking and wallets through Razorpay).");
+  if (p.razorpay) ways.push("- **Online:** open the secure link we send you for this invoice and choose Pay online (cards, UPI, net banking and wallets through Razorpay).");
   if (p.manual) {
     if (p.upiId) ways.push(`- **UPI:** ${p.upiId}`);
     if (p.bank && (p.bank.accountNumber || p.bank.bankName)) {
       ways.push(`- **Bank transfer:** ${[p.bank.accountName && `account name ${p.bank.accountName}`, p.bank.bankName, p.bank.accountNumber && `account ${p.bank.accountNumber}`, p.bank.ifsc && `IFSC ${p.bank.ifsc}`].filter(Boolean).join(", ")}`);
     }
-    ways.push("- After paying by UPI, bank transfer or cheque, tell us in your client portal with the amount and the transaction reference, so we can match it.");
+    ways.push("- After paying by UPI, bank transfer or cheque, tell us through the invoice link, on WhatsApp or by email with the amount and the transaction reference, so we can match it.");
   }
   out.push(...ways, "");
   if (p.manual && p.instructions?.trim()) out.push(prose(p.instructions), "");

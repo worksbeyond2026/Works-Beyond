@@ -65,7 +65,7 @@ export async function adminReply(actor: Actor | null, id: string, raw: unknown) 
     const m = await tx.supportMessage.create({ data: { requestId: id, authorId: actor.userId, authorRole: "ADMIN", authorName: "Works Beyond", body: v.body }, select: { id: true } });
     await attach(tx, actor, m.id, v.fileIds, r.clientId);
     await tx.supportRequest.update({ where: { id }, data: { status: v.status, lastMessageAt: new Date(), resolvedAt: v.status === "RESOLVED" ? new Date() : null } });
-    await notifyClient(tx, r.clientId, { kind: "support.reply", title: `Reply on ${r.reference}: ${r.subject}`, body: v.body.slice(0, 140), href: `/portal/support/${id}`, key: `support-msg:${m.id}`, email: { subject: `Re: ${r.reference} ${r.subject}`, heading: v.status === "RESOLVED" ? "We have resolved your request" : "We replied to your request", intro: `there is a reply to your request ${r.reference}.${v.status === "RESOLVED" ? " If anything is still not right, reply and it opens again." : ""}`, quote: v.body, cta: "Read and reply" } });
+    await notifyClient(tx, r.clientId, { key: `support-msg:${m.id}`, email: { subject: `Re: ${r.reference} ${r.subject}`, heading: v.status === "RESOLVED" ? "We have resolved your request" : "We replied to your request", intro: `there is a reply to your request ${r.reference}.${v.status === "RESOLVED" ? " If anything is still not right, reply and it opens again." : ""}`, quote: v.body, cta: "Read and reply" } });
     await audit(actor, { action: "support.replied", entityType: "SupportRequest", entityId: id, clientId: r.clientId, details: { status: v.status } }, tx);
   });
 }
@@ -78,7 +78,7 @@ export async function setRequestStatus(actor: Actor | null, id: string, raw: unk
     if (r.status === "CLOSED" && v.status !== "CLOSED") throw new AppError("CONFLICT", "A closed request stays closed. The client can open a new one.");
     if (v.projectId && !(await tx.project.findFirst({ where: { id: v.projectId, clientId: r.clientId }, select: { id: true } }))) throw new AppError("INVALID", "Choose one of this client's projects.");
     await tx.supportRequest.update({ where: { id }, data: { status: v.status, projectId: v.projectId ?? r.projectId, resolvedAt: v.status === "RESOLVED" ? new Date() : v.status === "CLOSED" ? r.resolvedAt : null, closedAt: v.status === "CLOSED" ? new Date() : null } });
-    if (v.status !== r.status && (v.status === "RESOLVED" || v.status === "CLOSED")) await notifyClient(tx, r.clientId, { kind: "support.status", title: `${v.status === "RESOLVED" ? "Resolved" : "Closed"}: ${r.subject}`, href: `/portal/support/${id}`, key: `support:${id}:${v.status}:${Date.now()}` });
+    if (v.status !== r.status && (v.status === "RESOLVED" || v.status === "CLOSED")) await notifyClient(tx, r.clientId, { key: `support:${id}:${v.status}:${Date.now()}` });
     await audit(actor, { action: "support.status", entityType: "SupportRequest", entityId: id, clientId: r.clientId, details: { from: r.status, to: v.status } }, tx);
   });
 }

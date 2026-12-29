@@ -55,8 +55,8 @@ test("job tick needs the cron secret", async () => {
 });
 
 test("pages send strict security headers with a fresh nonce", async () => {
-  const a = await agent().get("/sign-in");
-  const b = await agent().get("/sign-in");
+  const a = await agent().get("/admin/sign-in");
+  const b = await agent().get("/admin/sign-in");
   const csp = a.headers.get("content-security-policy");
   assert.match(csp, /script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
   assert.match(csp, /frame-ancestors 'none'/);
@@ -73,7 +73,8 @@ test("signed out visitors are sent to sign in", async () => {
   const anon = agent();
   assert.match((await anon.get("/admin")).location, /\/admin\/sign-in$/);
   assert.match((await anon.get("/admin/clients")).location, /\/admin\/sign-in$/);
-  assert.match((await anon.get("/portal")).location, /\/sign-in$/);
+  // The old client portal, sign in and invitation pages are gone.
+  for (const p of ["/portal", "/portal/invoices", "/sign-in", "/invite/" + "x".repeat(43)]) assert.equal((await anon.get(p)).status, 404, `${p} is gone`);
   // A forged cookie passes the optimistic check but not the server check.
   const forged = await anon.get("/admin/clients", { cookie: "wbp.session_token=forged.value" });
   assert.ok([303, 307].includes(forged.status) && /\/admin\/sign-in/.test(forged.location ?? ""), `got ${forged.status}`);
@@ -147,10 +148,13 @@ test("the admin can change the password, stays signed in, and other devices are 
   assert.equal((await admin.get("/admin")).status, 200);
 });
 
-test("email codes are never sent to admins", async () => {
+test("there is no client sign in: email codes are switched off for everyone", async () => {
   const since = new Date();
-  const r = await agent("203.0.113.3").post("/api/auth/email-otp/send-verification-otp", { email: ADMIN.email, type: "sign-in" });
-  assert.equal(r.status, 200, "same response as for a client");
+  const anon = agent("203.0.113.3");
+  const send = await anon.post("/api/auth/email-otp/send-verification-otp", { email: ADMIN.email, type: "sign-in" });
+  assert.ok(send.status >= 400, `sending a code returned ${send.status}`);
+  const signIn = await anon.post("/api/auth/sign-in/email-otp", { email: ADMIN.email, otp: "123456" });
+  assert.ok(signIn.status >= 400, `signing in with a code returned ${signIn.status}`);
   await new Promise((res) => setTimeout(res, 800));
   assert.equal((await mailsFor(ADMIN.email, since)).length, 0);
 });
@@ -208,63 +212,49 @@ test("admin registers clients in the browser, with duplicate protection", async 
   await ctx.close();
 });
 
-let inviteUrl;
-test("the invitation email arrives and opening it does not use it up", async () => {
-  const mail = await waitForMail("asha@alpha.example.test", startedAt, (m) => /portal/i.test(m.subject));
-  inviteUrl = mail.text.match(/https?:\/\/\S+\/invite\/[A-Za-z0-9_-]+/)[0];
-  assert.ok(mail.html.includes("Alpha Test Studio"));
-  const anon = agent();
-  assert.match((await anon.get(new URL(inviteUrl).pathname)).text, /Activate my portal/);
-  assert.match((await anon.get(new URL(inviteUrl).pathname)).text, /Activate my portal/, "still valid after two views");
-  assert.match((await anon.get("/invite/" + "x".repeat(43))).text, /not valid/);
-});
-
-test("the client activates the portal and signs in with an email code", async () => {
-  const ctx = await browser.newContext();
-  const page = await ctx.newPage();
-  await page.goto(inviteUrl);
-  await page.click("button:has-text('Activate my portal')");
-  await page.waitForURL(/\/sign-in\?activated=1/);
-  assert.equal(await page.inputValue("#email"), "asha@alpha.example.test");
-
-  const since = new Date();
-  await page.click("button:has-text('Email me a sign in code')");
-  const mail = await waitForMail("asha@alpha.example.test", since, (m) => /code/i.test(m.subject));
-  const code = mail.text.match(/\b\d{6}\b/)[0];
-  await page.fill("#code", code);
-  await page.click("button:has-text('Sign in')");
-  await page.waitForURL(`${BASE}/portal`);
-  assert.ok(await shown(page, "text=Welcome, Asha."));
-  assert.ok(await shown(page, "text=Alpha Test Studio"));
-  await ctx.close();
-
-  // Used invitation.
-  assert.match((await agent().get(new URL(inviteUrl).pathname)).text, /Already activated/);
-  // Admin was notified in app and by email.
-  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, startedAt, (m) => /activated/i.test(m.subject));
-  assert.match((await admin.get("/admin/notifications")).text, /Asha Alpha activated the portal/);
-});
-
-const clientA = agent("203.0.113.20");
-test("a client sees only their own company and cannot reach the admin panel", async () => {
-  const since = new Date();
-  await clientA.post("/api/auth/email-otp/send-verification-otp", { email: "asha@alpha.example.test", type: "sign-in" });
-  const code = (await waitForMail("asha@alpha.example.test", since, (m) => /code/i.test(m.subject))).text.match(/\b\d{6}\b/)[0];
-  assert.equal((await clientA.post("/api/auth/sign-in/email-otp", { email: "asha@alpha.example.test", otp: code })).status, 200);
-
-  const home = await clientA.get("/portal/company");
-  assert.equal(home.status, 200);
-  assert.match(home.text, /Alpha Test Studio/);
-  assert.doesNotMatch(home.text, /Beta Test Foods|bala@beta/);
-  assert.doesNotMatch(home.text, /Internal notes/);
-
-  for (const p of ["/admin", "/admin/clients", `/admin/clients/${ids.b}`, `/admin/clients/${ids.a}`]) {
-    const r = await clientA.get(p);
+test("contacts have no accounts: registering a client sends nothing until the owner welcomes them", async () => {
+  await new Promise((res) => setTimeout(res, 800));
+  assert.equal((await mailsFor("asha@alpha.example.test", startedAt)).length, 0, "no invitation email");
+  const rows = await sql("SELECT c.status, c.user_id FROM client_contacts c WHERE c.client_id = ANY($1)", [[ids.a, ids.b]]);
+  assert.ok(rows.length >= 2);
+  for (const r of rows) assert.deepEqual([r.status, r.user_id], ["ACTIVE", null], "a contact is active without any account");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM users WHERE role = 'CLIENT'"))[0].n, 0, "no client user accounts");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM client_invitations"))[0].n, 0, "no invitations");
+  // An admin page is never reachable without the admin's own session.
+  for (const p of ["/admin", "/admin/clients", `/admin/clients/${ids.a}`]) {
+    const r = await agent("203.0.113.20").get(p);
     assert.ok([303, 307].includes(r.status) && /\/admin\/sign-in/.test(r.location ?? ""), `${p} gave ${r.status}`);
   }
-  // A client session cannot create a password or a second factor for itself.
-  assert.ok((await clientA.post("/api/auth/two-factor/enable", { password: "whatever-long" })).status >= 400);
 });
+
+/** The newest secure link in an email to `to` since `since` whose subject matches. */
+const LINK_RE = /https?:\/\/[^\s)"<>]+\/l\/[A-Za-z0-9_-]{43}/;
+async function mailLink(to, since, match) {
+  const m = await waitForMail(to, since, match);
+  const u = m.text.match(LINK_RE);
+  assert.ok(u, `no secure link in "${m.subject}"`);
+  return u[0];
+}
+const linkPath = (url) => new URL(url).pathname;
+/** Each client browser gets its own address, as real visitors do (link pages are rate limited per address). */
+let visitorNo = 100;
+const visitorIp = () => `198.18.0.${visitorNo++}`;
+/** A browser context whose requests to the app (only) carry its own visitor address. */
+async function visitorContext() {
+  const ctx = await browser.newContext();
+  const ip = visitorIp();
+  await ctx.route(`${BASE}/**`, (route) => route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }));
+  return ctx;
+}
+async function linkPage() {
+  const ctx = await visitorContext();
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("dialog", (d) => d.accept());
+  return { ctx, page, errors };
+}
 
 /* ─── Phase 2: services and projects ─────────────────────────────────────── */
 
@@ -276,6 +266,15 @@ async function adminPage() {
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   return { ctx, page, errors };
 }
+
+/** The owner creates a link for one record from the client's page, for the given contact, and reads it back. */
+async function adminLink(page, clientId, what, contactId) {
+  await page.goto(`${BASE}/admin/clients/${clientId}?send=${what}#links`);
+  await page.selectOption("#ln-contact", contactId);
+  await page.click("button:has-text('Create link')");
+  return (await page.locator("code", { hasText: "/l/" }).first().textContent()).trim();
+}
+const contactId = async (email) => (await sql("SELECT id FROM client_contacts WHERE email = $1", [email]))[0].id;
 
 test("files reach a client by a secure link, and the link opens nothing else", async () => {
   // A file of client A (stored in the database, as on a server without R2).
@@ -389,7 +388,7 @@ test("the service catalogue has the eight website services and takes real prices
   await ctx.close();
 });
 
-test("projects follow their rules, and clients see only their own visible work", async () => {
+test("projects follow their rules, and only shared updates reach the client", async () => {
   const { ctx, page, errors } = await adminPage();
   // Create a project for Alpha. Bad dates are refused and the form keeps its values.
   await page.goto(`${BASE}/admin/projects/new?clientId=${ids.a}`);
@@ -413,10 +412,6 @@ test("projects follow their rules, and clients see only their own visible work",
     await page.waitForSelector(`li:has-text("${title}")`);
   }
 
-  // A draft is invisible to the client.
-  assert.equal((await clientA.get(`/portal/projects/${ids.pa}`)).status, 404);
-  assert.doesNotMatch((await clientA.get("/portal/projects")).text, /Alpha website/);
-
   async function moveTo(label) {
     await page.selectOption("#pstatus", { label });
     await page.click("button:has-text('Update status')");
@@ -434,7 +429,7 @@ test("projects follow their rules, and clients see only their own visible work",
   await moveTo("Completed");
   await page.waitForSelector("text=Finish the remaining 2 milestones");
 
-  // Updates: internal stays internal; shared ones reach the client by email and in app.
+  // Updates: internal stays internal; shared ones reach the client by email (there is no client app).
   const since = new Date();
   await page.fill("#up-title", "Internal pricing note");
   await page.fill("#up-body", "Margin is tight on this one.");
@@ -450,12 +445,10 @@ test("projects follow their rules, and clients see only their own visible work",
   assert.match(mail.html, /Alpha website/);
   assert.equal((await mailsFor("asha@alpha.example.test", since)).filter((m) => /Internal pricing/.test(m.subject)).length, 0);
 
-  const view = await clientA.get(`/portal/projects/${ids.pa}`);
-  assert.equal(view.status, 200);
-  assert.match(view.text, /Homepage design ready/);
-  assert.doesNotMatch(view.text, /Internal pricing note|Margin is tight/);
-  assert.match((await clientA.get("/portal/notifications")).text, /Homepage design ready/);
-  assert.equal((await clientA.get("/api/notifications/unread")).json.unread, 1);
+  assert.match(mail.text, /Please review the homepage design/);
+  assert.doesNotMatch(mail.html + mail.text, /Margin is tight|portal/i, "nothing internal, and no portal to point to");
+  assert.match(mail.text, /WhatsApp/, "the client is pointed to WhatsApp");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.role <> 'ADMIN'"))[0].n, 0, "no client in app notifications");
 
   // Finish the milestones, then completion is allowed.
   for (let i = 0; i < 2; i++) {
@@ -475,8 +468,6 @@ test("projects follow their rules, and clients see only their own visible work",
   await page.selectOption("#pstatus", { label: "Planning" });
   await page.click("button:has-text('Update status')");
   await page.waitForSelector("text=Status updated.");
-  assert.equal((await clientA.get(`/portal/projects/${ids.pb}`)).status, 404);
-  assert.doesNotMatch((await clientA.get("/portal/projects")).text, /Beta app/);
 
   assert.deepEqual(errors, [], "no browser or CSP errors");
   await ctx.close();
@@ -546,14 +537,10 @@ test("meetings send calendar invitations, and a reschedule updates the same even
   assert.ok(moved.calendar.content.includes(`UID:${uid}`));
   assert.match(moved.calendar.content, /SEQUENCE:1/);
 
-  // The client sees it, with the calendar file; Beta's meeting stays invisible to them.
-  assert.match((await clientA.get("/portal/meetings")).text, /Discovery call/);
-  const mine = await clientA.get(`/portal/meetings/${ids.ma}`);
-  assert.equal(mine.status, 200);
-  assert.match(mine.text, /Join the call/);
-  const cal = await clientA.get(`/api/meetings/${ids.ma}/ics`);
-  assert.equal(cal.status, 200);
-  assert.match(cal.headers.get("content-type"), /text\/calendar/);
+  // The calendar file reaches the client in the email itself; the download address is the admin's only.
+  assert.match(moved.text, /meet\.google\.com\/abc-defg-hij/);
+  assert.equal((await agent("203.0.113.20").get(`/api/meetings/${ids.ma}/ics`)).status, 401);
+  assert.equal((await admin.get(`/api/meetings/${ids.ma}/ics`)).status, 200);
 
   await page.goto(`${BASE}/admin/meetings/new?clientId=${ids.b}`);
   await page.fill("#title", "Beta kickoff");
@@ -562,9 +549,7 @@ test("meetings send calendar invitations, and a reschedule updates the same even
   await page.click("button:has-text('Schedule and send invitations')");
   await page.waitForURL(/scheduled=1/);
   ids.mb = new URL(page.url()).pathname.split("/").pop();
-  assert.equal((await clientA.get(`/portal/meetings/${ids.mb}`)).status, 404);
-  assert.equal((await clientA.get(`/api/meetings/${ids.mb}/ics`)).status, 404);
-  assert.doesNotMatch((await clientA.get("/portal/meetings")).text, /Beta kickoff/);
+  assert.equal((await mailsFor("asha@alpha.example.test", since2)).filter((m) => /Beta kickoff/.test(m.subject)).length, 0, "Beta's meeting never reaches Alpha");
 
   // Cancelling sends a calendar cancellation.
   const since3 = new Date();
@@ -580,7 +565,7 @@ test("meetings send calendar invitations, and a reschedule updates the same even
   await ctx.close();
 });
 
-test("meeting notes become a summary PDF the client sees only after review", async () => {
+test("meeting notes become a summary PDF the client gets only after review", async () => {
   // The meeting happened: move it into the past.
   await sql("UPDATE meetings SET starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' WHERE id = $1", [ids.ma]);
   const { ctx, page, errors } = await adminPage();
@@ -604,24 +589,22 @@ test("meeting notes become a summary PDF the client sees only after review", asy
   assert.equal(await page.locator("text=Secret margin note").count(), 0, "internal notes never reach documents");
   await pdfReady(page);
 
-  // Not shared yet: the client cannot see or download it.
-  const [v1] = await sql("SELECT id, page_count, body FROM document_versions WHERE document_id = $1 AND version = 1", [ids.da]);
+  // Not shared yet: nothing reaches the client, and the PDF needs the admin's session.
+  const [v1] = await sql("SELECT dv.id, dv.page_count, dv.body, f.sha256 FROM document_versions dv JOIN stored_files f ON f.id = dv.file_id WHERE dv.document_id = $1 AND dv.version = 1", [ids.da]);
   assert.doesNotMatch(v1.body, /Secret margin/);
-  assert.doesNotMatch((await clientA.get("/portal/documents")).text, /Meeting summary/);
-  assert.equal((await clientA.get(`/api/documents/${v1.id}/pdf`)).status, 404);
+  assert.equal((await agent("203.0.113.20").get(`/api/documents/${v1.id}/pdf`)).status, 401);
 
   const since = new Date();
   await page.click("button:has-text('Share with the client')");
   await page.waitForSelector("text=Shared with the client.");
-  await waitForMail("asha@alpha.example.test", since, (m) => /Meeting summary: Discovery call/.test(m.subject));
-  assert.match((await clientA.get("/portal/documents")).text, /Meeting summary: Discovery call/);
-
-  const res = await fetch(`${BASE}/api/documents/${v1.id}/pdf`, { headers: { cookie: clientA.cookieHeader(), "x-forwarded-for": "203.0.113.20" } });
+  // The email carries a secure link to this exact PDF.
+  const pdfLink = await mailLink("asha@alpha.example.test", since, (m) => /Meeting summary: Discovery call/.test(m.subject));
+  const res = await fetch(`${BASE}/api/links/${pdfLink.split("/l/")[1]}/file`, { headers: { "x-forwarded-for": "203.0.113.20" } });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "application/pdf");
   const bytes = new Uint8Array(await res.arrayBuffer());
   assert.equal(Buffer.from(bytes.slice(0, 5)).toString(), "%PDF-");
-  assert.equal(createHash("sha256").update(bytes).digest("hex"), res.headers.get("x-content-sha256"), "served bytes match the stored fingerprint");
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), v1.sha256, "served bytes match the stored fingerprint");
   if (process.env.SCREENSHOTS) { const fs = await import("node:fs/promises"); await fs.mkdir("test-results", { recursive: true }); await fs.writeFile("test-results/meeting-summary.pdf", bytes); }
   const pdf = await PDFDocument.load(bytes);
   assert.equal(pdf.getTitle(), "Meeting summary: Discovery call");
@@ -635,14 +618,8 @@ test("meeting notes become a summary PDF the client sees only after review", asy
   await page.waitForURL(/saved=1/);
   await pdfReady(page, 45_000, 2);
   const [v2] = await sql("SELECT id FROM document_versions WHERE document_id = $1 AND version = 2", [ids.da]);
-  assert.equal((await clientA.get(`/api/documents/${v2.id}/pdf`)).status, 404, "unshared version is hidden");
-  assert.equal((await clientA.get(`/api/documents/${v1.id}/pdf`)).status, 200);
+  assert.equal((await fetch(`${BASE}/api/links/${pdfLink.split("/l/")[1]}/file`, { headers: { "x-forwarded-for": "203.0.113.20" } })).status, 200, "the shared version's link keeps working");
   assert.equal((await admin.get(`/api/documents/${v2.id}/pdf`)).status, 200);
-
-  // The client's meeting page shows the outcome and action items, never internal notes.
-  const view = await clientA.get(`/portal/meetings/${ids.ma}`);
-  assert.match(view.text, /Share brand assets/);
-  assert.doesNotMatch(view.text, /Secret margin/);
 
   // Issued records cannot be changed underneath: versions, template versions and file bytes are immutable.
   await assert.rejects(sql("UPDATE document_versions SET body = 'x' WHERE id = $1", [v1.id]), /immutable/);
@@ -710,22 +687,12 @@ test("templates version safely, and PDFs handle long, incomplete and hostile con
   assert.equal(short.page_count, 1);
   assert.match(short.body, /Beta Test Foods/);
 
-  // Archived documents disappear from the client's list; Beta's documents never reach Alpha.
-  assert.doesNotMatch((await clientA.get("/portal/documents")).text, /Beta Test Foods|Long test/);
   assert.deepEqual(errors, [], "no browser or CSP errors");
   await ctx.close();
 });
 
 /* ─── Phase 4: proposals and quotations ──────────────────────────────────── */
 
-async function clientPage() {
-  const ctx = await browser.newContext({ extraHTTPHeaders: { cookie: clientA.cookieHeader() } });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  return { ctx, page, errors };
-}
 const confirmDialogs = (page) => page.on("dialog", (d) => d.accept());
 const rejects = async (q, params, re) => { await assert.rejects(sql(q, params), re); };
 
@@ -759,7 +726,6 @@ test("quotations are priced on the server, sent as frozen versions and accepted 
   ids.qa = new URL(page.url()).pathname.split("/").pop();
   const [{ reference }] = await sql("SELECT reference FROM offers WHERE id = $1", [ids.qa]);
   assert.match(reference, /^WB-Q-\d+/);
-  assert.equal((await clientA.get(`/portal/offers/${ids.qa}`)).status, 404, "a draft is invisible to the client");
 
   // A catalogue package is copied in by value, then a custom line with awkward numbers.
   await page.selectOption("#add-package", { label: "Starter website · ₹25,000" });
@@ -789,9 +755,11 @@ test("quotations are priced on the server, sent as frozen versions and accepted 
   for (const s of ["₹25,000", "₹1,800", "minus ₹500", "₹31,034", "Optional extras", "Logo refresh", "Advance", "₹15,517"]) assert.ok(preview.includes(s), `preview shows ${s}`);
   const since = new Date();
   await page.click("button:has-text('Send quotation')");
-  await page.waitForSelector("text=Sent. The client has been emailed.");
+  await page.waitForSelector("text=Sent. The client has been emailed a secure link.");
   const mail = await waitForMail("asha@alpha.example.test", since, (m) => m.subject.includes(reference));
   assert.match(mail.subject, /^Quotation: /);
+  const quoteLink = mail.text.match(LINK_RE)?.[0];
+  assert.ok(quoteLink, "the quotation email carries the client's own secure link");
   let [v1] = await sql("SELECT status, one_time_total_minor::text AS total, content_hash, snapshot FROM offer_versions WHERE offer_id = $1 AND version = 1", [ids.qa]);
   assert.equal(v1.total, "3103400", "total stored in paise, computed on the server");
   const tax = v1.snapshot.oneTime.tax.reduce((a, t) => a + Number(t.amountMinor), 0);
@@ -803,9 +771,9 @@ test("quotations are priced on the server, sent as frozen versions and accepted 
   await rejects("UPDATE offer_versions SET one_time_total_minor = 1 WHERE offer_id = $1", [ids.qa], /immutable/);
   await rejects("DELETE FROM offer_versions WHERE offer_id = $1", [ids.qa], /cannot be deleted/);
 
-  // The client opens it (marking it viewed) and keeps that tab open.
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal/offers/${ids.qa}`);
+  // The client opens the link (marking it viewed) and keeps that tab open.
+  const c = await linkPage();
+  await c.page.goto(quoteLink);
   const seen = await c.page.textContent("main");
   for (const s of ["₹31,034", "Starter website", "Version 1".toLowerCase()]) assert.ok(seen.toLowerCase().includes(s.toLowerCase()), `client sees ${s}`);
   assert.ok(!seen.includes("Margin note"));
@@ -818,7 +786,7 @@ test("quotations are priced on the server, sent as frozen versions and accepted 
   await page.click("button:has-text('Save draft')");
   await page.waitForSelector("text=Draft saved.");
   await page.click("button:has-text('Send version 2')");
-  await page.waitForSelector("text=Sent. The client has been emailed.");
+  await page.waitForSelector("text=Sent. The client has been emailed a secure link.");
   const rows = await sql("SELECT version, status, one_time_total_minor::text AS total FROM offer_versions WHERE offer_id = $1 ORDER BY version", [ids.qa]);
   assert.deepEqual(rows.map((r) => [r.version, r.status, r.total]), [[1, "SUPERSEDED", "3103400"], [2, "SENT", "3162400"]]);
 
@@ -853,12 +821,12 @@ test("quotations are priced on the server, sent as frozen versions and accepted 
   assert.deepEqual(c.errors, []);
   await c.ctx.close();
 
-  // The PDFs: one per version, the client may download only the current one.
+  // The PDFs: one per version, and the client's link opens only the current one.
   await page.goto(`${BASE}/admin/offers/${ids.qa}`);
   assert.equal(await page.locator("a:has-text('Edit')").count(), 0, "an accepted quotation cannot be edited");
   await pdfReady(page, 60_000, 2);
-  const dv = await sql("SELECT version, document_version_id AS id FROM offer_versions WHERE offer_id = $1 ORDER BY version", [ids.qa]);
-  const pdf = await fetch(`${BASE}/api/documents/${dv[1].id}/pdf`, { headers: { cookie: clientA.cookieHeader(), "x-forwarded-for": "203.0.113.20" } });
+  const dv = await sql("SELECT v.version, v.document_version_id AS id, dv.file_id FROM offer_versions v JOIN document_versions dv ON dv.id = v.document_version_id WHERE v.offer_id = $1 ORDER BY v.version", [ids.qa]);
+  const pdf = await fetch(`${BASE}/api/documents/${dv[1].id}/pdf`, { headers: { cookie: admin.cookieHeader(), "x-forwarded-for": "203.0.113.1" } });
   assert.equal(pdf.status, 200);
   assert.match(pdf.headers.get("content-disposition"), new RegExp(`${reference}-v2\\.pdf`));
   const bytes = Buffer.from(await pdf.arrayBuffer());
@@ -866,7 +834,10 @@ test("quotations are priced on the server, sent as frozen versions and accepted 
   assert.equal(pdf.headers.get("x-content-sha256"), createHash("sha256").update(bytes).digest("hex"));
   const doc = await PDFDocument.load(bytes);
   assert.match(doc.getTitle() ?? "", /Quotation for Alpha Test Studio/);
-  assert.equal((await clientA.get(`/api/documents/${dv[0].id}/pdf`)).status, 404, "a replaced version is not served to the client");
+  const qt = quoteLink.split("/l/")[1];
+  assert.equal((await agent("203.0.113.20").get(`/api/links/${qt}/files/${dv[1].file_id}`)).status, 200, "the current PDF opens from the link");
+  assert.equal((await agent("203.0.113.20").get(`/api/links/${qt}/files/${dv[0].file_id}`)).status, 404, "a replaced version is not served to the client");
+  assert.equal((await agent("203.0.113.20").get(`/api/documents/${dv[1].id}/pdf`)).status, 401, "the document address itself needs the admin");
   if (process.env.SCREENSHOTS) { const fs = await import("node:fs/promises"); await fs.writeFile("test-results/quotation.pdf", bytes); }
 
   // Turning it into project scope happens once, with the agreed budget.
@@ -886,7 +857,6 @@ test("quotations are priced on the server, sent as frozen versions and accepted 
   assert.match(dup.title, new RegExp(`^Change to ${reference}`));
   assert.equal(dup.parent_offer_id, ids.qa);
   assert.equal(dup.items, 3);
-  assert.equal((await clientA.get(`/portal/offers/${ids.qa2}`)).status, 404);
   assert.deepEqual(errors, [], "no browser or CSP errors");
   await ctx.close();
 });
@@ -913,16 +883,17 @@ test("proposals carry narrative scope, take client questions, expire, and stay p
   await page.click("button:has-text('Save draft')");
   await page.waitForSelector("text=Draft saved.");
   await page.goto(`${BASE}/admin/offers/${ids.pr}`);
+  const prSince = new Date();
   await page.click("button:has-text('Send proposal')");
-  await page.waitForSelector("text=Sent. The client has been emailed.");
+  await page.waitForSelector("text=Sent. The client has been emailed a secure link.");
 
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal/offers/${ids.pr}`);
+  const c = await linkPage();
+  await c.page.goto(await mailLink("asha@alpha.example.test", prSince, (m) => /^Proposal: /.test(m.subject)));
   for (const s of ["Website redesign proposal", "Project overview", "A faster, clearer website", "Five inner pages", "<script>alert(1)</script>"]) assert.ok(await shown(c.page, `text=${s}`), `client sees ${s}`);
   assert.equal(await c.page.locator("main script").count(), 0, "hostile text is shown, never run");
   await c.page.fill("#fb", "Could you add a blog section?");
   await c.page.click("button:has-text('Send to Works Beyond')");
-  await c.page.waitForSelector("text=Sent. We will reply here");
+  await c.page.waitForSelector("text=Sent. We will reply on WhatsApp or email");
   assert.match((await admin.get("/admin/notifications")).text, /Alpha Test Studio commented on WB-PR-/);
   await page.reload();
   assert.ok(await shown(page, "text=Could you add a blog section?"));
@@ -957,15 +928,12 @@ test("proposals carry narrative scope, take client questions, expire, and stay p
   await page.click("button:has-text('Save draft')");
   await page.waitForSelector("text=Draft saved.");
   await page.goto(`${BASE}/admin/offers/${ids.qb}`);
-  // Beta's contact never activated the portal: it is still sent, for a link, and Alpha cannot see it.
+  // Beta's quotation goes to Beta's contacts only.
+  const qbSince = new Date();
   await page.click("button:has-text('Send quotation')");
-  await page.waitForSelector("text=Ready. Send it to the client by link.");
-  for (const id of [ids.qb]) {
-    assert.equal((await clientA.get(`/portal/offers/${id}`)).status, 404);
-  }
-  const list = (await clientA.get("/portal/offers")).text;
-  assert.doesNotMatch(list, /Beta menu app/);
-  assert.match(list, /Website redesign proposal/);
+  await page.waitForSelector("text=Sent. The client has been emailed a secure link.");
+  await waitForMail("bala@beta.example.test", qbSince, (m) => /^Quotation: /.test(m.subject));
+  assert.equal((await mailsFor("asha@alpha.example.test", qbSince)).filter((m) => /Beta menu app/.test(m.subject + m.text)).length, 0, "Alpha never hears of Beta's quotation");
   assert.deepEqual(errors, [], "no browser or CSP errors");
   await ctx.close();
 });
@@ -1017,7 +985,8 @@ test("agreements are signed with drawn and typed signatures, then sealed into a 
   await page.waitForURL(/\/admin\/signatures\/[^/?]+\?sent=1/);
   ids.sr = new URL(page.url()).pathname.split("/").pop();
   const ask = await waitForMail("asha@alpha.example.test", since, (m) => /^Please sign: /.test(m.subject));
-  assert.match(ask.text, /portal\/signatures\//);
+  const signLink = ask.text.match(LINK_RE)?.[0];
+  assert.ok(signLink, "the request carries the signer's own secure link");
   const [req] = await sql("SELECT r.reference, r.document_sha256, f.sha256, r.verification_code FROM signature_requests r JOIN document_versions v ON v.id = r.document_version_id JOIN stored_files f ON f.id = v.file_id WHERE r.id = $1", [ids.sr]);
   assert.equal(req.document_sha256, req.sha256, "the exact PDF is fixed when sent");
 
@@ -1027,10 +996,8 @@ test("agreements are signed with drawn and typed signatures, then sealed into a 
   assert.ok(await shown(page, "text=Locked while out for signature or signed."));
 
   // The client signs by drawing, after a wrong code and the right one.
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal/signatures`);
-  assert.ok(await shown(c.page, "text=Sign now"));
-  await c.page.goto(`${BASE}/portal/signatures/${ids.sr}`);
+  const c = await linkPage();
+  await c.page.goto(signLink);
   assert.ok(await shown(c.page, "text=How we work together"), "the full document is shown for review");
   await c.page.fill("#legalName", "आशा अल्फा");
   assert.ok(await shown(c.page, "text=Typed signatures support Latin letters only"));
@@ -1092,7 +1059,7 @@ test("agreements are signed with drawn and typed signatures, then sealed into a 
   assert.equal(await page.locator("text=2 of 2 signed").count(), 1);
 
   // The sealed PDF: original pages stamped, plus the certificate, with a matching fingerprint.
-  const res = await fetch(`${BASE}/api/signatures/${ids.sr}/pdf`, { headers: { cookie: clientA.cookieHeader(), "x-forwarded-for": "203.0.113.20" } });
+  const res = await fetch(`${BASE}/api/signatures/${ids.sr}/pdf`, { headers: { cookie: admin.cookieHeader(), "x-forwarded-for": "203.0.113.1" } });
   assert.equal(res.status, 200);
   const bytes = Buffer.from(await res.arrayBuffer());
   const [done] = await sql("SELECT signed_sha256, status FROM signature_requests WHERE id = $1", [ids.sr]);
@@ -1102,7 +1069,11 @@ test("agreements are signed with drawn and typed signatures, then sealed into a 
   assert.ok(signed.getPageCount() >= 2, "original page plus the certificate");
   assert.match(signed.getTitle() ?? "", /\(signed\)$/);
   if (process.env.SCREENSHOTS) { const fs = await import("node:fs/promises"); await fs.writeFile("test-results/signed.pdf", bytes); }
-  await waitForMail("asha@alpha.example.test", since, (m) => /^Signed: /.test(m.subject));
+  // The client's copy comes by its own link to the sealed file.
+  const signedLink = await mailLink("asha@alpha.example.test", since, (m) => /^Signed: /.test(m.subject));
+  const copy = await fetch(`${BASE}/api/links/${signedLink.split("/l/")[1]}/file`, { headers: { "x-forwarded-for": "203.0.113.20" } });
+  assert.equal(copy.status, 200);
+  assert.equal(createHash("sha256").update(Buffer.from(await copy.arrayBuffer())).digest("hex"), done.signed_sha256, "the client gets exactly the sealed PDF");
   await rejects("UPDATE signature_requests SET status = 'CANCELLED' WHERE id = $1", [ids.sr], /cannot change status/);
   await rejects("UPDATE signature_requests SET signed_sha256 = repeat('a', 64) WHERE id = $1", [ids.sr], /cannot be replaced/);
 
@@ -1128,13 +1099,17 @@ test("declining stops a request, and uploaded signatures are cleaned and checked
     await page.goto(`${BASE}/admin/signatures/new?documentId=${doc}`);
     await page.uncheck("input[name=includeWorksBeyond]");
     if (opts.noCode) await page.uncheck("input[name=requireEmailCode]");
+    const at = new Date();
     await page.click("button:has-text('Send for signature')");
     await page.waitForURL(/sent=1/);
-    return new URL(page.url()).pathname.split("/").pop();
+    const id = new URL(page.url()).pathname.split("/").pop();
+    links[id] = await mailLink("asha@alpha.example.test", at, (m) => /^Please sign: /.test(m.subject));
+    return id;
   };
+  const links = {};
   const first = await request();
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal/signatures/${first}`);
+  const c = await linkPage();
+  await c.page.goto(links[first]);
   await c.page.click("button:has-text('I cannot sign this')");
   await c.page.fill("#reason", "Our legal name is spelled differently.");
   const since = new Date();
@@ -1146,7 +1121,7 @@ test("declining stops a request, and uploaded signatures are cleaned and checked
 
   // A declined request no longer locks the document, so a fresh request can go out.
   ids.sr2 = await request({ noCode: true });
-  await c.page.goto(`${BASE}/portal/signatures/${ids.sr2}`);
+  await c.page.goto(links[ids.sr2]);
   await c.page.click("button[role=tab]:has-text('Upload')");
   await c.page.setInputFiles("#sig-file", { name: "fake.png", mimeType: "image/png", buffer: Buffer.from("not really an image at all, just text") });
   await c.page.waitForSelector("text=That file is not a PNG or JPEG image.");
@@ -1177,11 +1152,11 @@ test("declining stops a request, and uploaded signatures are cleaned and checked
     const r = await fetch(`${BASE}/api/signatures/${ids.sr2}/pdf`, { headers: { cookie: admin.cookieHeader(), "x-forwarded-for": "203.0.113.1" } });
     const fs = await import("node:fs/promises"); await fs.writeFile("test-results/signed-upload.pdf", Buffer.from(await r.arrayBuffer()));
   }
-  // The evidence view shows the stored image only to the people involved.
+  // The evidence view shows the stored image only to the admin.
   await page.goto(`${BASE}/admin/signatures/${ids.sr2}`);
   const src = await page.getAttribute("img[alt='Signature of Asha Alpha']", "src");
   assert.equal((await agent().get(src)).status, 401);
-  assert.equal((await clientA.get(src)).status, 200);
+  assert.equal((await admin.get(src)).status, 200);
   assert.deepEqual(c.errors, []);
   await c.ctx.close();
   assert.deepEqual(errors, [], "no browser or CSP errors");
@@ -1230,14 +1205,14 @@ test("invoices are numbered only when issued, frozen, and counted as paid only a
   ids.inv1 = new URL(page.url()).pathname.split("/").pop();
   let [inv] = await sql("SELECT number, status, kind FROM invoices WHERE id = $1", [ids.inv1]);
   assert.deepEqual([inv.number, inv.status, inv.kind], [null, "DRAFT", "ADVANCE"], "a draft has no number yet");
-  assert.equal((await clientA.get(`/portal/invoices/${ids.inv1}`)).status, 404, "drafts are invisible to the client");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM client_links WHERE purpose = 'INVOICE' AND target_id = $1", [ids.inv1]))[0].n, 0, "no link exists for a draft");
   await page.goto(`${BASE}/admin/invoices/${ids.inv1}?tab=preview`);
   const preview = await page.textContent("main");
   for (const s of ["Tax invoice", "₹13,400", "₹15,812", "worksbeyond.test@testbank"]) assert.ok(preview.includes(s), `preview shows ${s}`);
 
   const since = new Date();
   await page.click("button:has-text('Issue invoice')");
-  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  await page.waitForSelector("text=The client has been emailed a secure link to view and pay it.");
   [inv] = await sql("SELECT number, status, total_minor::text AS total, tax_minor::text AS tax, issue_date, content_hash, document_id FROM invoices WHERE id = $1", [ids.inv1]);
   assert.match(inv.number, /^WB\/\d{4}-\d{2}\/0001$/);
   assert.deepEqual([inv.status, inv.total, inv.tax], ["ISSUED", "1581200", "241200"]);
@@ -1245,6 +1220,8 @@ test("invoices are numbered only when issued, frozen, and counted as paid only a
   ids.inv1Number = inv.number;
   const mail = await waitForMail("asha@alpha.example.test", since, (m) => m.subject.includes(inv.number));
   assert.match(mail.subject, /₹15,812 due/);
+  ids.inv1Link = mail.text.match(LINK_RE)?.[0];
+  assert.ok(ids.inv1Link, "the invoice email carries a secure link to view and pay");
 
   // Issued means frozen, even directly in the database.
   await rejects("UPDATE invoices SET total_minor = 1 WHERE id = $1", [ids.inv1], /issued invoice cannot be changed/);
@@ -1259,12 +1236,9 @@ test("invoices are numbered only when issued, frozen, and counted as paid only a
   assert.equal(pdf.status, 200);
   assert.match(pdf.headers.get("content-disposition") ?? "", /WB-\d{4}-\d{2}-0001/);
 
-  // The client sees it, with both ways to pay, and tells us about a UPI payment.
-  const c = await clientPage();
-  confirmDialogs(c.page);
-  await c.page.goto(`${BASE}/portal/invoices`);
-  assert.ok((await c.page.textContent("main")).includes(inv.number));
-  await c.page.goto(`${BASE}/portal/invoices/${ids.inv1}`);
+  // The client opens the link, sees both ways to pay, and tells us about a UPI payment.
+  const c = await linkPage();
+  await c.page.goto(ids.inv1Link);
   const seen = await c.page.textContent("main");
   for (const s of ["₹15,812", "worksbeyond.test@testbank", "Pay ₹15,812 online", "Already paid?"]) assert.ok(seen.includes(s), `client sees ${s}`);
   await c.page.fill("#mp-amount", "5000");
@@ -1298,8 +1272,7 @@ test("invoices are numbered only when issued, frozen, and counted as paid only a
   await c.page.click("button:has-text('Tell us about this payment')");
   await c.page.waitForSelector("text=This transaction reference has already been recorded.");
 
-  // The proof is private: the owning client and the admin can open it, nobody signed out can.
-  assert.equal((await clientA.get(`/api/payments/${p1.id}/proof`)).headers.get("content-type"), "image/png");
+  // The proof is private: only the admin can open it.
   assert.equal((await agent().get(`/api/payments/${p1.id}/proof`)).status, 401);
   const proof = await admin.get(`/api/payments/${p1.id}/proof`);
   assert.equal(proof.status, 200);
@@ -1322,7 +1295,7 @@ test("invoices are numbered only when issued, frozen, and counted as paid only a
   await rejects("UPDATE receipts SET amount_minor = 1 WHERE payment_id = $1", [p1.id], /cannot be changed/);
 
   // A second report that the owner cannot find is rejected with a reason the client sees.
-  await c.page.goto(`${BASE}/portal/invoices/${ids.inv1}`);
+  await c.page.goto(ids.inv1Link);
   await c.page.selectOption("#mp-method", "BANK_TRANSFER");
   await c.page.fill("#mp-amount", "1000");
   await c.page.fill("#mp-ref", "NEFT0099887766");
@@ -1362,13 +1335,15 @@ test("invoices are numbered only when issued, frozen, and counted as paid only a
   await page.reload();
   assert.equal(await page.locator("button:has-text('Cancel invoice')").count(), 0, "a credited invoice can no longer be cancelled");
 
-  // Every billing PDF is produced, and the client can download the receipts.
+  // Every billing PDF is produced, and the client downloads receipts and credit notes from the invoice link.
   const docs = (await sql("SELECT document_id FROM receipts WHERE invoice_id = $1 UNION ALL SELECT document_id FROM credit_notes WHERE invoice_id = $1", [ids.inv1])).map((r) => r.document_id);
   const versionIds = await invoicePdfs(docs);
-  for (const v of versionIds) {
-    const r = await clientA.get(`/api/documents/${v}/pdf`);
+  const invToken = ids.inv1Link.split("/l/")[1];
+  for (const { file_id } of await sql("SELECT file_id FROM document_versions WHERE id = ANY($1)", [versionIds])) {
+    const r = await agent("203.0.113.20").get(`/api/links/${invToken}/files/${file_id}`);
     assert.equal(r.status, 200, "the client can download receipts and credit notes");
   }
+  assert.equal((await agent("203.0.113.20").get(`/api/documents/${versionIds[0]}/pdf`)).status, 401);
   if (process.env.SCREENSHOTS) {
     const fs = await import("node:fs/promises");
     await fs.mkdir("test-results", { recursive: true });
@@ -1386,12 +1361,11 @@ test("invoices are numbered only when issued, frozen, and counted as paid only a
 test("online payments count only once Razorpay itself confirms them, however the news arrives", async () => {
   const { ctx, page, errors } = await adminPage();
   confirmDialogs(page);
-  const c = await clientPage();
-  confirmDialogs(c.page);
+  const c = await linkPage();
 
   // Paying the rest of the advance through checkout.
   mock.state.outcome = "captured";
-  await c.page.goto(`${BASE}/portal/invoices/${ids.inv1}`);
+  await c.page.goto(ids.inv1Link);
   await c.page.click("button:has-text('Pay ₹8,000 online')");
   await c.page.waitForSelector("text=Payment received. Thank you.", { timeout: 15_000 }).catch((e) => { throw new Error(`${e.message}\n${c.errors.join("\n")}`); });
   let [inv] = await sql("SELECT status, paid_minor::text AS paid FROM invoices WHERE id = $1", [ids.inv1]);
@@ -1432,15 +1406,17 @@ test("online payments count only once Razorpay itself confirms them, however the
   await page.check("input[name=allowPartial]");
   await page.click("button:has-text('Save draft')");
   await page.waitForSelector("text=Draft saved.");
+  const inv2Since = new Date();
   await page.click("button:has-text('Issue invoice')");
-  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  await page.waitForSelector("text=The client has been emailed a secure link to view and pay it.");
   const [inv2] = await sql("SELECT number, kind FROM invoices WHERE id = $1", [ids.inv2]);
+  ids.inv2Link = await mailLink("asha@alpha.example.test", inv2Since, (m) => m.subject.includes(inv2.number));
   assert.match(inv2.number, /^WB\/\d{4}-\d{2}\/0002$/, "numbers run on without gaps");
   assert.equal(inv2.kind, "FINAL");
 
   // A checkout success with a bad signature is not trusted...
   mock.state.outcome = "badsig";
-  await c.page.goto(`${BASE}/portal/invoices/${ids.inv2}`);
+  await c.page.goto(ids.inv2Link);
   await c.page.fill("#pay-amount", "5000");
   await c.page.click("button:has-text('Pay online')");
   await c.page.waitForSelector("text=We could not verify this payment.");
@@ -1507,8 +1483,8 @@ test("online payments count only once Razorpay itself confirms them, however the
   await waitForMail("asha@alpha.example.test", refundSince, (m) => m.subject.startsWith("Refund of ₹1,000"));
   await rejects("UPDATE refunds SET status = 'FAILED' WHERE payment_id = $1", [online.id], /finished refund cannot change status/);
 
-  // The client sees the history with downloadable receipts.
-  await c.page.goto(`${BASE}/portal/invoices/${ids.inv1}`);
+  // The client sees the history with downloadable receipts, from the same link.
+  await c.page.goto(ids.inv1Link);
   const hist = await c.page.textContent("main");
   for (const s of ["Receipt WB-R-0001", "₹1,000 refunded", "Not confirmed"]) assert.ok(hist.includes(s), `history shows ${s}`);
   assert.deepEqual(errors, []);
@@ -1532,14 +1508,19 @@ test("invoices stay private to their client, and cancelling keeps the number", a
   await page.fill("#item-sac-0", "998391");
   await page.click("button:has-text('Save draft')");
   await page.waitForSelector("text=Draft saved.");
+  const bSince = new Date();
   await page.click("button:has-text('Issue invoice')");
-  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  await page.waitForSelector("text=The client has been emailed a secure link to view and pay it.");
   const [b] = await sql("SELECT number, client_id FROM invoices WHERE id = $1", [ids.invB]);
   assert.match(b.number, /\/0003$/);
 
-  // Client A cannot see, pay or report payments on Beta's invoice.
-  assert.equal((await clientA.get(`/portal/invoices/${ids.invB}`)).status, 404);
-  assert.doesNotMatch((await clientA.get("/portal/invoices")).text, /Brand workshop/);
+  // Only Beta's contact gets it; Alpha's invoice link never opens Beta's files.
+  const bLink = await mailLink("bala@beta.example.test", bSince, (m) => m.subject.includes(b.number));
+  assert.equal((await mailsFor("asha@alpha.example.test", bSince)).filter((m) => m.subject.includes(b.number)).length, 0);
+  await pdfReady(page);
+  const [{ file_id: bPdf }] = await sql("SELECT dv.file_id FROM invoices i JOIN document_versions dv ON dv.document_id = i.document_id WHERE i.id = $1", [ids.invB]);
+  assert.equal((await agent("203.0.113.20").get(`/api/links/${ids.inv1Link.split("/l/")[1]}/files/${bPdf}`)).status, 404, "Alpha's link cannot open Beta's invoice");
+  assert.equal((await agent("203.0.113.21").get(`/api/links/${bLink.split("/l/")[1]}/files/${bPdf}`)).status, 200);
 
   // Cancelling needs a reason and keeps the number used.
   await page.click("button:has-text('Cancel invoice')");
@@ -1612,13 +1593,12 @@ test("uploads are checked by their content, and files open only for the people t
   const [good] = await sql("SELECT id FROM stored_files WHERE filename = 'homepage.png'");
   ids.fileV1 = good.id;
 
-  // Unsent work stays private: the client sees neither the deliverable nor its files.
-  assert.equal((await clientA.get(`/portal/deliverables/${ids.del}`)).status, 404);
-  assert.equal((await clientA.get(`/api/files/${ids.fileV1}`)).status, 404);
+  // Unsent work stays private: no link exists for it, and its files need the admin's session.
+  assert.equal((await sql("SELECT count(*)::int AS n FROM client_links WHERE purpose = 'DELIVERABLE' AND target_id = $1", [ids.del]))[0].n, 0);
   assert.equal((await agent().get(`/api/files/${ids.fileV1}`)).status, 401);
 
   // An upload link cannot be reused or forged.
-  const forged = await clientA.post(`/api/uploads/${ids.fileV1}?exp=9999999999&sig=${"0".repeat(64)}`);
+  const forged = await agent("203.0.113.20").post(`/api/uploads/${ids.fileV1}?exp=9999999999&sig=${"0".repeat(64)}`);
   assert.ok([403, 404, 405].includes(forged.status));
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -1634,7 +1614,7 @@ test("clients approve one exact version, and approving an old screen never appro
   await page.waitForSelector("text=Draft saved.");
   await page.click("button:has-text('Send version 1 for review')");
   await page.waitForSelector("text=Sent for review. The client has been emailed.");
-  await waitForMail("asha@alpha.example.test", since, (m) => /Ready for your review: Homepage design/.test(m.subject));
+  const delLink = await mailLink("asha@alpha.example.test", since, (m) => /Ready for your review: Homepage design/.test(m.subject));
   const [v1] = await sql("SELECT id, status, content_hash FROM deliverable_versions WHERE deliverable_id = $1 AND version = 1", [ids.del]);
   assert.equal(v1.status, "IN_REVIEW");
   assert.match(v1.content_hash, /^[0-9a-f]{64}$/);
@@ -1643,20 +1623,20 @@ test("clients approve one exact version, and approving an old screen never appro
   await rejects("UPDATE deliverable_versions SET note = 'changed' WHERE id = $1", [v1.id], /cannot be changed/);
   await rejects("DELETE FROM deliverable_files WHERE version_id = $1", [v1.id], /cannot be changed/);
 
-  // The client sees the version and its file, and asks for changes (a note is required).
-  const r = await clientA.get(`/api/files/${ids.fileV1}?inline=1`);
+  // The client opens the link, sees the version and its file, and asks for changes (a note is required).
+  const r = await agent("203.0.113.20").get(`/api/links/${delLink.split("/l/")[1]}/files/${ids.fileV1}?inline=1`);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("content-type"), "image/png");
   assert.equal(r.headers.get("x-content-type-options"), "nosniff");
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal/deliverables/${ids.del}`);
+  const c = await linkPage();
+  await c.page.goto(delLink);
   assert.ok(await shown(c.page, "img[alt='homepage.png']"));
   await c.page.click("button[role=radio]:has-text('Ask for changes')");
   await c.page.click("button:has-text('Send change request')");
   await c.page.waitForSelector(".field-error");
   await c.page.fill("#dc-note", "Make the hero image larger.");
   await c.page.click("button:has-text('Send change request')");
-  await c.page.waitForURL(/done=changes/);
+  await c.page.waitForSelector("text=Changes requested by Asha Alpha");
   const [afterChanges] = await sql("SELECT status, revision_count FROM deliverables WHERE id = $1", [ids.del]);
   assert.deepEqual([afterChanges.status, afterChanges.revision_count], ["CHANGES_REQUESTED", 1]);
 
@@ -1670,7 +1650,7 @@ test("clients approve one exact version, and approving an old screen never appro
     await page.click(`button:has-text('Send version ${n} for review')`);
     await page.waitForSelector("text=Sent for review.");
     if (n === 2) {
-      await c.page.goto(`${BASE}/portal/deliverables/${ids.del}`);
+      await c.page.goto(delLink);
       await c.page.waitForSelector("text=Approve version 2");
     }
   }
@@ -1681,12 +1661,12 @@ test("clients approve one exact version, and approving an old screen never appro
   assert.deepEqual(versions.map((v) => v.status), ["CHANGES_REQUESTED", "SUPERSEDED", "IN_REVIEW"]);
 
   // Approving the latest needs the confirmation, then records it, completes the milestone and files a record.
-  await c.page.goto(`${BASE}/portal/deliverables/${ids.del}`);
+  await c.page.goto(delLink);
   await c.page.click("button:has-text('Approve version 3')");
   await c.page.waitForSelector("text=Tick to confirm.");
   await c.page.check("input[name=confirm]");
   await c.page.click("button:has-text('Approve version 3')");
-  await c.page.waitForURL(/done=approved/);
+  await c.page.waitForSelector("text=Approved by Asha Alpha");
   const [del] = await sql("SELECT d.status, v.version, d.revision_count FROM deliverables d JOIN deliverable_versions v ON v.id = d.approved_version_id WHERE d.id = $1", [ids.del]);
   assert.deepEqual([del.status, del.version, del.revision_count], ["APPROVED", 3, 1]);
   assert.equal((await sql("SELECT status FROM milestones WHERE id = $1", [ids.msDel]))[0].status, "DONE");
@@ -1700,7 +1680,7 @@ test("clients approve one exact version, and approving an old screen never appro
   await page.goto(`${BASE}/admin/deliverables/${ids.del}`);
   await page.click("button:has-text('Mark final files delivered')");
   await page.waitForSelector("text=Marked as delivered.");
-  await c.page.goto(`${BASE}/portal/deliverables/${ids.del}`);
+  await c.page.goto(delLink);
   await c.page.click("button:has-text('I have received the files')");
   await c.page.waitForSelector("text=We have recorded that you received the files.");
   assert.ok((await sql("SELECT received_at FROM deliverables WHERE id = $1", [ids.del]))[0].received_at);
@@ -1724,7 +1704,8 @@ test("change requests change the budget, timeline and billing only after the cli
   await page.click("button:has-text('Create draft')");
   await page.waitForURL(/\/admin\/changes\/[^/?]+\?created=1/);
   ids.cr = idFromUrl(page);
-  assert.equal((await clientA.get(`/portal/changes/${ids.cr}`)).status, 404, "drafts are private");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM client_links WHERE purpose = 'CHANGE' AND target_id = $1", [ids.cr]))[0].n, 0, "drafts are private");
+  const crSince = new Date();
   await page.click("button:has-text('Send for approval')");
   await page.waitForSelector("text=Sent. The client has been emailed");
   const [cr] = await sql("SELECT status, snapshot->>'totalMinor' AS total, document_id FROM change_requests WHERE id = $1", [ids.cr]);
@@ -1734,14 +1715,15 @@ test("change requests change the budget, timeline and billing only after the cli
   const [unchanged] = await sql("SELECT budget_minor, due_date FROM projects WHERE id = $1", [ids.pa]);
   assert.deepEqual(unchanged, before, "nothing changes before approval");
 
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal/changes/${ids.cr}`);
+  const c = await linkPage();
+  await c.page.goto(await mailLink("asha@alpha.example.test", crSince, (m) => /Two extra landing pages/.test(m.subject)));
   assert.ok(await shown(c.page, "text=₹23,600"));
   await c.page.click("button:has-text('Approve the change')");
   await c.page.waitForSelector("text=Tick to confirm.");
   await c.page.check("input[name=confirm]");
   await c.page.click("button:has-text('Approve the change')");
-  await c.page.waitForURL(/done=accepted/);
+  await c.page.waitForSelector("text=Approve the change", { state: "detached" });
+  assert.equal((await sql("SELECT status FROM change_requests WHERE id = $1", [ids.cr]))[0].status, "ACCEPTED");
   const [after] = await sql("SELECT budget_minor, due_date FROM projects WHERE id = $1", [ids.pa]);
   if (before.budget_minor !== null) assert.equal(BigInt(after.budget_minor) - BigInt(before.budget_minor), 2000000n);
   if (before.due_date) assert.equal((after.due_date - before.due_date) / 86_400_000, 7);
@@ -1759,35 +1741,33 @@ test("change requests change the budget, timeline and billing only after the cli
   await ctx.close();
 });
 
-test("support keeps one conversation with checked attachments, private to each client", async () => {
+test("support keeps one conversation per request, recorded from WhatsApp and answered by email", async () => {
   const since = new Date();
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal/support/new`);
-  await c.page.selectOption("#sr-category", "ISSUE");
-  await c.page.fill("#sr-subject", "Contact form not sending");
-  await c.page.fill("#sr-body", "The contact form shows an error after pressing send.");
-  await upload(c.page, [{ name: "steps.txt", mimeType: "text/plain", buffer: Buffer.from("1. Open contact\n2. Press send\n") }]);
-  await c.page.click("button:has-text('Send request')");
-  await c.page.waitForURL(/\/portal\/support\/[^/?]+\?opened=1/);
-  ids.sup = idFromUrl(c.page);
-  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, since, (m) => /Contact form not sending/.test(m.subject));
-  const [att] = await sql("SELECT f.id FROM support_attachments a JOIN stored_files f ON f.id = a.file_id");
-  assert.equal((await clientA.get(`/api/files/${att.id}`)).status, 200);
-
   const { ctx, page, errors } = await adminPage();
-  await page.goto(`${BASE}/admin/support/${ids.sup}`);
-  assert.ok(await shown(page, "a:has-text('steps.txt')"));
+  const [asha] = await sql("SELECT id FROM client_contacts WHERE email = 'asha@alpha.example.test'");
+  await page.goto(`${BASE}/admin/support`);
+  if (!(await page.locator("#wa-subject").isVisible())) await page.click("summary:has-text('Record a request from WhatsApp')");
+  await page.selectOption("#wa-contactId", asha.id);
+  await page.selectOption("#wa-category", "ISSUE");
+  await page.fill("#wa-subject", "Contact form not sending");
+  await page.fill("#wa-body", "The contact form shows an error after pressing send.");
+  await page.click("button:has-text('Record request')");
+  await page.waitForURL(/\/admin\/support\/[^/?]+\?recorded=1/);
+  ids.sup = idFromUrl(page);
   await page.fill("#rp-body", "Fixed: the mail key was missing. Please try again.");
   await page.selectOption("#rp-status", "RESOLVED");
   await page.click("button:has-text('Send reply')");
   await page.waitForSelector("text=Reply sent.");
-  await waitForMail("asha@alpha.example.test", since, (m) => /Re: WB-S-\d+ Contact form/.test(m.subject));
+  const reply = await waitForMail("asha@alpha.example.test", since, (m) => /Re: WB-S-\d+ Contact form/.test(m.subject));
+  assert.match(reply.text, /Fixed: the mail key was missing/);
+  assert.match(reply.text, /WhatsApp/, "the client answers on WhatsApp");
+  assert.equal((await mailsFor("bala@beta.example.test", since)).filter((m) => /Contact form/.test(m.subject)).length, 0, "private to its client");
 
-  // A reply from the client opens a resolved request again; history cannot be edited.
-  await c.page.goto(`${BASE}/portal/support/${ids.sup}`);
-  await c.page.fill("#rp-body", "Still failing on mobile.");
-  await c.page.click("button:has-text('Send reply')");
-  await c.page.waitForSelector("text=Sent. We will reply here and by email.");
+  // A reply from the client on WhatsApp opens a resolved request again; history cannot be edited.
+  await page.click("summary:has-text('The client replied on WhatsApp')");
+  await page.fill("#wr-body", "Still failing on mobile.");
+  await page.click("button:has-text('Record reply')");
+  await page.waitForSelector("text=Recorded. The request is open again.");
   assert.equal((await sql("SELECT status FROM support_requests WHERE id = $1", [ids.sup]))[0].status, "OPEN");
   await rejects("UPDATE support_messages SET body = 'edited'", [], /kept as history/);
   await rejects("DELETE FROM support_requests", [], /cannot be deleted|kept/i);
@@ -1796,10 +1776,8 @@ test("support keeps one conversation with checked attachments, private to each c
   await page.selectOption("#st-status", "CLOSED");
   await page.click("button:has-text('Update')");
   await page.waitForSelector("text=Updated.");
-  await c.page.goto(`${BASE}/portal/support/${ids.sup}`);
-  assert.ok(await shown(c.page, "text=This request is closed."));
-  assert.deepEqual([...errors, ...c.errors], []);
-  await c.ctx.close();
+  assert.equal((await sql("SELECT status FROM support_requests WHERE id = $1", [ids.sup]))[0].status, "CLOSED");
+  assert.deepEqual(errors, []);
   await ctx.close();
 });
 
@@ -1818,7 +1796,6 @@ test("retainers draft exactly one invoice per period, even when billing runs twi
   await page.click("button:has-text('Create draft')");
   await page.waitForURL(/\/admin\/retainers\/[^/?]+\?created=1/);
   ids.rt = idFromUrl(page);
-  assert.equal((await clientA.get(`/portal/retainers/${ids.rt}`)).status, 404, "drafts are private");
   await page.click("button:has-text('Start retainer')");
   await page.waitForSelector("text=Started.");
 
@@ -1840,10 +1817,7 @@ test("retainers draft exactly one invoice per period, even when billing runs twi
   assert.ok(await shown(page, "text=2 of 4 videos"));
   await rejects("UPDATE retainer_usage SET units = 9", [], /kept as history/);
 
-  const portal = await clientA.get(`/portal/retainers/${ids.rt}`);
-  assert.equal(portal.status, 200);
-  assert.match(portal.text, /Up to four edited reels/);
-  assert.match(portal.text, /Invoices appear here once issued/, "drafts are not shown to the client");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM email_messages WHERE template IN ('invoice.issued') AND payload->>'title' ILIKE '%video editing%'"))[0].n, 0, "drafted invoices are never sent to the client");
 
   await page.click("button:has-text('Cancel retainer')");
   await page.click("form button:has-text('Cancel retainer')");
@@ -1864,15 +1838,16 @@ test("onboarding asks for the requested services, keeps drafts, refuses password
   const forms = await sql("SELECT id, service, status FROM onboarding_forms WHERE client_id = $1 ORDER BY service", [ids.a]);
   assert.deepEqual(forms.map((f) => f.service), ["general", "websites"], "general plus the service asked for at registration");
   ids.obGeneral = forms[0].id; ids.obWeb = forms[1].id;
-  const c = await clientPage();
-  confirmDialogs(c.page);
-  await c.page.goto(`${BASE}/portal`);
-  await c.page.waitForSelector("text=Complete your onboarding (2 forms)");
+  const { ctx, page, errors } = await adminPage();
+  const asha = await contactId("asha@alpha.example.test");
+  const generalLink = await adminLink(page, ids.a, `ONBOARDING:${ids.obGeneral}`, asha);
+  const webLink = await adminLink(page, ids.a, `ONBOARDING:${ids.obWeb}`, asha);
+  const c = await linkPage();
 
-  await c.page.goto(`${BASE}/portal/onboarding/general`);
+  await c.page.goto(generalLink);
   await c.page.fill("#ob-about", "We design interiors for homes and offices.");
   await c.page.click("button:has-text('Save and finish later')");
-  await c.page.waitForSelector("text=Saved. You or anyone on your team can finish it later.");
+  await c.page.waitForSelector("text=Saved. Open this link again to finish it later.");
   await c.page.reload();
   assert.equal(await c.page.inputValue("#ob-about"), "We design interiors for homes and offices.", "a saved draft is there for the whole team");
 
@@ -1886,15 +1861,15 @@ test("onboarding asks for the requested services, keeps drafts, refuses password
   await c.page.waitForSelector("text=Please remove passwords or keys");
   await c.page.fill("#ob-goals", "More enquiries from the website.");
   await c.page.click("button:has-text('Send in')");
-  await c.page.waitForURL(/\/portal\/onboarding\?done=sent/);
-  await c.page.waitForSelector("text=1 of 2 sent in");
+  await c.page.waitForURL(/done=sent/);
+  await c.page.waitForSelector("text=Your answers are with us");
   const [g] = await sql("SELECT status, submitted_by_name, answers FROM onboarding_forms WHERE id = $1", [ids.obGeneral]);
   assert.deepEqual([g.status, g.submitted_by_name, g.answers.audience], ["SUBMITTED", "Asha Alpha", "Homeowners and small offices in Hyderabad."]);
   assert.equal((await sql("SELECT count(*)::int AS n FROM onboarding_forms WHERE answers::text ILIKE '%hunter22%'"))[0].n, 0, "the password never reached the database");
 
   // The website form: choices, a file, then completion.
   const since = new Date();
-  await c.page.goto(`${BASE}/portal/onboarding/websites`);
+  await c.page.goto(webLink);
   await c.page.fill("#ob-objectives", "Show our portfolio and get enquiries.");
   await c.page.fill("#ob-pages", "Home, Projects, About, Contact");
   await c.page.click("label.chip-check:has-text('Contact form')");
@@ -1903,21 +1878,20 @@ test("onboarding asks for the requested services, keeps drafts, refuses password
   await upload(c.page, [pngNamed("brand-logo.png")]);
   assert.equal(await c.page.inputValue("#ob-objectives"), "Show our portfolio and get enquiries.", "an upload does not lose typed answers");
   await c.page.click("button:has-text('Send in')");
-  await c.page.waitForURL(/done=complete/);
-  await c.page.waitForSelector("text=that was the last form");
+  await c.page.waitForURL(/done=sent/);
+  await c.page.waitForSelector("text=Your answers are with us");
   const [w] = await sql("SELECT status, answers FROM onboarding_forms WHERE id = $1", [ids.obWeb]);
   assert.deepEqual(w.answers.features, ["Contact form", "Booking"]);
   assert.equal((await sql("SELECT count(*)::int AS n FROM onboarding_files WHERE form_id = $1", [ids.obWeb]))[0].n, 1);
   assert.ok((await sql("SELECT onboarding_completed_at FROM clients WHERE id = $1", [ids.a]))[0].onboarding_completed_at);
   await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, since, (m) => m.subject.includes("completed onboarding"));
   assert.equal((await sql("SELECT count(*)::int AS n FROM notifications WHERE kind = 'onboarding.completed'"))[0].n >= 1, true);
-  await c.page.goto(`${BASE}/portal/onboarding/websites`);
+  await c.page.goto(webLink);
   assert.equal(await c.page.locator("button:has-text('Send in')").count(), 0, "a sent in form is read only");
   assert.ok((await c.page.textContent("main")).includes("Contact form, Booking"));
   await rejects("DELETE FROM onboarding_forms WHERE id = $1", [ids.obGeneral], /cannot be deleted/);
 
-  // The owner asks for more; the client is told, keeps the answers and sends it in again.
-  const { ctx, page, errors } = await adminPage();
+  // The owner asks for more; the client is told by a fresh link, keeps the answers and sends it in again.
   await page.goto(`${BASE}/admin/clients/${ids.a}`);
   await page.waitForSelector("#onboarding >> text=2 of 2 sent in");
   await page.goto(`${BASE}/admin/clients/${ids.a}/onboarding/${ids.obWeb}`);
@@ -1927,14 +1901,14 @@ test("onboarding asks for the requested services, keeps drafts, refuses password
   await page.fill("#mr-note", "Which booking system do you use today?");
   await page.click("button:has-text('Send back to the client')");
   await page.waitForSelector("text=Sent back to the client with your note.");
-  await waitForMail("asha@alpha.example.test", since2, (m) => m.subject.startsWith("A little more detail please"));
+  const moreLink = await mailLink("asha@alpha.example.test", since2, (m) => m.subject.startsWith("A little more detail please"));
   assert.equal((await sql("SELECT onboarding_completed_at FROM clients WHERE id = $1", [ids.a]))[0].onboarding_completed_at, null);
-  await c.page.goto(`${BASE}/portal/onboarding/websites`);
+  await c.page.goto(moreLink);
   await c.page.waitForSelector("text=Which booking system do you use today?");
   assert.equal(await c.page.inputValue("#ob-objectives"), "Show our portfolio and get enquiries.");
   await c.page.fill("#ob-integrations", "We use Calendly for bookings.");
   await c.page.click("button:has-text('Send in')");
-  await c.page.waitForURL(/done=complete/);
+  await c.page.waitForURL(/done=sent/);
   await page.goto(`${BASE}/admin/clients/${ids.a}/onboarding/${ids.obGeneral}`);
   await page.click("button:has-text('Mark as reviewed')");
   await page.waitForSelector("text=Marked as reviewed.");
@@ -1947,16 +1921,15 @@ test("onboarding asks for the requested services, keeps drafts, refuses password
   await page.waitForSelector("text=Form added. The client has been told.");
   assert.equal((await sql("SELECT count(*)::int AS n FROM onboarding_forms WHERE client_id = $1 AND service = 'branding' AND status = 'PENDING'", [ids.a]))[0].n, 1);
 
-  // Forms belong to one client: the wrong client path is a 404, and clients never reach the owner's view.
+  // Forms belong to one client: the wrong client path is a 404, and nobody else reaches the owner's view.
   assert.equal((await admin.get(`/admin/clients/${ids.b}/onboarding/${ids.obWeb}`)).status, 404);
-  const r = await clientA.get(`/admin/clients/${ids.a}/onboarding/${ids.obWeb}`);
+  const r = await agent("203.0.113.20").get(`/admin/clients/${ids.a}/onboarding/${ids.obWeb}`);
   assert.ok([303, 307].includes(r.status));
-  assert.equal((await clientA.get("/portal/onboarding/not-a-service")).status, 404);
   assert.deepEqual(errors.concat(c.errors), []);
   await ctx.close(); await c.ctx.close();
 });
 
-test("a project starts by itself once its advance is paid, and completion asks the client for feedback once", async () => {
+test("a project starts by itself once its advance is paid, and completion tells the client once", async () => {
   const { ctx, page, errors } = await adminPage();
   confirmDialogs(page);
   await page.goto(`${BASE}/admin/projects/new?clientId=${ids.a}`);
@@ -1993,7 +1966,7 @@ test("a project starts by itself once its advance is paid, and completion asks t
   await page.click("button:has-text('Save draft')");
   await page.waitForSelector("text=Draft saved.");
   await page.click("button:has-text('Issue invoice')");
-  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  await page.waitForSelector("text=The client has been emailed a secure link to view and pay it.");
   const [inv] = await sql("SELECT total_minor::text AS total FROM invoices WHERE id = $1", [invId]);
   const rupees = Number(inv.total) / 100;
   await page.click("button:has-text('Record a payment')");
@@ -2020,7 +1993,7 @@ test("a project starts by itself once its advance is paid, and completion asks t
   await tick();
   assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE action = 'project.started' AND entity_id = $1", [ids.pAuto]))[0].n, 1, "running the check again changes nothing");
 
-  // Completing it tells the client and asks for feedback, which is kept as given.
+  // Completing it tells the client and asks for feedback on WhatsApp, with one reminder scheduled.
   await page.goto(`${BASE}/admin/projects/${ids.pAuto}`);
   await page.selectOption("#pstatus", { label: "In review" });
   await page.click("button:has-text('Update status')");
@@ -2033,24 +2006,10 @@ test("a project starts by itself once its advance is paid, and completion asks t
   await waitForMail("asha@alpha.example.test", since2, (m) => m.subject === "Alpha booking page is complete");
   assert.equal((await sql("SELECT count(*)::int AS n FROM jobs WHERE type = 'project.feedback_reminder' AND dedupe_key = $1", [`project.feedback_reminder:${ids.pAuto}`]))[0].n, 1);
 
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal/projects/${ids.pAuto}#feedback`);
-  await c.page.click("button:has-text('Send feedback')");
-  await c.page.waitForSelector("text=Choose a rating.");
-  await c.page.fill("#fb-comment", "Clear updates and on time.");
-  await c.page.click("label.chip-check:has-text('5 · Excellent')");
-  await c.page.click("button:has-text('Send feedback')");
-  await c.page.waitForSelector("text=Thank you. Your feedback has reached the team.");
-  const [fb] = await sql("SELECT rating, comment, may_quote FROM project_feedback WHERE project_id = $1", [ids.pAuto]);
-  assert.deepEqual([fb.rating, fb.comment, fb.may_quote], [5, "Clear updates and on time.", false], "quoting needs its own consent");
-  await rejects("UPDATE project_feedback SET rating = 1 WHERE project_id = $1", [ids.pAuto], /append only|cannot be changed|immutable/i);
-  await rejects("INSERT INTO project_feedback (id, project_id, rating, created_by_id, created_by_name) VALUES ('x1', 'nope', 9, 'u', 'n')", [], /project_feedback_rating|violates/);
-  await page.goto(`${BASE}/admin/projects/${ids.pAuto}`);
-  await page.waitForSelector("#feedback >> text=private, do not quote");
-  // Feedback is the client's own: another client's project is a 404 for them.
-  assert.equal((await clientA.get(`/portal/projects/${ids.pb}`)).status, 404);
-  assert.deepEqual(errors.concat(c.errors), []);
-  await ctx.close(); await c.ctx.close();
+  const done = await waitForMail("asha@alpha.example.test", since2, (m) => m.subject === "Alpha booking page is complete");
+  assert.match(done.text, /WhatsApp/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
 });
 
 test("the owner sees real figures, failed work can be retried or dismissed, and the activity log exports safely", async () => {
@@ -2087,7 +2046,7 @@ test("the owner sees real figures, failed work can be retried or dismissed, and 
   await sql("UPDATE jobs SET dismissed_at = now(), status = 'DEAD' WHERE id = 'job-dead-1'");
 
   // An email whose outcome is unknown is offered for resending only with a warning.
-  await sql("INSERT INTO email_messages (id, template, to_email, subject, payload, status, attempts, updated_at) VALUES ('mail-stuck-1', 'portal.notice', 'asha@alpha.example.test', 'Stuck test email', '{\"name\":\"Asha\",\"subject\":\"Stuck test email\",\"heading\":\"Hello\",\"intro\":\"test\",\"cta\":\"Open\",\"url\":\"http://127.0.0.1:3201/portal\"}', 'SENDING', 1, now() - interval '1 hour')");
+  await sql("INSERT INTO email_messages (id, template, to_email, subject, payload, status, attempts, updated_at) VALUES ('mail-stuck-1', 'portal.notice', 'asha@alpha.example.test', 'Stuck test email', '{\"name\":\"Asha\",\"subject\":\"Stuck test email\",\"heading\":\"Hello\",\"intro\":\"test\",\"cta\":\"Open\",\"url\":null}', 'SENDING', 1, now() - interval '1 hour')");
   await page.goto(`${BASE}/admin/system`);
   await page.waitForSelector("text=Outcome unknown");
   const since = new Date();
@@ -2124,12 +2083,12 @@ test("the owner sees real figures, failed work can be retried or dismissed, and 
   assert.doesNotMatch(all, /Beta Test Foods|bala@beta|Margin note for the team only|Secret margin note/);
   assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE action = 'client.exported'"))[0].n >= 1, true);
 
-  // None of this is reachable by a client or a signed out visitor.
+  // None of this is reachable by a signed out visitor, even with a forged session cookie.
   for (const p of ["/api/admin/activity", `/api/admin/clients/${ids.a}/export`, "/api/admin/care/export"]) {
-    assert.equal((await clientA.get(p)).status, 404, `${p} for a client`);
     assert.equal((await agent().get(p)).status, 404, `${p} signed out`);
+    assert.equal((await agent().get(p, { cookie: "wbp.session_token=forged.value" })).status, 404, `${p} forged`);
   }
-  for (const p of ["/admin/system", "/admin/activity"]) assert.ok([303, 307].includes((await clientA.get(p)).status));
+  for (const p of ["/admin/system", "/admin/activity"]) assert.ok([303, 307].includes((await agent("203.0.113.20").get(p)).status));
 
   // Readiness needs the cron secret and reveals only booleans.
   assert.equal((await agent().get("/api/health?ready=1")).status, 401);
@@ -2289,12 +2248,12 @@ test("care: an AMC is priced per client, starts only once paid and accepted, and
   assert.equal(t1.status, "PENDING");
   assert.equal(ymdOf(t1.starts_on), plusDays(0));
   ids.term1 = t1.id;
-  assert.doesNotMatch((await clientA.get("/portal/care")).text, /WB-AMC-/, "a draft is invisible to the client");
+  assert.equal((await sql("SELECT count(*)::int AS n FROM client_links WHERE purpose = 'AMC' AND target_id = $1", [ids.amc]))[0].n, 0, "a draft is invisible to the client");
 
   const since = new Date();
   await page.click("button:has-text('Send to client')");
-  await page.waitForSelector("text=Sent. The client can now see the plan");
-  await waitForMail("asha@alpha.example.test", since, (m) => m.subject.startsWith("Your website maintenance plan"));
+  await page.waitForSelector("text=Sent. The client has been emailed a secure link to the plan.");
+  const amcLink = await mailLink("asha@alpha.example.test", since, (m) => m.subject.startsWith("Your website maintenance plan"));
 
   // Raising the global price changes new offers only.
   await page.goto(`${BASE}/admin/settings/care`);
@@ -2313,7 +2272,7 @@ test("care: an AMC is priced per client, starts only once paid and accepted, and
   const [ai] = await sql("SELECT i.kind, i.status, (SELECT sum(unit_minor)::text FROM invoice_items WHERE invoice_id = i.id) AS sub FROM invoices i WHERE i.id = $1", [ids.amcInvoice]);
   assert.deepEqual([ai.kind, ai.status, ai.sub], ["RENEWAL", "DRAFT", "300000"]);
   await page.click("button:has-text('Issue invoice')");
-  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  await page.waitForSelector("text=The client has been emailed a secure link to view and pay it.");
   await page.goto(`${BASE}/admin/care/amc/${ids.amc}`);
   assert.equal(await page.locator("button:has-text('Draft invoice')").count(), 0, "a year is invoiced once");
   const [{ total }] = await sql("SELECT total_minor::text AS total FROM invoices WHERE id = $1", [ids.amcInvoice]);
@@ -2326,16 +2285,16 @@ test("care: an AMC is priced per client, starts only once paid and accepted, and
   await tick(); await tick();
   assert.equal((await sql("SELECT status FROM care_terms WHERE id = $1", [ids.term1]))[0].status, "PENDING", "not active until the client accepts the terms");
 
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal/care`);
+  const c = await linkPage();
+  await c.page.goto(amcLink);
   const cv = await c.page.textContent("main");
   for (const s of ["Accept the terms", "₹3,000", "4 complimentary minor updates", "Awaiting activation"]) assert.ok(cv.includes(s), `client sees ${s}`);
   await c.page.click("button:has-text('Accept terms')");
   await c.page.waitForSelector("text=Tick the box to accept.");
-  await c.page.check(`#ac-${ids.amc}-agree`);
+  await c.page.check("#amc-agree");
   const activeSince = new Date();
   await c.page.click("button:has-text('Accept terms')");
-  await c.page.waitForURL(/\/portal\/care\?done=accepted/);
+  await c.page.waitForSelector("text=Accepted by Asha Alpha");
   await until(async () => { await tick(); return (await sql("SELECT status FROM care_terms WHERE id = $1", [ids.term1]))[0].status === "ACTIVE"; }, 20_000, "the AMC year to start");
   await waitForMail("asha@alpha.example.test", activeSince, (m) => m.subject.startsWith("Your website maintenance is active"));
   const [grant] = await sql("SELECT units FROM allowance_entries WHERE term_id = $1 AND kind = 'GRANT'", [ids.term1]);
@@ -2366,7 +2325,8 @@ test("care: an AMC is priced per client, starts only once paid and accepted, and
   const bAmc = new URL(page.url()).pathname.split("/").pop();
   const [bt] = await sql("SELECT t.starts_on, t.ends_on, v.fee_minor::text AS fee FROM care_terms t JOIN care_agreement_versions v ON v.id = t.version_id WHERE t.agreement_id = $1", [bAmc]);
   assert.deepEqual([ymdOf(bt.starts_on), ymdOf(bt.ends_on), bt.fee], ["2028-02-29", "2029-02-28", "250000"]);
-  assert.equal((await clientA.get(`/admin/care/amc/${bAmc}`)).status >= 300, true);
+  assert.equal((await agent("203.0.113.20").get(`/admin/care/amc/${bAmc}`)).status >= 300, true);
+  assert.deepEqual(c.errors, []);
   await c.ctx.close();
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -2375,25 +2335,32 @@ test("care: an AMC is priced per client, starts only once paid and accepted, and
 test("care: update requests reserve, use and give back the yearly allowance, and can never overspend it", async () => {
   const { ctx, page, errors } = await adminPage();
   confirmDialogs(page);
-  const c = await clientPage();
-  confirmDialogs(c.page);
-  const submit = async (title) => {
-    await c.page.goto(`${BASE}/portal/care/requests/new`);
-    await c.page.fill("#ur-title", title);
-    await c.page.fill("#ur-description", "Please change the opening hours on the contact page to 9 to 6.");
-    await c.page.click("button:has-text('Send request')");
-    await c.page.waitForURL(/\/portal\/care\/requests\/[^/?]+\?done=sent/);
-    return new URL(c.page.url()).pathname.split("/").pop();
+  // The client asks on WhatsApp; the owner records each request under the client's name.
+  const asha = await contactId("asha@alpha.example.test");
+  const fill = async (title, description) => {
+    await page.goto(`${BASE}/admin/care/requests`);
+    if (!(await page.locator("#wu-title").isVisible())) await page.click("summary:has-text('Record a request from WhatsApp')");
+    await page.selectOption("#wu-contactId", asha);
+    await page.fill("#wu-title", title);
+    await page.fill("#wu-description", description);
+    await page.click("button:has-text('Record request')");
   };
-  await c.page.goto(`${BASE}/portal/care/requests/new`);
-  assert.ok((await c.page.textContent("main")).includes("You have 4 complimentary minor updates left this year."));
-  await c.page.fill("#ur-title", "Hours");
-  await c.page.fill("#ur-description", "Log in with password: alpha123 and change the hours.");
-  await c.page.click("button:has-text('Send request')");
-  await c.page.waitForSelector("text=Passwords, codes and keys are never stored here.");
-  const adminSince = new Date();
+  const submit = async (title) => {
+    await fill(title, "Please change the opening hours on the contact page to 9 to 6.");
+    await page.waitForURL(/\/admin\/care\/requests\/[^/?]+\?done=recorded/);
+    return new URL(page.url()).pathname.split("/").pop();
+  };
+  const reply = async (id, outcome, note) => {
+    await page.goto(`${BASE}/admin/care/requests/${id}`);
+    await page.click("button:has-text('The client replied on WhatsApp')");
+    await page.selectOption("#wr-outcome", outcome);
+    await page.fill("#wr-note", note);
+    await page.click("button:has-text('Record reply')");
+    await page.waitForURL(/done=reply/);
+  };
+  await fill("Hours", "Log in with password: alpha123 and change the hours.");
+  await page.waitForSelector("text=Passwords, codes and keys are never stored here.");
   const r1 = await submit("Update opening hours");
-  await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, adminSince, (m) => /update request/i.test(m.subject));
   const remaining = async () => { const rows = await sql("SELECT kind, sum(units)::int AS n FROM allowance_entries WHERE term_id = $1 GROUP BY kind", [ids.term1]); const g = (k) => rows.find((r) => r.kind === k)?.n ?? 0; return g("GRANT") + g("ADJUST") - (g("RESERVE") - g("RELEASE")); };
 
   // Review, then classify as a minor update: one update is reserved.
@@ -2414,10 +2381,7 @@ test("care: update requests reserve, use and give back the yearly allowance, and
   await page.fill("#st-ready-note", "Hours changed on the contact page.");
   await page.click("form:has(#st-ready-note) button:has-text('Send for client review')");
   await page.waitForSelector("text=Sent to the client to review.");
-  await c.page.goto(`${BASE}/portal/care/requests/${r1}`);
-  await c.page.fill("#no-note", "Saturday is missing.");
-  await c.page.click("button:has-text('Ask for changes')");
-  await c.page.waitForURL(/done=changes/);
+  await reply(r1, "changes", "Saturday is missing.");
   assert.equal((await sql("SELECT status FROM update_requests WHERE id = $1", [r1]))[0].status, "IN_PROGRESS");
   await page.goto(`${BASE}/admin/care/requests/${r1}`);
   await page.click("button:has-text('Send for client review')");
@@ -2425,25 +2389,24 @@ test("care: update requests reserve, use and give back the yearly allowance, and
   await page.click("form:has(#st-ready-note) button:has-text('Send for client review')");
   await page.waitForURL(/done=ready/);
   assert.equal((await sql("SELECT status FROM update_requests WHERE id = $1", [r1]))[0].status, "READY_FOR_REVIEW");
-  await c.page.goto(`${BASE}/portal/care/requests/${r1}`);
-  await c.page.click("button:has-text('Approve')");
-  await c.page.waitForURL(/done=approved/);
+  await reply(r1, "approved", "Looks good, thank you.");
   const [done1] = await sql("SELECT status, complimentary FROM update_requests WHERE id = $1", [r1]);
   assert.deepEqual([done1.status, done1.complimentary], ["COMPLETED", true]);
   assert.equal((await sql("SELECT count(*)::int AS n FROM allowance_entries WHERE request_id = $1 AND kind = 'CONSUME'", [r1]))[0].n, 1);
   assert.equal((await sql("SELECT count(*)::int AS n FROM maintenance_activities WHERE request_id = $1 AND source = 'request'", [r1]))[0].n, 1);
   assert.equal(await remaining(), 3);
 
-  // A cancelled request gives its reserved update back.
+  // A request the client cancels on WhatsApp is declined, and gives its reserved update back.
   const r2 = await submit("New team photo");
   await page.goto(`${BASE}/admin/care/requests/${r2}`);
   await page.click("button:has-text('Decide how to treat it')");
   await page.click("button:has-text('Save decision')");
   await page.waitForSelector("text=Decision saved");
   assert.equal(await remaining(), 2);
-  await c.page.goto(`${BASE}/portal/care/requests/${r2}`);
-  await c.page.click("button:has-text('Cancel request')");
-  await c.page.waitForURL(/done=cancelled/);
+  await page.click("button:has-text('Decline')");
+  await page.fill("#st-reject-note", "The client cancelled this on WhatsApp.");
+  await page.click("form:has(#st-reject-note) button:has-text('Decline')");
+  await page.waitForSelector("text=Declined. The client was told why.");
   assert.equal(await remaining(), 3, "cancelling returns the update");
 
   // A correction needs a reason; the allowance can never drop below what is used.
@@ -2452,7 +2415,7 @@ test("care: update requests reserve, use and give back the yearly allowance, and
   await page.fill("#adj-units", "-2");
   await page.click("button:has-text('Save correction')");
   await page.waitForSelector("text=Say why, for the record.");
-  await page.fill("#adj-reason", "Agreed two updates were used before the portal.");
+  await page.fill("#adj-reason", "Agreed two updates were used before this record.");
   await page.click("button:has-text('Save correction')");
   await page.waitForSelector("text=Allowance corrected");
   assert.equal(await remaining(), 1);
@@ -2489,13 +2452,13 @@ test("care: update requests reserve, use and give back the yearly allowance, and
 
   // Requests are private to their client.
   await sql("INSERT INTO update_requests (id, reference, client_id, title, description, status, priority, updated_at) VALUES ('ur_beta_private', 'WB-UR-9999', $1, 'Beta secret', 'Beta only request text', 'SUBMITTED', 'NORMAL', now())", [ids.b]);
-  assert.equal((await clientA.get("/portal/care/requests/ur_beta_private")).status, 404);
-  assert.doesNotMatch((await clientA.get("/portal/care")).text, /Beta secret/);
-  assert.equal((await agent().get(`/portal/care/requests/${r1}`)).status >= 300, true);
+  await page.goto(`${BASE}/admin/clients/${ids.a}?tab=care`);
+  assert.doesNotMatch(await page.textContent("main"), /Beta secret/);
+  assert.equal((await agent().get(`/admin/care/requests/${r1}`)).status >= 300, true);
   await rejects("DELETE FROM update_requests WHERE id = $1", [r1], /./);
   await rejects("UPDATE update_request_events SET note = 'x' WHERE request_id = $1", [r1], /./);
-  assert.deepEqual([...errors, ...c.errors], []);
-  await c.ctx.close(); await ctx.close();
+  assert.deepEqual(errors, []);
+  await ctx.close();
 });
 
 test("care: renewals remind once, a paid invoice never renews by itself, and WhatsApp is only sent when the owner confirms", async () => {
@@ -2528,7 +2491,7 @@ test("care: renewals remind once, a paid invoice never renews by itself, and Wha
   assert.match(items[0].description, /alpha-test\.example/);
   assert.equal(items[0].unit, "95000");
   await page.click("button:has-text('Issue invoice')");
-  await page.waitForSelector("text=The client has been emailed and can pay in the portal.");
+  await page.waitForSelector("text=The client has been emailed a secure link to view and pay it.");
   const [{ total }] = await sql("SELECT total_minor::text AS total FROM invoices WHERE id = $1", [domInv]);
   await page.click("button:has-text('Record a payment')");
   await page.selectOption("#rp-method", "CASH");
@@ -2623,9 +2586,6 @@ test("care: maintenance is recorded only when really done, reports show only rea
   assert.equal(act.term_id, ids.term1, "work is linked to the AMC year it was done in");
   await rejects("UPDATE maintenance_activities SET title = 'Edited' WHERE id = $1", [act.id], /cannot be edited/);
   await rejects("DELETE FROM maintenance_activities WHERE id = $1", [act.id], /cannot be deleted/);
-  const portal = (await clientA.get("/portal/care")).text;
-  assert.ok(portal.includes("Checked the contact form delivers"));
-  assert.doesNotMatch(portal, /reviewed hosting bill/, "internal work is not shown to the client");
 
   // A report built from the records, with honest gaps, published to the client's documents.
   await page.goto(`${BASE}/admin/clients/${ids.a}?tab=care`);
@@ -2674,8 +2634,8 @@ test("care: maintenance is recorded only when really done, reports show only rea
   assert.equal((await admin.get("/api/admin/care/export?filter=selected")).status, 400);
   assert.equal((await sql("SELECT count(*)::int AS n FROM audit_logs WHERE action = 'care.clients_exported'"))[0].n >= 2, true);
   for (const p of ["/api/admin/care/export", "/admin/care", "/admin/renewals", `/admin/care/requests`]) {
-    const r = await clientA.get(p);
-    assert.ok(r.status === 404 || [303, 307].includes(r.status), `${p} for a client: ${r.status}`);
+    const r = await agent("203.0.113.20").get(p);
+    assert.ok(r.status === 404 || [303, 307].includes(r.status), `${p} signed out: ${r.status}`);
   }
 
   // Analytics keep expected, invoiced and collected money apart, from the records.
@@ -2701,7 +2661,7 @@ test("every client step works by a link, for a contact with no account, and a li
   // A contact who never had a portal account.
   const ravi = "linkcontactravi000000001";
   await sql("INSERT INTO client_contacts (id, client_id, name, email, email_key, phone, designation, status, updated_at) VALUES ($1, $2, 'Ravi Link', 'ravi@alpha.example.test', 'ravi@alpha.example.test', '91234 56780', 'Director', 'INVITED', now())", [ravi, ids.a]);
-  const anon = await browser.newContext();
+  const anon = await visitorContext();
   const visitor = await anon.newPage();
   const verrors = [];
   visitor.on("pageerror", (e) => verrors.push(e.message));
@@ -2807,7 +2767,7 @@ test("every client step works by a link, for a contact with no account, and a li
   const [il] = await sql("SELECT completed_at FROM client_links WHERE token_hash = $1", [hash(tokenOf(invUrl))]);
   assert.equal(il.completed_at, null, "an invoice link stays open until the invoice is paid");
 
-  // 4. Onboarding, filled in by Beta's contact, who never activated the portal.
+  // 4. Onboarding, filled in by Beta's contact, who has no account at all.
   const [{ id: betaContact }] = await sql("SELECT id, user_id FROM client_contacts WHERE client_id = $1 AND status <> 'DISABLED' ORDER BY (user_id IS NULL) DESC, created_at LIMIT 1", [ids.b]);
   await sql("INSERT INTO onboarding_forms (id, client_id, service, updated_at) VALUES ('linkformbeta0000000000001', $1, 'general', now()) ON CONFLICT (client_id, service) DO UPDATE SET status = 'PENDING'", [ids.b]);
   const [{ id: formId }] = await sql("SELECT id FROM onboarding_forms WHERE client_id = $1 AND service = 'general'", [ids.b]);
@@ -2878,7 +2838,7 @@ test("a new client is welcomed by WhatsApp and email, and requests from WhatsApp
   await tick();
   const mail = await waitForMail("gita@gamma.example.test", since, (m) => /Welcome to Works Beyond/.test(m.subject));
   assert.ok(mail.text.includes(url), "the email carries the same link");
-  const anon = await browser.newContext();
+  const anon = await visitorContext();
   const v = await anon.newPage();
   await v.goto(url);
   assert.ok(await shown(v, "button:has-text('Send in')"), "the welcome link opens the onboarding form");
@@ -2947,63 +2907,38 @@ test("the visitor's address comes from the host, never from a header the browser
   // The app's own header is replaced on every request: a browser that sends it is ignored.
   assert.equal((await admin.get("/api/admin/activity", { "x-wb-client-ip": "198.51.100.8" })).status, 200);
   assert.equal(await lastIp(), "203.0.113.1");
-  // The portal shares the website's app but not its shell: no website header, footer or tags, and the
-  // portal's own strict headers.
-  const page = await agent().get("/sign-in");
+  // The admin panel shares the website's app but not its shell: no website header, footer or tags, and
+  // its own strict headers.
+  const page = await agent().get("/admin/sign-in");
   assert.match(page.headers.get("content-security-policy") ?? "", /'nonce-[^']+' 'strict-dynamic'/);
   assert.equal(page.headers.get("x-robots-tag"), "noindex, nofollow");
   assert.doesNotMatch(page.text, /googletagmanager|Start a project|wb-intro/);
   assert.equal((await agent().get("/portal-assets/brand/favicon.svg")).status, 200);
 });
 
-test("the client home shows the next thing to do, from real records", async () => {
-  const c = await clientPage();
-  await c.page.goto(`${BASE}/portal`);
-  const t = await c.page.textContent("main");
-  assert.ok(t.includes("What needs you") || t.includes("Nothing needs you right now"));
-  assert.ok(t.includes("Complete your onboarding (1 form)"), "the new branding form is waiting");
-  assert.doesNotMatch(t, /coming soon/i);
-  // A Beta invoice never appears as a next step for Alpha.
-  const [b] = await sql("SELECT number FROM invoices WHERE client_id = $1 AND number IS NOT NULL LIMIT 1", [ids.b]);
-  if (b) assert.ok(!t.includes(b.number));
-  assert.deepEqual(c.errors, []);
-  await c.ctx.close();
-});
-
-test("uninvited or inactive contacts never get a code, and wrong codes are limited", async () => {
-  const since = new Date();
-  const r = await agent("203.0.113.30").post("/api/auth/email-otp/send-verification-otp", { email: "bala@beta.example.test", type: "sign-in" });
-  assert.equal(r.status, 200);
-  await new Promise((res) => setTimeout(res, 800));
-  assert.equal((await mailsFor("bala@beta.example.test", since)).filter((m) => /code/i.test(m.subject)).length, 0);
-
-  const guesser = agent("203.0.113.31");
-  const since2 = new Date();
-  await guesser.post("/api/auth/email-otp/send-verification-otp", { email: "asha@alpha.example.test", type: "sign-in" });
-  const real = (await waitForMail("asha@alpha.example.test", since2, (m) => /code/i.test(m.subject))).text.match(/\b\d{6}\b/)[0];
-  const wrong = real === "111111" ? "222222" : "111111";
-  for (let i = 0; i < 3; i++) await guesser.post("/api/auth/sign-in/email-otp", { email: "asha@alpha.example.test", otp: wrong });
-  const after3 = await guesser.post("/api/auth/sign-in/email-otp", { email: "asha@alpha.example.test", otp: real });
-  assert.ok(after3.status >= 400, "the right code no longer works after 3 wrong attempts");
-});
-
-test("turning off a contact's access ends their sessions immediately", async () => {
-  assert.equal((await clientA.get("/portal")).status, 200);
-  const c = db(); await c.connect();
-  const { rows } = await c.query("SELECT id FROM client_contacts WHERE email_key = 'asha@alpha.example.test'");
-  await c.end();
-
-  const ctx = await browser.newContext({ extraHTTPHeaders: { cookie: admin.cookieHeader() } });
-  const page = await ctx.newPage();
+test("turning off a contact stops every link already sent to them", async () => {
+  const { ctx, page, errors } = await adminPage();
   page.on("dialog", (d) => d.accept());
+  const asha = await contactId("asha@alpha.example.test");
+  const open = await adminLink(page, ids.a, "FILE:linktestfile0000000000001", asha);
+  assert.equal((await agent("203.0.113.30").get(`/api/links/${open.split("/l/")[1]}/file`)).status, 200);
   await page.goto(`${BASE}/admin/clients/${ids.a}`, { waitUntil: "networkidle" });
-  await page.click("button:has-text('Turn access off')");
-  await page.waitForSelector("text=Access turned off");
+  await page.locator(`li:has-text("asha@alpha.example.test") button:text-is("Turn off")`).first().click();
+  await page.waitForSelector("text=Links already sent to this contact stop working.");
+  assert.equal((await sql("SELECT status FROM client_contacts WHERE id = $1", [asha]))[0].status, "DISABLED");
+  assert.equal((await agent("203.0.113.30").get(`/api/links/${open.split("/l/")[1]}/file`)).status, 404, "the file link stops working");
+  assert.match((await agent("203.0.113.30").get(linkPath(open))).text, /This link was replaced/);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM client_links WHERE contact_id = $1 AND revoked_at IS NULL AND completed_at IS NULL", [asha]))[0].n, 0, "no open link is left");
+  // Turned off contacts get no more emails or links.
+  const since = new Date();
+  await page.goto(`${BASE}/admin/clients/${ids.a}?send=FILE:linktestfile0000000000001#links`);
+  assert.equal(await page.locator(`#ln-contact option[value='${asha}']`).count(), 0, "a turned off contact cannot be sent a link");
+  await page.goto(`${BASE}/admin/clients/${ids.a}`, { waitUntil: "networkidle" });
+  await page.locator(`li:has-text("asha@alpha.example.test") button:text-is("Turn on")`).first().click();
+  await page.waitForSelector("text=Turned on.");
+  assert.equal((await mailsFor("asha@alpha.example.test", since)).length, 0);
+  assert.deepEqual(errors, []);
   await ctx.close();
-
-  assert.ok(rows[0]);
-  const r = await clientA.get("/portal");
-  assert.ok([303, 307].includes(r.status), `portal gave ${r.status}`);
 });
 
 test("the audit log records actions and cannot be edited or deleted", async () => {
@@ -3011,7 +2946,7 @@ test("the audit log records actions and cannot be edited or deleted", async () =
   try {
     const { rows } = await c.query("SELECT action FROM audit_logs WHERE client_id = $1 ORDER BY at", [ids.a]);
     const actions = rows.map((r) => r.action);
-    for (const a of ["client.created", "client.invitation.sent", "client.invitation.accepted", "client.contact.disabled"]) assert.ok(actions.includes(a), `missing ${a}`);
+    for (const a of ["client.created", "client.contact.disabled", "client.contact.enabled", "client.link.created"]) assert.ok(actions.includes(a), `missing ${a}`);
     await assert.rejects(c.query("UPDATE audit_logs SET action = 'x'"), /append-only/);
     await assert.rejects(c.query("DELETE FROM audit_logs"), /append-only/);
   } finally {
@@ -3056,7 +2991,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
     await ctx.close();
     const anon = await browser.newContext({ viewport: { width: w, height: h } });
     const p2 = await anon.newPage();
-    for (const [name, url] of [["sign-in", "/sign-in"], ["admin-sign-in", "/admin/sign-in"]]) {
+    for (const [name, url] of [["admin-sign-in", "/admin/sign-in"], ["link-invalid", `/l/${"x".repeat(43)}`]]) {
       await p2.goto(BASE + url);
       await p2.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
     }
@@ -3070,27 +3005,5 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
     assert.equal(res.status, 200);
     const fs = await import("node:fs/promises");
     await fs.writeFile(`test-results/${type.toLowerCase()}.pdf`, Buffer.from(await res.arrayBuffer()));
-  }
-  // Client portal screens, as Alpha's contact (access is turned back on for this).
-  const c = db(); await c.connect();
-  await c.query("UPDATE client_contacts SET status = 'ACTIVE' WHERE email_key = 'asha@alpha.example.test'");
-  await c.query("UPDATE users SET status = 'ACTIVE' WHERE email = 'asha@alpha.example.test'");
-  await c.end();
-  const asha = agent("203.0.113.40");
-  const since = new Date();
-  await asha.post("/api/auth/email-otp/send-verification-otp", { email: "asha@alpha.example.test", type: "sign-in" });
-  const code = (await waitForMail("asha@alpha.example.test", since, (m) => /code/i.test(m.subject))).text.match(/\b\d{6}\b/)[0];
-  assert.equal((await asha.post("/api/auth/sign-in/email-otp", { email: "asha@alpha.example.test", otp: code })).status, 200);
-  for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: asha.cookieHeader() } });
-    const page = await ctx.newPage();
-    for (const [name, url] of [["portal-home", "/portal"], ["portal-project", `/portal/projects/${ids.pa}`], ["portal-meetings", "/portal/meetings"], ["portal-meeting", `/portal/meetings/${ids.ma}`], ["portal-documents", "/portal/documents"], ["portal-offers", "/portal/offers"], ["portal-offer", `/portal/offers/${ids.qa}`], ["portal-proposal", `/portal/offers/${ids.pr}`], ["portal-signatures", "/portal/signatures"], ["portal-signature", `/portal/signatures/${ids.sr}`], ["portal-invoices", "/portal/invoices"], ["portal-invoice", `/portal/invoices/${ids.inv1}`], ["portal-invoice-paid", `/portal/invoices/${ids.inv2}`], ["portal-deliverables", "/portal/deliverables"], ["portal-deliverable", `/portal/deliverables/${ids.del}`], ["portal-change", `/portal/changes/${ids.cr}`], ["portal-support", "/portal/support"], ["portal-support-request", `/portal/support/${ids.sup}`], ["portal-support-new", "/portal/support/new"], ["portal-retainers", "/portal/retainers"], ["portal-retainer", `/portal/retainers/${ids.rt}`], ["portal-onboarding", "/portal/onboarding"], ["portal-onboarding-form", "/portal/onboarding/branding"], ["portal-onboarding-done", "/portal/onboarding/websites"], ["portal-project-feedback", `/portal/projects/${ids.pAuto}`]]) {
-      await page.goto(BASE + url);
-      await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      if (overflow > 0) console.log("overflow culprits", name, await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).slice(-4).map((e) => `${e.tagName}.${String(e.className).slice(0, 60)} → ${Math.round(e.getBoundingClientRect().right)}`)));
-      assert.ok(overflow <= 0, `${tag} ${name} overflows by ${overflow}px`);
-    }
-    await ctx.close();
   }
 });

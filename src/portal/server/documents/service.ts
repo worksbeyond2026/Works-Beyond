@@ -1,8 +1,8 @@
 import "server-only";
+import { issueEmailLink } from "../links/issue";
 import { z } from "zod";
 import type { Prisma } from "@/portal/generated/prisma/client";
 import { db, type Tx } from "../db";
-import { env } from "../env";
 import { audit } from "../audit";
 import { company } from "../company";
 import { nextNumber, formatRef } from "../numbering";
@@ -230,7 +230,7 @@ export async function saveDocumentVersion(actor: Actor | null, documentId: strin
   });
 }
 
-/** Shares the latest rendered version with the client: visible in the portal, emailed to active contacts. */
+/** Shares the latest rendered version with the client: emailed to the client's contacts, each with a secure link to the PDF. */
 export async function shareDocument(actor: Actor | null, documentId: string) {
   assertAdmin(actor);
   await db.$transaction(async (tx) => {
@@ -239,16 +239,15 @@ export async function shareDocument(actor: Actor | null, documentId: string) {
     await assertNotOfferDocument(tx, documentId);
     const d = await tx.document.findUniqueOrThrow({ where: { id: documentId }, select: { id: true, reference: true, title: true, status: true, clientId: true, sharedVersion: true } });
     if (d.status === "ARCHIVED") throw new AppError("CONFLICT", "This document is archived.");
-    const latest = await tx.documentVersion.findFirstOrThrow({ where: { documentId }, orderBy: { version: "desc" }, select: { version: true, pdfStatus: true } });
+    const latest = await tx.documentVersion.findFirstOrThrow({ where: { documentId }, orderBy: { version: "desc" }, select: { version: true, pdfStatus: true, fileId: true } });
     if (latest.pdfStatus !== "READY") throw new AppError("CONFLICT", "The PDF for the latest version is not ready yet. Refresh in a few seconds.");
     if (d.sharedVersion === latest.version) throw new AppError("CONFLICT", "This version is already shared.");
     await tx.document.update({ where: { id: documentId }, data: { status: "ISSUED", sharedAt: new Date(), sharedVersion: latest.version } });
     await audit(actor, { action: "document.shared", entityType: "Document", entityId: documentId, clientId: d.clientId, details: { version: latest.version } }, tx);
-    const contacts = await tx.clientContact.findMany({ where: { clientId: d.clientId, status: "ACTIVE", userId: { not: null } }, select: { id: true, name: true, email: true, userId: true } });
+    const contacts = d.clientId ? await tx.clientContact.findMany({ where: { clientId: d.clientId, status: { not: "DISABLED" } }, select: { id: true, name: true, email: true } }) : [];
     for (const c of contacts) {
       const key = `document-shared:${d.id}:${latest.version}:${c.id}`;
-      await tx.notification.create({ data: { userId: c.userId!, kind: "document.shared", title: d.title, body: `${d.reference} is ready to view`, href: "/portal/documents", dedupeKey: key } });
-      await queueEmail(tx, { template: "document.shared", to: c.email, clientId: d.clientId, dedupeKey: key, data: { name: c.name, title: d.title, reference: d.reference, url: `${env.PORTAL_URL}/portal/documents` } });
+      await queueEmail(tx, { template: "document.shared", to: c.email, clientId: d.clientId, dedupeKey: key, data: { name: c.name, title: d.title, reference: d.reference, url: latest.fileId && d.clientId ? await issueEmailLink(tx, { clientId: d.clientId, contactId: c.id, purpose: "FILE", targetId: latest.fileId }) : null } });
     }
   });
 }

@@ -12,5 +12,5 @@ export async function notificationAction(id: string, op: "read" | "unread" | "di
   if (!actor?.userId) return;
   const data = op === "read" ? { readAt: new Date() } : op === "unread" ? { readAt: null } : op === "dismiss" ? { dismissedAt: new Date(), readAt: new Date() } : { dismissedAt: null };
   await db.notification.updateMany({ where: { id, userId: actor.userId }, data });
-  revalidatePath(actor.role === "ADMIN" ? "/admin" : "/portal", "layout");
+  revalidatePath("/admin", "layout");
 }

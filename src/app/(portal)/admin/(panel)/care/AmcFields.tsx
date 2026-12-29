@@ -19,7 +19,7 @@ export function amcFields(o: Opts, c: Current = {}, isNew = true): FieldDef[] {
     { name: "inclusions", label: "Included, one per line", type: "textarea", rows: 8, value: (c.inclusions ?? o.settings.inclusions).join("\n"), maxLength: 6000 },
     { name: "exclusions", label: "Not included, one per line", type: "textarea", rows: 5, value: (c.exclusions ?? o.settings.exclusions).join("\n"), maxLength: 4000 },
     { name: "documentId", label: "Signed agreement document", type: "select", value: c.documentId ?? "", options: [["", "None linked"], ...o.documents.map((d) => [d.id, `${d.reference} · ${d.title}`] as const)] },
-    { name: "needsAcceptance", label: "The client must accept these terms in the portal before the year starts", type: "checkbox", value: c.needsAcceptance === false ? "" : "on" },
+    { name: "needsAcceptance", label: "The client must accept these terms by link before the year starts", type: "checkbox", value: c.needsAcceptance === false ? "" : "on" },
     ...(c.version !== undefined ? [{ name: "version", label: "", type: "hidden", value: String(c.version) } as FieldDef] : []),
   ];
 }

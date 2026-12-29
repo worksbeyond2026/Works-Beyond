@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "AMC" };
 const DAY = 86_400_000;
 const DONE: Record<string, string> = {
   created: "Draft saved. Check the terms, then send it to the client.",
-  offered: "Sent. The client can now see the plan in their portal. Draft the first year's invoice when ready.",
+  offered: "Sent. The client has been emailed a secure link to the plan. Draft the first year's invoice when ready.",
   version: "New terms saved. They apply to the next year that is not invoiced yet; paid years keep their terms.",
   adjusted: "Allowance corrected and recorded with your reason.",
   cancelled: "Cancelled. A paid year runs to its end; nothing else is billed.",
@@ -125,7 +125,7 @@ export default async function AmcPage({ params, searchParams }: { params: Promis
           <section className="card p-6">
             <h2 className="text-lg font-semibold">Actions</h2>
             <div className="mt-4 grid gap-3">
-              {a.status === "DRAFT" ? <OpButton action={offerAgreementAction.bind(null, a.id)} tone="btn-orange" label="Send to client" confirmText="Send this AMC to the client? They see it in their portal and get an email." /> : null}
+              {a.status === "DRAFT" ? <OpButton action={offerAgreementAction.bind(null, a.id)} tone="btn-orange" label="Send to client" confirmText="Send this AMC to the client? They get an email with a secure link to it." /> : null}
               {o ? <Reveal label="New terms for next year"><SimpleForm idPrefix="nv" action={newVersionAction.bind(null, a.id)} submit="Save new terms" fields={amcFields(o, { ...latest, planId: a.planId, documentId: a.documentId, version: a.version }, false)} extra={<AssetPicker assets={o.assets} chosen={a.coverage.map((c) => c.asset.id)} />} /></Reveal> : null}
               {a.status !== "CANCELLED" ? <Reveal label="Cancel AMC"><SimpleForm idPrefix="cx" action={cancelAgreementAction.bind(null, a.id)} submit="Cancel AMC" tone="btn-danger" confirmText="Cancel this AMC? Pending years and their draft invoices stop." fields={[{ name: "reason", label: "Reason, for the record", type: "textarea", rows: 2, required: true, maxLength: 500 }]} /></Reveal> : <p className="text-sm text-slate">Cancelled {a.cancelledAt ? formatDate(a.cancelledAt) : ""}{a.cancelReason ? `: ${a.cancelReason}` : ""}</p>}
             </div>

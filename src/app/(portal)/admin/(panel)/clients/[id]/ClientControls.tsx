@@ -2,7 +2,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { Field, FormAlert, SubmitButton } from "@/portal/components/forms";
 import type { ActionResult } from "@/portal/server/errors";
-import { contactAccessAction, resendInviteAction, type FormState } from "../actions";
+import { contactAccessAction, type FormState } from "../actions";
 
 const label = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
@@ -30,10 +30,9 @@ export function ContactActions({ clientId, contactId, status, archived }: { clie
   return (
     <div className="flex flex-col items-start gap-2 md:items-end">
       <div className="flex flex-wrap gap-2">
-        {status === "INVITED" ? <button type="button" className="btn btn-light btn-sm" disabled={pending} onClick={() => run(() => resendInviteAction(clientId, contactId))}>Send new invitation</button> : null}
         {status === "DISABLED"
-          ? <button type="button" className="btn btn-light btn-sm" disabled={pending} onClick={() => run(() => contactAccessAction(clientId, contactId, true))}>Turn access on</button>
-          : <button type="button" className="btn btn-danger btn-sm" disabled={pending} onClick={() => { if (confirm("Turn off portal access for this contact? They will be signed out everywhere.")) run(() => contactAccessAction(clientId, contactId, false)); }}>Turn access off</button>}
+          ? <button type="button" className="btn btn-light btn-sm" disabled={pending} onClick={() => run(() => contactAccessAction(clientId, contactId, true))}>Turn on</button>
+          : <button type="button" className="btn btn-danger btn-sm" disabled={pending} onClick={() => { if (confirm("Turn off this contact? Links already sent to them stop working.")) run(() => contactAccessAction(clientId, contactId, false)); }}>Turn off</button>}
       </div>
       {result ? <p role="status" className={`text-sm font-medium ${result.ok ? "text-success" : "text-danger"}`}>{result.ok ? result.message : result.error}</p> : null}
     </div>
@@ -55,7 +54,6 @@ export function AddContactForm({ action }: { action: (s: FormState, f: FormData)
         <Field name="contactWhatsapp" label="WhatsApp" error={err("contactWhatsapp")} hint="If different from the phone."><input id="contactWhatsapp" name="contactWhatsapp" defaultValue={val("contactWhatsapp")} type="tel" className="input" autoComplete="off" /></Field>
         <Field name="designation" label="Designation"><input id="designation" name="designation" defaultValue={val("designation")} className="input" autoComplete="off" /></Field>
       </div>
-      <label className="flex items-center gap-2.5 text-sm font-medium"><input type="checkbox" name="sendInvitation" defaultChecked className="h-4 w-4 accent-[#f2521d]" /> Send the portal invitation now</label>
       <FormAlert state={state} />
       <div className="flex gap-2"><SubmitButton className="btn btn-dark btn-sm" pendingText="Adding">Add contact</SubmitButton><button type="button" className="btn btn-light btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
     </form>

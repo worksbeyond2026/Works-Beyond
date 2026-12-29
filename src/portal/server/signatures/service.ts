@@ -1,4 +1,5 @@
 import "server-only";
+import { issueEmailLink } from "../links/issue";
 import { queueStartCheck } from "../projects/automation";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -53,7 +54,7 @@ export async function createSignatureRequest(actor: Actor | null, raw: unknown) 
       select: { id: true, reference: true, title: true, type: true, status: true, clientId: true, sharedVersion: true, offer: { select: { id: true } }, client: { select: { status: true, companyName: true } } },
     });
     if (!d) throw notFound("Document");
-    if (d.offer) throw new AppError("CONFLICT", "Proposals and quotations are accepted in the portal, not signed here.");
+    if (d.offer) throw new AppError("CONFLICT", "Proposals and quotations are accepted with their own link, not signed here.");
     if (d.client.status === "ARCHIVED") throw new AppError("CONFLICT", "This client is archived.");
     if (d.status !== "ISSUED" || !d.sharedVersion) throw new AppError("CONFLICT", "Share the document with the client before asking them to sign it.");
     const latest = await tx.documentVersion.findFirstOrThrow({ where: { documentId: d.id }, orderBy: { version: "desc" }, select: { id: true, version: true, pdfStatus: true, file: { select: { sha256: true } } } });
@@ -83,8 +84,7 @@ export async function createSignatureRequest(actor: Actor | null, raw: unknown) 
     });
     for (const c of contacts) {
       const key = `sign-request:${req.id}:${c.id}`;
-      if (c.userId) await tx.notification.create({ data: { userId: c.userId, kind: "signature.request", title: `Please sign: ${d.title}`, body: `${reference} is waiting for your signature`, href: `/portal/signatures/${req.id}`, dedupeKey: key } });
-      await queueEmail(tx, { template: "signature.request", to: c.email, clientId: d.clientId, dedupeKey: key, data: { name: c.name, title: d.title, kind: documentTypeLabel[d.type as DocumentTypeValue] ?? "Document", reference, message: input.message ?? null, due: input.dueDate ? fmt(input.dueDate) : null, url: `${env.PORTAL_URL}/portal/signatures/${req.id}` } });
+      await queueEmail(tx, { template: "signature.request", to: c.email, clientId: d.clientId, dedupeKey: key, data: { name: c.name, title: d.title, kind: documentTypeLabel[d.type as DocumentTypeValue] ?? "Document", reference, message: input.message ?? null, due: input.dueDate ? fmt(input.dueDate) : null, url: await issueEmailLink(tx, { clientId: d.clientId!, contactId: c.id, purpose: "SIGNATURE", targetId: req.id }) } });
     }
     await enqueueJob(tx, { type: "signature.remind", payload: { requestId: req.id }, runAt: new Date(Date.now() + 3 * 86_400_000), dedupeKey: `signature.remind:${req.id}` });
     await audit(actor, { action: "signature.requested", entityType: "SignatureRequest", entityId: req.id, clientId: d.clientId, details: { reference, document: d.reference, version: latest.version, sha256: latest.file.sha256, signers: contacts.length + (input.includeWorksBeyond ? 1 : 0) } }, tx);
@@ -103,7 +103,6 @@ export async function cancelSignatureRequest(actor: Actor | null, id: string, ra
     if (r.status !== "PENDING") throw new AppError("CONFLICT", r.status === "COMPLETED" ? "A completed signature cannot be cancelled. Issue a new version instead." : "This request is already closed.");
     await tx.signatureRequest.update({ where: { id }, data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason } });
     for (const s of r.signatories) {
-      if (s.userId) await tx.notification.create({ data: { userId: s.userId, kind: "signature.cancelled", title: `Signature no longer needed: ${r.document.title}`, body: reason.slice(0, 140), href: `/portal/signatures/${id}` } });
       await queueEmail(tx, { template: "signature.cancelled", to: s.email, clientId: r.clientId, dedupeKey: `sign-cancel:${id}:${s.id}`, data: { name: s.name, title: r.document.title, reference: r.reference, reason } });
     }
     await audit(actor, { action: "signature.cancelled", entityType: "SignatureRequest", entityId: id, clientId: r.clientId, details: { reason } }, tx);
@@ -343,10 +342,10 @@ async function notifyAdmins(tx: Tx, n: { requestId: string; reference: string; t
 
 export async function remindSigners(requestId: string) {
   await db.$transaction(async (tx) => {
-    const r = await tx.signatureRequest.findUnique({ where: { id: requestId }, select: { status: true, reference: true, clientId: true, document: { select: { title: true } }, signatories: { where: { status: "PENDING", kind: "CLIENT" }, select: { id: true, name: true, email: true, userId: true } } } });
+    const r = await tx.signatureRequest.findUnique({ where: { id: requestId }, select: { status: true, reference: true, clientId: true, document: { select: { title: true } }, signatories: { where: { status: "PENDING", kind: "CLIENT" }, select: { id: true, name: true, email: true, contactId: true } } } });
     if (!r || r.status !== "PENDING") return;
     for (const s of r.signatories) {
-      await queueEmail(tx, { template: "signature.reminder", to: s.email, clientId: r.clientId, dedupeKey: `sign-remind:${requestId}:${s.id}`, data: { name: s.name, title: r.document.title, reference: r.reference, url: `${env.PORTAL_URL}/portal/signatures/${requestId}` } });
+      await queueEmail(tx, { template: "signature.reminder", to: s.email, clientId: r.clientId, dedupeKey: `sign-remind:${requestId}:${s.id}`, data: { name: s.name, title: r.document.title, reference: r.reference, url: s.contactId && r.clientId ? await issueEmailLink(tx, { clientId: r.clientId, contactId: s.contactId, purpose: "SIGNATURE", targetId: requestId }) : null } });
     }
   });
 }
@@ -359,14 +358,14 @@ export async function finalizeSignedPdf(requestId: string) {
   try {
     const out = await buildSignedPdf(requestId);
     await db.$transaction(async (tx) => {
-      const req = await tx.signatureRequest.findUniqueOrThrow({ where: { id: requestId }, select: { signedFileId: true, reference: true, clientId: true, document: { select: { id: true, title: true } }, signatories: { select: { id: true, name: true, email: true, userId: true, kind: true } } } });
+      const req = await tx.signatureRequest.findUniqueOrThrow({ where: { id: requestId }, select: { signedFileId: true, reference: true, clientId: true, document: { select: { id: true, title: true } }, signatories: { select: { id: true, name: true, email: true, kind: true, contactId: true } } } });
       if (req.signedFileId) return;
       const f = await putFile(tx, { bytes: out.bytes, filename: `${req.reference}-signed.pdf`, contentType: "application/pdf", clientId: req.clientId, prefix: `signed/${requestId}` });
       await tx.signatureRequest.update({ where: { id: requestId }, data: { signedFileId: f.id, signedSha256: f.sha256, pdfStatus: "READY", pdfError: null } });
       for (const s of req.signatories) {
-        const href = s.kind === "CLIENT" ? `/portal/signatures/${requestId}` : `/admin/signatures/${requestId}`;
-        if (s.userId) await tx.notification.create({ data: { userId: s.userId, kind: "signature.completed", title: `Signed: ${req.document.title}`, body: `${req.reference} is complete. Download the signed copy.`, href, dedupeKey: `sign-done:${requestId}:${s.id}` } });
-        await queueEmail(tx, { template: "signature.completed", to: s.email, clientId: req.clientId, dedupeKey: `sign-done:${requestId}:${s.id}`, data: { name: s.name, title: req.document.title, reference: req.reference, url: `${env.PORTAL_URL}${href}` } });
+        // The client gets a link to the signed copy itself; Works Beyond signers open it in the admin panel.
+        const url = s.kind === "CLIENT" ? (s.contactId && req.clientId ? await issueEmailLink(tx, { clientId: req.clientId, contactId: s.contactId, purpose: "FILE", targetId: f.id }) : null) : `${env.PORTAL_URL}/admin/signatures/${requestId}`;
+        await queueEmail(tx, { template: "signature.completed", to: s.email, clientId: req.clientId, dedupeKey: `sign-done:${requestId}:${s.id}`, data: { name: s.name, title: req.document.title, reference: req.reference, url } });
       }
       await audit(null, { action: "signature.pdf.ready", entityType: "SignatureRequest", entityId: requestId, clientId: req.clientId, details: { sha256: f.sha256, pages: out.pages } }, tx);
     });

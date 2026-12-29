@@ -23,7 +23,7 @@ export default async function NewSignatureRequest({ searchParams }: { searchPara
     throw e;
   }
   const latest = d.versions[0];
-  const blocked = d.offer ? "Proposals and quotations are accepted in the portal, not signed." : d.signatureRequests[0] ? `${d.signatureRequests[0].reference} already covers this document.` : d.status !== "ISSUED" || !d.sharedVersion ? "Share the document with the client first." : latest?.version !== d.sharedVersion ? "The latest version is not shared yet." : latest?.pdfStatus !== "READY" ? "The PDF is still being made." : null;
+  const blocked = d.offer ? "Proposals and quotations are accepted by their own link, not signed." : d.signatureRequests[0] ? `${d.signatureRequests[0].reference} already covers this document.` : d.status !== "ISSUED" || !d.sharedVersion ? "Share the document with the client first." : latest?.version !== d.sharedVersion ? "The latest version is not shared yet." : latest?.pdfStatus !== "READY" ? "The PDF is still being made." : null;
   const isLegal = (legalTypes as readonly string[]).includes(d.type);
   const reviewed = !!latest?.templateVersion?.template.legalReviewedAt;
   return (

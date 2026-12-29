@@ -79,7 +79,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <Link href={`/admin/clients/${c.id}`} role="tab" aria-selected={!editing && !caring} className={`btn btn-sm ${!editing && !caring ? "btn-dark" : "btn-light"}`}>Overview</Link>
             <Link href={`/admin/clients/${c.id}?tab=care`} role="tab" aria-selected={caring} className={`btn btn-sm ${caring ? "btn-dark" : "btn-light"}`}>Website care</Link>
             <Link href={`/admin/clients/${c.id}?tab=edit`} role="tab" aria-selected={editing} className={`btn btn-sm ${editing ? "btn-dark" : "btn-light"}`}>Edit details</Link>
-            <a href={`/api/admin/clients/${c.id}/export`} className="btn btn-sm btn-light ml-auto" title="Everything the portal holds about this client, as an Excel workbook. The export is logged.">Export Excel</a>
+            <a href={`/api/admin/clients/${c.id}/export`} className="btn btn-sm btn-light ml-auto" title="Everything recorded about this client, as an Excel workbook. The export is logged.">Export Excel</a>
           </div>
 
           {caring ? <CareSection admin={admin} clientId={c.id} done={done} /> : editing ? (
@@ -88,22 +88,16 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <>
               <section className="card p-6 md:p-8" aria-labelledby="contacts-h">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 id="contacts-h" className="text-xl font-semibold">Contacts and portal access</h2>
+                  <h2 id="contacts-h" className="text-xl font-semibold">Contacts</h2>
                 </div>
                 <ul className="mt-5 grid gap-3">
                   {c.contacts.map((p) => {
-                    const inv = p.invitations[0];
-                    const invState = p.status === "ACTIVE" ? `Activated ${p.activatedAt ? formatDate(p.activatedAt) : ""}`
-                      : !inv ? "No invitation sent"
-                      : inv.revokedAt ? "Invitation withdrawn"
-                      : inv.expiresAt < new Date() ? `Invitation expired ${formatDate(inv.expiresAt)}`
-                      : `Invited ${formatDate(inv.createdAt)}, expires ${formatDate(inv.expiresAt)}`;
                     return (
                       <li key={p.id} className="flex flex-col gap-4 rounded-2xl bg-panel p-5 md:flex-row md:items-center md:justify-between">
                         <div className="min-w-0">
                           <p className="font-semibold">{p.name}{p.isPrimary ? <span className="ml-2 text-xs font-bold uppercase tracking-wider text-ember">Primary</span> : null}</p>
-                          <p className="truncate text-sm text-slate">{p.email}{p.phone ? ` · ${p.phone}` : ""}{p.designation ? ` · ${p.designation}` : ""}</p>
-                          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm"><StatusBadge status={p.status} /><span className="text-slate">{invState}</span></p>
+                          <p className="truncate text-sm text-slate">{p.email}{p.phone ? ` · ${p.phone}` : ""}{p.whatsapp && p.whatsapp !== p.phone ? ` · WhatsApp ${p.whatsapp}` : ""}{p.designation ? ` · ${p.designation}` : ""}</p>
+                          {p.status === "DISABLED" ? <p className="mt-2 text-sm"><StatusBadge status="DISABLED" label="Turned off" /></p> : null}
                         </div>
                         <ContactActions clientId={c.id} contactId={p.id} status={p.status} archived={c.status === "ARCHIVED"} />
                       </li>

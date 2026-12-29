@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/portal/generated/prisma/client";
 import { db, type Tx } from "../db";
-import { env } from "../env";
 import { audit } from "../audit";
 import { company } from "../company";
 import { nextNumber, formatRef } from "../numbering";
@@ -108,7 +107,7 @@ function mailBase(m: MeetingForMail, name: string) {
   return {
     name, title: m.title, reference: m.reference,
     when: `${formatMeetingDate(m.startsAt, m.timezone)}, ${formatMeetingTime(m.startsAt, m.endsAt, m.timezone)}`,
-    joinUrl: m.mode === "VIDEO" ? m.meetingUrl : null, where: where(m), agenda: m.agenda, url: `${env.PORTAL_URL}/portal/meetings/${m.id}`,
+    joinUrl: m.mode === "VIDEO" ? m.meetingUrl : null, where: where(m), agenda: m.agenda,
   };
 }
 
@@ -123,9 +122,6 @@ async function sendInvites(tx: Tx, m: MeetingForMail, rescheduled: boolean) {
     if (a.contact.status === "DISABLED") continue;
     const key = `meeting-invite:${m.id}:${m.icsSequence}:${a.contactId}`;
     await queueEmail(tx, { template: "meeting.invite", to: a.contact.email, clientId: m.clientId, dedupeKey: key, data: { ...mailBase(m, a.contact.name), rescheduled, ics: content } });
-    if (a.contact.userId) {
-      await tx.notification.create({ data: { userId: a.contact.userId, kind: "meeting.scheduled", title: rescheduled ? `New time: ${m.title}` : `Meeting: ${m.title}`, body: mailBase(m, "").when, href: `/portal/meetings/${m.id}`, dedupeKey: key } });
-    }
   }
   const remindAt = new Date(m.startsAt.getTime() - REMINDER_BEFORE_MS);
   if (remindAt.getTime() > Date.now() + 60_000) {
@@ -233,7 +229,6 @@ export async function cancelMeeting(actor: Actor | null, id: string, raw: unknow
     for (const a of m.attendees) {
       const key = `meeting-cancelled:${id}:${a.contactId}`;
       await queueEmail(tx, { template: "meeting.cancelled", to: a.contact.email, clientId: m.clientId, dedupeKey: key, data: { ...mailBase(m, a.contact.name), reason: reason ?? null, ics: content } });
-      if (a.contact.userId) await tx.notification.create({ data: { userId: a.contact.userId, kind: "meeting.cancelled", title: `Cancelled: ${m.title}`, body: mailBase(m, "").when, href: `/portal/meetings/${id}`, dedupeKey: key } });
     }
     await audit(actor, { action: "meeting.cancelled", entityType: "Meeting", entityId: id, clientId: cur.client_id }, tx);
   });

@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { Field, FormAlert, Spinner, SubmitButton } from "@/portal/components/forms";
 import type { FormState } from "@/portal/server/forms/echo";
 import { manualMethods, needsReference } from "@/portal/server/billing/types";
-import { confirmOnlineAction, noteOnlineProblemAction, startOnlineAction } from "../actions";
+import type { ActionResult } from "@/portal/server/errors";
+import type { SettleResult } from "@/portal/server/payments/service";
 
 type RazorpayResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 type RazorpayInstance = { open: () => void; on: (ev: "payment.failed", fn: (r: { error?: { description?: string } }) => void) => void };
@@ -27,11 +28,15 @@ function loadCheckout(src: string) {
 
 const rupees = (minor: number) => `₹${new Intl.NumberFormat("en-IN").format(Math.floor(minor / 100))}${minor % 100 ? `.${String(minor % 100).padStart(2, "0")}` : ""}`;
 
-type PayActions = { start: typeof startOnlineAction; confirm: typeof confirmOnlineAction; note: typeof noteOnlineProblemAction };
-const SESSION: PayActions = { start: startOnlineAction, confirm: confirmOnlineAction, note: noteOnlineProblemAction };
+type Checkout = { keyId: string; orderId: string; amount: number; currency: string; description: string; prefill: { name: string; email: string }; checkoutUrl: string; mode: string };
+/** The payment actions of one invoice link, bound to the link's token. */
+type PayActions = {
+  start: (id: string, amount: string | null) => Promise<ActionResult<Checkout>>;
+  confirm: (id: string, r: { orderId: string; paymentId: string; signature: string }) => Promise<ActionResult<SettleResult>>;
+  note: (r: { orderId: string; kind: "failed" | "cancelled"; message?: string }) => Promise<unknown>;
+};
 
-/** `act` defaults to the signed in client's payment actions; a client link passes its own, bound to the link. */
-export function PayOnline({ id, balanceMinor, allowPartial, balanceInput, act = SESSION }: { id: string; balanceMinor: number; allowPartial: boolean; balanceInput: string; act?: PayActions }) {
+export function PayOnline({ id, balanceMinor, allowPartial, balanceInput, act }: { id: string; balanceMinor: number; allowPartial: boolean; balanceInput: string; act: PayActions }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [amount, setAmount] = useState(balanceInput);
@@ -60,7 +65,7 @@ export function PayOnline({ id, balanceMinor, allowPartial, balanceInput, act = 
         void act.confirm(id, { orderId: resp.razorpay_order_id, paymentId: resp.razorpay_payment_id, signature: resp.razorpay_signature }).then((c) => {
           if (!c.ok || !c.data) { setMsg({ tone: "error", text: c.ok ? "We could not confirm the payment yet." : c.error }); return; }
           const s = c.data;
-          if (s.state === "paid") { setMsg({ tone: "ok", text: "Payment received. Thank you. Your receipt is on its way by email." }); router.replace(`/portal/invoices/${id}?paid=1`); return; }
+          if (s.state === "paid") { setMsg({ tone: "ok", text: "Payment received. Thank you. Your receipt is on its way by email." }); router.refresh(); return; }
           else if (s.state === "pending") { setPolls(0); setMsg({ tone: "wait", text: s.message ?? "We are confirming your payment. This page updates by itself." }); }
           else setMsg({ tone: "error", text: s.message ?? "The payment did not go through. No money was taken." });
           router.refresh();

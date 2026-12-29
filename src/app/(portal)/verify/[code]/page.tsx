@@ -23,7 +23,7 @@ export default async function VerifyCode({ params }: { params: Promise<{ code: s
     );
   }
   return (
-    <AuthFrame eyebrow="Verification" title="This is a genuine signed record" intro={`A ${r.documentType.toLowerCase()} signed through the Works Beyond client portal.`}>
+    <AuthFrame eyebrow="Verification" title="This is a genuine signed record" intro={`A ${r.documentType.toLowerCase()} signed with Works Beyond through a secure personal link.`}>
       <div className="grid gap-5">
         <dl className="grid gap-3 rounded-2xl bg-panel p-5 text-sm">
           <div className="flex justify-between gap-4"><dt className="text-slate">Record</dt><dd className="font-semibold">{r.reference}</dd></div>

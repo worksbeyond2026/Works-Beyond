@@ -77,7 +77,7 @@ export const STANDARD_INCLUSIONS = [
   "Help with website related technical issues",
   "Domain and hosting coordination",
   "Maintenance activity reports",
-  "Support by email, WhatsApp and the portal",
+  "Support by email and WhatsApp",
 ];
 export const STANDARD_EXCLUSIONS = [
   "Domain registration and renewal fees",
@@ -99,17 +99,17 @@ export const TEMPLATE_VARIABLES = ["client_name", "company_name", "asset", "rene
 export const DEFAULT_TEMPLATES: Record<TemplateKey, MessageTemplate> = {
   domain: {
     subject: "Upcoming domain renewal: {asset}",
-    body: "We wanted to let you know that your domain, {asset}, is scheduled for renewal on {renewal_date}.\n\nTo keep your website running without interruption, we recommend completing the renewal by {due_date}.\n\nWorks Beyond will coordinate the renewal as agreed. You can review the renewal details in your client portal.\n\nThank you for trusting Works Beyond.",
+    body: "We wanted to let you know that your domain, {asset}, is scheduled for renewal on {renewal_date}.\n\nTo keep your website running without interruption, we recommend completing the renewal by {due_date}.\n\nWorks Beyond will coordinate the renewal as agreed.\n\nThank you for trusting Works Beyond.",
     whatsapp: "Hi {client_name},\n\nThis is a friendly reminder from Works Beyond. Your domain, {asset}, is due for renewal on {renewal_date}.\n\nWe recommend completing the renewal by {due_date} to avoid any interruption to your website. Please let us know if you need any help; we will coordinate the renewal as agreed.\n\nThank you,\nWorks Beyond",
   },
   hosting: {
     subject: "Upcoming hosting renewal: {asset}",
-    body: "Your hosting for {asset} is scheduled for renewal on {renewal_date}.\n\nTo keep your website online, we recommend completing the renewal by {due_date}. The renewal amount is {amount}.\n\nYou can review the details in your client portal.\n\nThank you for trusting Works Beyond.",
+    body: "Your hosting for {asset} is scheduled for renewal on {renewal_date}.\n\nTo keep your website online, we recommend completing the renewal by {due_date}. The renewal amount is {amount}.\n\nReply to this email or message us on WhatsApp with any question.\n\nThank you for trusting Works Beyond.",
     whatsapp: "Hi {client_name},\n\nA reminder from Works Beyond: the hosting for {asset} is due for renewal on {renewal_date}. The amount is {amount}.\n\nPlease complete it by {due_date} so your website stays online. We are happy to help.\n\nThank you,\nWorks Beyond",
   },
   ssl: {
     subject: "SSL certificate renewal: {asset}",
-    body: "The SSL certificate for {asset} needs renewing by {renewal_date}. Without it, visitors may see a security warning.\n\nYou can review the details in your client portal.\n\nThank you for trusting Works Beyond.",
+    body: "The SSL certificate for {asset} needs renewing by {renewal_date}. Without it, visitors may see a security warning.\n\nReply to this email or message us on WhatsApp with any question.\n\nThank you for trusting Works Beyond.",
     whatsapp: "Hi {client_name},\n\nA reminder from Works Beyond: the SSL certificate for {asset} needs renewing by {renewal_date}, so visitors do not see a security warning.\n\nThank you,\nWorks Beyond",
   },
   email: {
@@ -119,23 +119,23 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, MessageTemplate> = {
   },
   software: {
     subject: "Subscription renewal: {asset}",
-    body: "Your subscription, {asset}, is scheduled for renewal on {renewal_date}. The renewal amount is {amount}.\n\nYou can review the details in your client portal.\n\nThank you for trusting Works Beyond.",
+    body: "Your subscription, {asset}, is scheduled for renewal on {renewal_date}. The renewal amount is {amount}.\n\nReply to this email or message us on WhatsApp with any question.\n\nThank you for trusting Works Beyond.",
     whatsapp: "Hi {client_name},\n\nA reminder from Works Beyond: {asset} renews on {renewal_date}. The amount is {amount}.\n\nThank you,\nWorks Beyond",
   },
   amc: {
     subject: "Annual website maintenance renewal: {company_name}",
-    body: "Your annual website maintenance service is scheduled for renewal on {renewal_date}.\n\nYou can see every maintenance activity we recorded this year, your covered services and your renewal invoice in your client portal.\n\nThe renewal amount for the next maintenance year is {amount}.\n\nWe look forward to continuing to take care of your website. Thank you for your continued trust in Works Beyond.",
-    whatsapp: "Hi {client_name},\n\nYour annual website maintenance service is due for renewal on {renewal_date}. The renewal amount is {amount}.\n\nYour AMC includes the agreed ongoing maintenance, technical support, renewal monitoring and complimentary minor website updates. You can see your maintenance history and renewal invoice in your client portal: {portal_link}\n\nThank you for your continued trust in Works Beyond.",
+    body: "Your annual website maintenance service is scheduled for renewal on {renewal_date}.\n\nWe can share a summary of every maintenance activity we recorded this year whenever you like.\n\nThe renewal amount for the next maintenance year is {amount}.\n\nWe look forward to continuing to take care of your website. Thank you for your continued trust in Works Beyond.",
+    whatsapp: "Hi {client_name},\n\nYour annual website maintenance service is due for renewal on {renewal_date}. The renewal amount is {amount}.\n\nYour AMC includes the agreed ongoing maintenance, technical support, renewal monitoring and complimentary minor website updates.\n\nThank you for your continued trust in Works Beyond.",
   },
   invoice: {
     subject: "Invoice to pay: {asset}",
-    body: "A friendly reminder that invoice {asset} for {amount} is due on {due_date}.\n\nYou can pay online or see the bank details in your client portal.\n\nThank you.",
-    whatsapp: "Hi {client_name},\n\nA friendly reminder from Works Beyond that invoice {asset} for {amount} is due on {due_date}. You can pay in your client portal: {portal_link}\n\nThank you,\nWorks Beyond",
+    body: "A friendly reminder that invoice {asset} for {amount} is due on {due_date}.\n\nYou can view it and pay online or by bank transfer here: {portal_link}\n\nThank you.",
+    whatsapp: "Hi {client_name},\n\nA friendly reminder from Works Beyond that invoice {asset} for {amount} is due on {due_date}. You can view and pay it here: {portal_link}\n\nThank you,\nWorks Beyond",
   },
   request: {
     subject: "Your website update request: {asset}",
-    body: "An update on your website change request {asset}.\n\nYou can see the details in your client portal.",
-    whatsapp: "Hi {client_name},\n\nAn update from Works Beyond on your website change request {asset}. You can see the details in your client portal: {portal_link}\n\nThank you,\nWorks Beyond",
+    body: "An update on your website change request {asset}.\n\nReply to this email or message us on WhatsApp with any question.",
+    whatsapp: "Hi {client_name},\n\nAn update from Works Beyond on your website change request {asset}.\n\nThank you,\nWorks Beyond",
   },
 };
 

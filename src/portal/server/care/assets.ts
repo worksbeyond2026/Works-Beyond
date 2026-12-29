@@ -191,10 +191,8 @@ export async function confirmRenewal(actor: Actor | null, renewalId: string, raw
     await syncServiceRenewal(tx, r.service.id);
     await tx.notification.updateMany({ where: { href: `/admin/renewals/${renewalId}`, resolvedAt: null }, data: { resolvedAt: new Date() } });
     const label = serviceKindLabel[r.service.kind] ?? "Service";
-    await notifyClient(tx, r.clientId, {
-      kind: "care.renewed", title: `Renewed: ${r.service.name}`, body: `Now valid until ${fmtDate(v.newExpiresOn)}`, href: "/portal/care", key: `renewal:${renewalId}:done`,
-      email: { subject: `${label} renewed: ${r.service.name}`, heading: `${label} renewed`, intro: `${r.service.name} has been renewed. The provider now shows it valid until ${fmtDate(v.newExpiresOn)}.`, cta: "See your website care" },
-    });
+    await notifyClient(tx, r.clientId, { key: `renewal:${renewalId}:done`,
+      email: { subject: `${label} renewed: ${r.service.name}`, heading: `${label} renewed`, intro: `${r.service.name} has been renewed. The provider now shows it valid until ${fmtDate(v.newExpiresOn)}.`, cta: "See your website care" } });
     await audit(actor, { action: "care.renewal_confirmed", entityType: "Renewal", entityId: renewalId, clientId: r.clientId, details: { serviceId: r.service.id, from: ymd(r.dueOn), to: ymd(v.newExpiresOn) } }, tx);
   });
 }

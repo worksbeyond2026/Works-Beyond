@@ -1,13 +1,10 @@
 import "server-only";
 import { ensureForms } from "../onboarding/service";
-import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@/portal/generated/prisma/client";
 import { db, type Tx } from "../db";
-import { env } from "../env";
 import { audit } from "../audit";
 import { nextNumber, formatRef } from "../numbering";
-import { queueEmail } from "../email/send";
 import { AppError, notFound } from "../errors";
 import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
 import {
@@ -15,11 +12,8 @@ import {
   type ClientStatusValue,
 } from "./schema";
 
-const INVITE_DAYS = 7;
 const PAGE_SIZE = 20;
 
-const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
-const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "long" }).format(d);
 
 function invalid(err: z.ZodError): AppError {
   const fields: Record<string, string> = {};
@@ -36,49 +30,13 @@ function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   return r.data;
 }
 
-/* ─── Invitations ──────────────────────────────────────────────────────────── */
-
-/** Creates a fresh single-use invitation (revoking earlier ones) and queues the email. */
-async function issueInvitation(tx: Tx, actor: Actor, contactId: string) {
-  const contact = await tx.clientContact.findUniqueOrThrow({
-    where: { id: contactId },
-    select: { id: true, name: true, email: true, status: true, client: { select: { id: true, companyName: true, reference: true } } },
-  });
-  if (contact.status === "DISABLED") throw new AppError("CONFLICT", "This contact's access is turned off. Turn it on before sending an invitation.");
-  if (contact.status === "ACTIVE") throw new AppError("CONFLICT", "This contact has already activated the portal.");
-
-  await tx.clientInvitation.updateMany({ where: { contactId, acceptedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
-  const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + INVITE_DAYS * 86_400_000);
-  const inv = await tx.clientInvitation.create({
-    data: { contactId, tokenHash: sha256(token), expiresAt, createdById: actor.userId },
-    select: { id: true },
-  });
-  await queueEmail(tx, {
-    template: "client.invitation",
-    to: contact.email,
-    clientId: contact.client.id,
-    dedupeKey: `invitation:${inv.id}`,
-    data: { name: contact.name, companyName: contact.client.companyName, reference: contact.client.reference, url: `${env.PORTAL_URL}/invite/${token}`, expiresOn: fmtDate(expiresAt) },
-  });
-  await audit(actor, { action: "client.invitation.sent", entityType: "ClientContact", entityId: contactId, clientId: contact.client.id }, tx);
-}
-
-/** Creates the contact and its (inactive) sign-in user. Fails cleanly if the email is already used. */
+/** Creates the contact. Contacts have no account: they act only through the secure links the owner sends them. */
 async function createContact(tx: Tx, clientId: string, c: { contactName: string; contactEmail: string; contactPhone?: string; designation?: string; contactWhatsapp?: string }, isPrimary: boolean) {
-  const [userTaken, contactTaken] = await Promise.all([
-    tx.user.findUnique({ where: { email: c.contactEmail }, select: { id: true } }),
-    tx.clientContact.findUnique({ where: { emailKey: c.contactEmail }, select: { id: true } }),
-  ]);
-  if (userTaken || contactTaken) {
-    throw new AppError("CONFLICT", "This email already has a portal account.", { contactEmail: "This email already has a portal account. Use a different email." });
+  if (await tx.clientContact.findUnique({ where: { emailKey: c.contactEmail }, select: { id: true } })) {
+    throw new AppError("CONFLICT", "This email is already used by another contact.", { contactEmail: "Already used by another contact. Use a different email." });
   }
-  const user = await tx.user.create({
-    data: { name: c.contactName, email: c.contactEmail, role: "CLIENT", status: "INVITED", emailVerified: false },
-    select: { id: true },
-  });
   return tx.clientContact.create({
-    data: { clientId, userId: user.id, name: c.contactName, email: c.contactEmail, emailKey: c.contactEmail, phone: c.contactPhone, whatsapp: c.contactWhatsapp ?? null, designation: c.designation, isPrimary },
+    data: { clientId, name: c.contactName, email: c.contactEmail, emailKey: c.contactEmail, phone: c.contactPhone, whatsapp: c.contactWhatsapp ?? null, designation: c.designation, isPrimary, status: "ACTIVE" },
     select: { id: true },
   });
 }
@@ -138,10 +96,9 @@ export async function createClient(actor: Actor | null, raw: unknown) {
         },
         select: { id: true, reference: true },
       });
-      const contact = await createContact(tx, c.id, input, true);
+      await createContact(tx, c.id, input, true);
       await ensureForms(tx, c.id, input.servicesRequested);
       await audit(actor, { action: "client.created", entityType: "Client", entityId: c.id, clientId: c.id, details: { reference: c.reference } }, tx);
-      if (input.sendInvitation) await issueInvitation(tx, actor, contact.id);
       return c;
     });
     return { ok: true as const, client };
@@ -193,7 +150,6 @@ export async function getClientForAdmin(actor: Actor | null, id: string) {
     include: {
       contacts: {
         orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
-        include: { invitations: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, expiresAt: true, acceptedAt: true, revokedAt: true } } },
       },
     },
   });
@@ -263,96 +219,23 @@ export async function addContact(actor: Actor | null, clientId: string, raw: unk
     if (client.status === "ARCHIVED") throw new AppError("CONFLICT", "Restore this client before adding contacts.");
     const contact = await createContact(tx, clientId, input, false);
     await audit(actor, { action: "client.contact.added", entityType: "ClientContact", entityId: contact.id, clientId }, tx);
-    if (input.sendInvitation) await issueInvitation(tx, actor, contact.id);
   });
 }
 
-export async function resendInvitation(actor: Actor | null, contactId: string) {
-  assertAdmin(actor);
-  await db.$transaction((tx) => issueInvitation(tx, actor, contactId));
-}
-
-/** Turns a contact's portal access off (signing them out everywhere) or back on. */
+/** Turns a contact off (their links stop working at once) or back on. */
 export async function setContactAccess(actor: Actor | null, contactId: string, enabled: boolean) {
   assertAdmin(actor);
   await db.$transaction(async (tx) => {
-    const c = await tx.clientContact.findUnique({ where: { id: contactId }, select: { clientId: true, userId: true, status: true, activatedAt: true } });
+    const c = await tx.clientContact.findUnique({ where: { id: contactId }, select: { clientId: true, userId: true } });
     if (!c) throw notFound("Contact");
-    const status = enabled ? (c.activatedAt ? "ACTIVE" : "INVITED") : "DISABLED";
-    await tx.clientContact.update({ where: { id: contactId }, data: { status } });
+    await tx.clientContact.update({ where: { id: contactId }, data: { status: enabled ? "ACTIVE" : "DISABLED" } });
+    // Accounts from the old client portal stay signed out for good.
     if (c.userId) {
-      await tx.user.update({ where: { id: c.userId }, data: { status: enabled ? (c.activatedAt ? "ACTIVE" : "INVITED") : "DISABLED" } });
-      if (!enabled) await tx.session.deleteMany({ where: { userId: c.userId } });
+      await tx.user.update({ where: { id: c.userId }, data: { status: "DISABLED" } });
+      await tx.session.deleteMany({ where: { userId: c.userId } });
     }
-    if (!enabled) await tx.clientInvitation.updateMany({ where: { contactId, acceptedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (!enabled) await tx.clientLink.updateMany({ where: { contactId, revokedAt: null, completedAt: null }, data: { revokedAt: new Date() } });
     await audit(actor, { action: enabled ? "client.contact.enabled" : "client.contact.disabled", entityType: "ClientContact", entityId: contactId, clientId: c.clientId }, tx);
-  });
-}
-
-/* ─── Public: accept an invitation ─────────────────────────────────────────── */
-
-export type InvitationCheck =
-  | { state: "valid"; email: string; name: string; companyName: string }
-  | { state: "used" | "expired" | "invalid" };
-
-export async function checkInvitation(token: string): Promise<InvitationCheck> {
-  if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return { state: "invalid" };
-  const inv = await db.clientInvitation.findUnique({
-    where: { tokenHash: sha256(token) },
-    select: { acceptedAt: true, revokedAt: true, expiresAt: true, contact: { select: { email: true, name: true, status: true, client: { select: { companyName: true, status: true } } } } },
-  });
-  if (!inv || inv.revokedAt || inv.contact.status === "DISABLED" || inv.contact.client.status === "ARCHIVED") return { state: "invalid" };
-  if (inv.acceptedAt) return { state: "used" };
-  if (inv.expiresAt < new Date()) return { state: "expired" };
-  return { state: "valid", email: inv.contact.email, name: inv.contact.name, companyName: inv.contact.client.companyName };
-}
-
-/**
- * Activates the contact. Opening the emailed link proves control of the address, so the email
- * is marked verified. Single use: the conditional update means a replayed token does nothing.
- */
-export async function acceptInvitation(token: string): Promise<{ email: string } | null> {
-  if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return null;
-  return db.$transaction(async (tx) => {
-    const inv = await tx.clientInvitation.findUnique({
-      where: { tokenHash: sha256(token) },
-      select: { id: true, expiresAt: true, contact: { select: { id: true, name: true, email: true, userId: true, status: true, client: { select: { id: true, companyName: true, reference: true, status: true } } } } },
-    });
-    if (!inv || inv.contact.status === "DISABLED" || inv.contact.client.status === "ARCHIVED") return null;
-    const used = await tx.clientInvitation.updateMany({
-      where: { id: inv.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
-      data: { acceptedAt: new Date() },
-    });
-    if (used.count === 0) return null;
-
-    const { contact } = inv;
-    await tx.clientContact.update({ where: { id: contact.id }, data: { status: "ACTIVE", activatedAt: new Date() } });
-    if (contact.userId) await tx.user.update({ where: { id: contact.userId }, data: { status: "ACTIVE", emailVerified: true } });
-    if (contact.client.status === "NEW") await tx.client.update({ where: { id: contact.client.id }, data: { status: "ONBOARDING", version: { increment: 1 } } });
-
-    const clientActor: ClientActor = { role: "CLIENT", userId: contact.userId ?? "", name: contact.name, email: contact.email, clientId: contact.client.id, contactId: contact.id };
-    await audit(clientActor, { action: "client.invitation.accepted", entityType: "ClientContact", entityId: contact.id, clientId: contact.client.id }, tx);
-
-    // Tell the admins: in-app notification and an email.
-    const admins = await tx.user.findMany({ where: { role: "ADMIN", status: "ACTIVE" }, select: { id: true } });
-    const url = `${env.PORTAL_URL}/admin/clients/${contact.client.id}`;
-    for (const a of admins) {
-      await tx.notification.upsert({
-        where: { dedupeKey: `contact-activated:${contact.id}:${a.id}` },
-        create: { userId: a.id, kind: "client.activated", title: `${contact.name} activated the portal`, body: contact.client.companyName, href: `/admin/clients/${contact.client.id}`, dedupeKey: `contact-activated:${contact.id}:${a.id}` },
-        update: {},
-      });
-    }
-    if (env.ADMIN_NOTIFICATION_EMAIL) {
-      await queueEmail(tx, {
-        template: "admin.contact-activated",
-        to: env.ADMIN_NOTIFICATION_EMAIL,
-        clientId: contact.client.id,
-        dedupeKey: `admin.contact-activated:${contact.id}`,
-        data: { contactName: contact.name, companyName: contact.client.companyName, reference: contact.client.reference, url },
-      });
-    }
-    return { email: contact.email };
   });
 }
 
@@ -378,11 +261,9 @@ export async function getOwnClient(actor: ClientActor) {
 export async function adminOverview(actor: Actor | null) {
   assertAdmin(actor);
   const since = new Date(Date.now() - 30 * 86_400_000);
-  const [byStatus, newClients, pendingInvites, activeContacts, deadJobs, failedEmails, recent, openProjects, dueSoon] = await Promise.all([
+  const [byStatus, newClients, deadJobs, failedEmails, recent, openProjects, dueSoon] = await Promise.all([
     db.client.groupBy({ by: ["status"], _count: { _all: true } }),
     db.client.count({ where: { createdAt: { gte: since } } }),
-    db.clientContact.count({ where: { status: "INVITED" } }),
-    db.clientContact.count({ where: { status: "ACTIVE" } }),
     db.job.count({ where: { status: "DEAD", dismissedAt: null } }),
     db.emailMessage.count({ where: { status: { in: ["FAILED", "BOUNCED"] } } }),
     db.auditLog.findMany({ where: { clientId: { not: null } }, orderBy: { at: "desc" }, take: 8, select: { id: true, at: true, action: true, clientId: true } }),
@@ -398,7 +279,7 @@ export async function adminOverview(actor: Actor | null) {
   return {
     counts,
     total: Object.entries(counts).filter(([s]) => s !== "ARCHIVED").reduce((a, [, n]) => a + (n ?? 0), 0),
-    newClients, pendingInvites, activeContacts, deadJobs, failedEmails, openProjects, dueSoon,
+    newClients, deadJobs, failedEmails, openProjects, dueSoon,
     recent: recent.map((r) => ({ ...r, companyName: names.get(r.clientId!) ?? "Client" })),
   };
 }

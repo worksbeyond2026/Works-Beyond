@@ -67,7 +67,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           </div>
           </>
         ) : (
-          <EmptyState title={q || status ? "No clients match" : "No clients yet"} body={q || status ? "Try a different search or status." : "Register your first client. They will receive a branded invitation to their private portal."} action={<Link href="/admin/clients/new" className="btn btn-dark">Register a client</Link>} />
+          <EmptyState title={q || status ? "No clients match" : "No clients yet"} body={q || status ? "Try a different search or status." : "Register your first client. Then welcome them by WhatsApp and email from their page."} action={<Link href="/admin/clients/new" className="btn btn-dark">Register a client</Link>} />
         )}
       </div>
 

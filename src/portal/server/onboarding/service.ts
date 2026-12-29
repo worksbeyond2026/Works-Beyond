@@ -126,10 +126,8 @@ export async function reviewForm(actor: Actor | null, id: string, raw: unknown, 
       if (!note) throw new AppError("INVALID", "Tell the client what you need.", { note: "What is missing?" });
       await tx.onboardingForm.update({ where: { id }, data: { status: "PENDING", requestNote: note, version: { increment: 1 } } });
       await tx.client.update({ where: { id: f.clientId }, data: { onboardingCompletedAt: null } });
-      await notifyClient(tx, f.clientId, {
-        kind: "onboarding.more", title: `A question about your ${formTitle(f.service).toLowerCase()}`, body: note.slice(0, 140), href: `/portal/onboarding/${f.service}`, key: `onboarding:${id}:more:${f.version}`,
-        email: { subject: `A little more detail please: ${formTitle(f.service)}`, heading: "We need a little more detail", intro: `thank you for your answers. Before we start, we need a little more detail in ${formTitle(f.service).toLowerCase()}.`, quote: note, cta: "Update the form" },
-      });
+      await notifyClient(tx, f.clientId, { link: { purpose: "ONBOARDING", targetId: id }, key: `onboarding:${id}:more:${f.version}`,
+        email: { subject: `A little more detail please: ${formTitle(f.service)}`, heading: "We need a little more detail", intro: `thank you for your answers. Before we start, we need a little more detail in ${formTitle(f.service).toLowerCase()}.`, quote: note, cta: "Update the form" } });
     }
     await audit(actor, { action: op === "reviewed" ? "onboarding.reviewed" : "onboarding.reopened", entityType: "OnboardingForm", entityId: id, clientId: f.clientId, details: { service: f.service } }, tx);
   });
@@ -145,7 +143,7 @@ export async function addForms(actor: Actor | null, clientId: string, services: 
     const before = await tx.onboardingForm.count({ where: { clientId } });
     await ensureForms(tx, clientId, valid);
     if ((await tx.onboardingForm.count({ where: { clientId } })) > before) {
-      await notifyClient(tx, clientId, { kind: "onboarding.requested", title: `New form: ${formTitle(valid[0]!)}`, href: "/portal/onboarding", key: `onboarding:${clientId}:add:${valid.join(",")}:${before}`, email: { subject: `Please tell us about your ${formTitle(valid[0]!).toLowerCase().replace(" requirements", "")} needs`, heading: "A short form for your project", intro: `to plan your work properly we have added ${formTitle(valid[0]!).toLowerCase()} to your onboarding. It takes a few minutes and you can save as you go.`, cta: "Open the form" } });
+      await notifyClient(tx, clientId, { key: `onboarding:${clientId}:add:${valid.join(",")}:${before}`, email: { subject: `Please tell us about your ${formTitle(valid[0]!).toLowerCase().replace(" requirements", "")} needs`, heading: "A short form for your project", intro: `to plan your work properly we have added ${formTitle(valid[0]!).toLowerCase()} to your onboarding. It takes a few minutes and you can save as you go.`, cta: "Open the form" } });
     }
     await audit(actor, { action: "onboarding.requested", entityType: "Client", entityId: clientId, clientId, details: { services: valid } }, tx);
   });

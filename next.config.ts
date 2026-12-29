@@ -76,8 +76,8 @@ const redirectBareHost = canonical.hostname.startsWith("www.");
 const nextConfig: NextConfig = {
   // hide the floating Next.js badge in development (errors still open the full overlay)
   devIndicators: false,
-  // Shows "Client login" only where the client portal is configured (its database and sign-in secret are set).
-  env: { NEXT_PUBLIC_CLIENT_LOGIN: portalConfigured() ? "1" : "" },
+  // The hidden admin shortcut (Ctrl+Shift+E, or three clicks on the logo) works only where the admin panel is configured.
+  env: { NEXT_PUBLIC_ADMIN_LOGIN: portalConfigured() ? "1" : "" },
   outputFileTracingRoot: path.join(import.meta.dirname),
   experimental: {
     // Two root layouts (the website and the client portal) share one 404: src/app/global-not-found.tsx.
