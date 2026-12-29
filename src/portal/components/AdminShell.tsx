@@ -9,6 +9,7 @@ import { NavLink } from "./NavLink";
 import { UnreadBadge } from "./UnreadBadge";
 import { MobileNav } from "./MobileNav";
 import { SidebarToggle } from "./SidebarToggle";
+import { CreateMenu } from "./CreateMenu";
 import { Icon, type IconName } from "./icons";
 
 type Item = { href: string; label: string; icon: IconName; exact?: boolean };
@@ -47,22 +48,23 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) 
 function Sidebar({ name, unread, collapsed, drawer = false }: { name: string; unread: number; collapsed: boolean; drawer?: boolean }) {
   return (
     <>
-      <div className="side-head flex items-center justify-between gap-2 px-5 pb-5 pt-6">
+      <div className="side-head flex items-center justify-between gap-2 px-5 pb-4 pt-5">
         <Link href="/admin" aria-label="Admin overview" className="min-w-0">
           <Logo tone="dark" className="side-hide h-9 w-auto" />
           <img src="/portal-assets/brand/favicon.svg" alt="" width={36} height={36} className="side-show h-9 w-9 rounded-xl" />
         </Link>
         {drawer ? null : <SidebarToggle initial={collapsed} />}
       </div>
+      <CreateMenu />
       <nav aria-label="Admin" className="side-nav min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 [scrollbar-width:thin] [scrollbar-color:rgb(255_255_255/.12)_transparent]">
         {NAV.map((g) => (
-          <div key={g.group ?? "main"} className="mb-3">
-            {g.group ? <p className="side-hide mb-1 px-3 pt-1 text-[.64rem] font-bold uppercase tracking-[.16em] text-[#5c5c63]">{g.group}</p> : null}
+          <div key={g.group ?? "main"} className="mb-1.5">
+            {g.group ? <p className="side-group side-hide">{g.group}</p> : null}
             {g.group ? <span aria-hidden className="side-show mx-auto my-2 h-px w-6 bg-white/10" /> : null}
             <div className="grid gap-0.5">
               {g.items.map((n) => (
                 <NavLink key={n.href} href={n.href} exact={n.exact} className="side-link" activeClassName="" title={n.label}>
-                  <Icon name={n.icon} className="h-[1.1rem] w-[1.1rem]" />
+                  <span className="side-ico"><Icon name={n.icon} className="h-[1.05rem] w-[1.05rem]" /></span>
                   <span className="side-hide flex-1 truncate">{n.label}</span>
                   {n.href === "/admin/notifications" ? <span className="side-hide"><UnreadBadge initial={unread} /></span> : null}
                   {n.href === "/admin/notifications" && unread ? <span aria-hidden className="side-show absolute right-2 top-1.5 h-2 w-2 rounded-full bg-orange ring-2 ring-[#111113]" /> : null}
@@ -72,11 +74,14 @@ function Sidebar({ name, unread, collapsed, drawer = false }: { name: string; un
           </div>
         ))}
       </nav>
-      <div className="side-user m-3 mt-1 flex items-center gap-3 rounded-2xl bg-white/[.04] p-2.5 ring-1 ring-white/[.07]">
-        <span aria-hidden className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-gradient-to-br from-[#ff8a57] to-orange text-sm font-bold text-white shadow-[inset_0_1px_0_rgb(255_255_255/.3)]">{initials(name)}</span>
+      <div className="side-user m-3 mt-1 flex items-center gap-3 rounded-2xl p-2.5">
+        <span aria-hidden className="relative flex-none">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-[#ff9a6b] via-orange to-[#c2410c] text-sm font-bold text-white shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_6px_16px_-6px_rgb(242_82_29/.7)]">{initials(name)}</span>
+          <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-[#22c55e] ring-2 ring-[#101012]" />
+        </span>
         <span className="side-hide min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-white">{name}</span>
-          <span className="block text-xs text-mist">Administrator</span>
+          <span className="flex items-center gap-1 text-xs text-mist" title="Signed in with password and two factor">Administrator<Icon name="security" className="h-3 w-3 text-[#4ade80]" /><span className="sr-only">, signed in with two factor</span></span>
         </span>
         <SignOutButton to="/admin/sign-in" iconOnly className="grid h-8 w-8 flex-none place-items-center rounded-lg text-mist transition-colors hover:bg-white/10 hover:text-white" />
       </div>
@@ -87,7 +92,6 @@ function Sidebar({ name, unread, collapsed, drawer = false }: { name: string; un
 export async function AdminShell({ userId, name, children }: { userId: string; name: string; children: ReactNode }) {
   const [unread, jar] = await Promise.all([db.notification.count({ where: { userId, readAt: null } }), cookies()]);
   const collapsed = jar.get("wb_sidebar")?.value === "collapsed";
-  const today = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
   return (
     <div className="admin-shell" data-collapsed={collapsed}>
       <aside className="sidebar hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
@@ -104,20 +108,7 @@ export async function AdminShell({ userId, name, children }: { userId: string; n
         </div>
       </header>
       <div className="min-w-0">
-        <div className="sticky top-0 z-30 hidden border-b border-line bg-canvas/85 backdrop-blur-xl lg:block">
-          <div className="mx-auto flex h-14 w-full max-w-[84rem] items-center justify-between gap-4 px-8">
-            <p className="flex items-center gap-2 text-sm text-slate"><Icon name="meetings" className="h-4 w-4 text-mist" /><span className="font-medium text-ink">{today}</span></p>
-            <div className="flex items-center gap-2">
-              <Link href="/admin/clients/new" className="btn btn-light btn-sm"><Icon name="plus" className="h-4 w-4" />Client</Link>
-              <Link href="/admin/invoices/new" className="btn btn-light btn-sm"><Icon name="plus" className="h-4 w-4" />Invoice</Link>
-              <Link href="/admin/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative ml-1 grid h-9 w-9 place-items-center rounded-xl bg-white text-ink shadow-[0_0_0_1px_rgb(13_13_15/.1),0_1px_2px_rgb(13_13_15/.05)] hover:bg-[#fafaf9]">
-                <Icon name="notifications" className="h-[1.05rem] w-[1.05rem]" />
-                {unread ? <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-orange px-1 text-[.6rem] font-bold text-white ring-2 ring-canvas">{unread > 9 ? "9+" : unread}</span> : null}
-              </Link>
-            </div>
-          </div>
-        </div>
-        <main id="main" className="rise mx-auto w-full max-w-[84rem] px-4 pb-12 pt-6 sm:px-6 lg:px-8 lg:pt-7">{children}</main>
+        <main id="main" className="rise mx-auto w-full max-w-[84rem] px-4 pb-12 pt-5 sm:px-6 lg:px-8 lg:pt-8">{children}</main>
       </div>
     </div>
   );

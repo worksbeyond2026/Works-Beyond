@@ -32,7 +32,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHead eyebrow="Overview" title={`${greet}, ${admin.name.split(" ")[0]}`} intro="Every figure comes straight from your live records." actions={<><form className="flex flex-wrap items-center gap-2" action="/admin" aria-label="Filter the overview">
+      <PageHead eyebrow="Overview" title={`${greet}, ${admin.name.split(" ")[0]}`} intro={`${new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" }).format(new Date())}. Every figure comes straight from your live records.`} actions={<><form className="flex flex-wrap items-center gap-2" action="/admin" aria-label="Filter the overview">
         <label htmlFor="d-range" className="sr-only">Period</label>
         <select id="d-range" name="range" defaultValue={range} className="input !h-10 !min-h-10 !w-auto !py-0 text-sm">{Object.entries(RANGES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <label htmlFor="d-client" className="sr-only">Client</label>
@@ -50,13 +50,13 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         </ul>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat dark label="Outstanding" value={formatMoney(o.invoices.outstanding)} note={`${o.invoices.open} open ${o.invoices.open === 1 ? "invoice" : "invoices"}${o.invoices.overdueCount ? `, ${o.invoices.overdueCount} overdue` : ""}`} href="/admin/invoices?view=UNPAID" />
         <Stat label="Received" value={formatMoney(o.received.amount)} note={`${o.received.count} confirmed ${o.received.count === 1 ? "payment" : "payments"}, ${period}`} href="/admin/invoices?view=PAID" />
         <Stat label="Active projects" value={o.projects.active} note={`${o.projects.completed} completed, ${period}`} href="/admin/projects" />
         <Stat label="Clients" value={o.clients.total} note={`${o.clients.active} active, ${o.clients.new} new, ${period}`} href="/admin/clients" />
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Awaiting client approval" value={o.projects.awaitingApproval} note="Deliverables in review" href="/admin/deliverables" />
         <Stat label="Quotes and proposals" value={o.pendingQuotes} note="Sent, waiting for a decision" href="/admin/offers" />
         <Stat label="Signatures" value={o.pendingSignatures} note="Requests still open" href="/admin/signatures" />

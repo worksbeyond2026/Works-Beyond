@@ -46,13 +46,12 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
   return <span className={`badge ${STATUS_STYLE[status] ?? "bg-[#f1f1f3] text-[#606067]"}`}>{label ?? statusLabel(status)}</span>;
 }
 
-export function PageHead({ eyebrow, title, intro, actions }: { eyebrow?: string; title: string; intro?: ReactNode; actions?: ReactNode }) {
+export function PageHead({ title, intro, actions }: { /** Kept for older call sites; the section name is the sidebar's highlighted link. */ eyebrow?: string; title: string; intro?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
       <div className="min-w-0">
-        {eyebrow ? <p className="eyebrow inline-flex items-center gap-2"><span aria-hidden className="h-px w-5 bg-orange" />{eyebrow}</p> : null}
-        <h1 className="mt-1.5 text-[clamp(1.6rem,2.3vw,2.05rem)] font-semibold leading-[1.1] tracking-[-0.03em]">{title}</h1>
-        {intro ? <p className="mt-1.5 max-w-[68ch] text-[.95rem] leading-relaxed text-slate">{intro}</p> : null}
+        <h1 className="text-[clamp(1.5rem,2.1vw,1.9rem)] font-semibold leading-[1.12] tracking-[-0.03em]">{title}</h1>
+        {intro ? <p className="mt-1 max-w-[68ch] text-[.93rem] leading-relaxed text-slate">{intro}</p> : null}
       </div>
       {actions ? <div className="flex flex-none flex-wrap gap-2">{actions}</div> : null}
     </div>
@@ -82,11 +81,11 @@ export function Stat({ label, value, note, href, dark }: { label: string; value:
         <span className={`text-[.72rem] font-bold uppercase tracking-[.1em] ${dark ? "text-mist" : "text-slate"}`}>{label}</span>
         {href ? <span aria-hidden className={`grid h-7 w-7 place-items-center rounded-full transition-colors ${dark ? "bg-white/[.08] text-white group-hover:bg-orange" : "bg-panel text-ink group-hover:bg-ink group-hover:text-white"}`}><svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17 17 7M9 7h8v8" /></svg></span> : null}
       </span>
-      <span className="mt-3 block text-[2.05rem] font-semibold leading-none tracking-[-0.04em] tabular-nums">{value}</span>
+      <span className="mt-3 block text-[1.6rem] sm:text-[2.05rem] font-semibold leading-none tracking-[-0.04em] tabular-nums">{value}</span>
       {note ? <span className={`mt-2 block text-[.85rem] ${dark ? "text-mist" : "text-slate"}`}>{note}</span> : null}
     </>
   );
-  const cls = `group ${dark ? "card-dark" : "card"} block p-5 transition-[transform,box-shadow] duration-300 ${href ? "hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]" : ""}`;
+  const cls = `group ${dark ? "card-dark" : "card"} block p-4 sm:p-5 transition-[transform,box-shadow] duration-300 ${href ? "hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]" : ""}`;
   return href ? <Link href={href} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>;
 }
 
