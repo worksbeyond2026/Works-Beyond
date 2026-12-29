@@ -214,18 +214,18 @@ enum ContactStatus {
 }
 
 model ClientContact {
-  id          String             @id @default(cuid())
-  clientId    String             @map("client_id")
+  id          String            @id @default(cuid())
+  clientId    String            @map("client_id")
   name        String
   email       String
-  emailKey    String             @unique @map("email_key")
+  emailKey    String            @unique @map("email_key")
   phone       String?
   designation String?
-  isPrimary   Boolean            @default(false) @map("is_primary")
-  status      ContactStatus      @default(INVITED)
-  createdAt   DateTime           @default(now()) @map("created_at")
-  updatedAt   DateTime           @updatedAt @map("updated_at")
-  client      Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  isPrimary   Boolean           @default(false) @map("is_primary")
+  status      ContactStatus     @default(INVITED)
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  client      Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
   links       ClientLink[]
   meetings    MeetingAttendee[]
   signatories Signatory[]
@@ -828,6 +828,7 @@ model StoredFile {
   createdAt         DateTime             @default(now()) @map("created_at")
   deliverableFile   DeliverableFile?
   onboardingFile    OnboardingFile?
+  onboardingSummary OnboardingForm?      @relation("OnboardingSummary")
   supportAttachment SupportAttachment?
   blob              FileBlob?
   documentVersion   DocumentVersion?
@@ -1829,10 +1830,13 @@ model OnboardingForm {
   submittedById   String?          @map("submitted_by_id")
   submittedByName String?          @map("submitted_by_name")
   reviewedAt      DateTime?        @map("reviewed_at")
+  /// The PDF copy of the verified answers that was emailed to the client.
+  summaryFileId   String?          @unique @map("summary_file_id")
   version         Int              @default(1)
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
   client          Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  summaryFile     StoredFile?      @relation("OnboardingSummary", fields: [summaryFileId], references: [id], onDelete: SetNull)
   files           OnboardingFile[]
 
   @@unique([clientId, service])

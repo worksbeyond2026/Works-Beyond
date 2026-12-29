@@ -4,8 +4,12 @@ import type { ClientLinkPurpose } from "@/portal/generated/prisma/client";
 import type { Tx } from "../db";
 import { env } from "../env";
 
-/** How long each kind of link works, in days, unless the owner picks another lifetime. */
-export const LINK_DAYS: Record<ClientLinkPurpose, number> = { FILE: 30, ONBOARDING: 30, OFFER: 30, SIGNATURE: 30, INVOICE: 60, DELIVERABLE: 30, CHANGE: 30, AMC: 30 };
+/**
+ * How long each kind of link works, in days, unless the owner picks another lifetime when sending it.
+ * Short on purpose: a link in a chat or inbox should not stay usable for weeks. A link also closes for good
+ * once its step is done (form sent in, signed, accepted, paid). Reminders send a fresh link.
+ */
+export const LINK_DAYS: Record<ClientLinkPurpose, number> = { FILE: 3, ONBOARDING: 3, OFFER: 3, SIGNATURE: 3, INVOICE: 3, DELIVERABLE: 3, CHANGE: 3, AMC: 3 };
 
 export const linkHash = (s: string) => createHash("sha256").update(s).digest("hex");
 

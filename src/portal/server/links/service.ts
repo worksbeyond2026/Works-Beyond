@@ -23,14 +23,14 @@ const DAY = 86_400_000;
 
 /** What each kind of link is for, in the words the client sees. `available` grows as each step moves to links. */
 export const PURPOSES: Record<ClientLinkPurpose, { label: string; heading: string; intro: string; cta: string; days: number; available: boolean }> = {
-  FILE: { label: "File", heading: "A file from Works Beyond", intro: "We have shared a file with you. Open the link to view or download it.", cta: "Open the file", days: 30, available: true },
-  ONBOARDING: { label: "Onboarding form", heading: "A few details to get started", intro: "Please fill in the onboarding form so we can begin your project.", cta: "Fill in the form", days: 30, available: true },
-  OFFER: { label: "Quotation", heading: "Your quotation from Works Beyond", intro: "Your quotation is ready. Open the link to read it and accept it.", cta: "View the quotation", days: 30, available: true },
-  SIGNATURE: { label: "Agreement to sign", heading: "Your agreement is ready to sign", intro: "Please read the agreement and sign it online.", cta: "Read and sign", days: 30, available: true },
-  INVOICE: { label: "Invoice", heading: "Your invoice from Works Beyond", intro: "Your invoice is ready. Open the link to view it and pay.", cta: "View and pay", days: 60, available: true },
-  DELIVERABLE: { label: "Work to approve", heading: "Your work is ready to review", intro: "Please review the work and approve it, or tell us what to change.", cta: "Review the work", days: 30, available: true },
-  CHANGE: { label: "Change to approve", heading: "A change needs your approval", intro: "Please review the proposed change to your project.", cta: "Review the change", days: 30, available: true },
-  AMC: { label: "Maintenance plan", heading: "Your website maintenance plan", intro: "Your website maintenance plan is ready. Please review the terms and accept them.", cta: "Review the plan", days: 30, available: true },
+  FILE: { label: "File", heading: "A file from Works Beyond", intro: "We have shared a file with you. Open the link to view or download it.", cta: "Open the file", days: 3, available: true },
+  ONBOARDING: { label: "Onboarding form", heading: "A few details to get started", intro: "Please fill in the onboarding form so we can begin your project.", cta: "Fill in the form", days: 3, available: true },
+  OFFER: { label: "Quotation", heading: "Your quotation from Works Beyond", intro: "Your quotation is ready. Open the link to read it and accept it.", cta: "View the quotation", days: 3, available: true },
+  SIGNATURE: { label: "Agreement to sign", heading: "Your agreement is ready to sign", intro: "Please read the agreement and sign it online.", cta: "Read and sign", days: 3, available: true },
+  INVOICE: { label: "Invoice", heading: "Your invoice from Works Beyond", intro: "Your invoice is ready. Open the link to view it and pay.", cta: "View and pay", days: 3, available: true },
+  DELIVERABLE: { label: "Work to approve", heading: "Your work is ready to review", intro: "Please review the work and approve it, or tell us what to change.", cta: "Review the work", days: 3, available: true },
+  CHANGE: { label: "Change to approve", heading: "A change needs your approval", intro: "Please review the proposed change to your project.", cta: "Review the change", days: 3, available: true },
+  AMC: { label: "Maintenance plan", heading: "Your website maintenance plan", intro: "Your website maintenance plan is ready. Please review the terms and accept them.", cta: "Review the plan", days: 3, available: true },
 };
 
 const createInput = z.object({
@@ -38,7 +38,7 @@ const createInput = z.object({
   purpose: z.enum(["FILE", "ONBOARDING", "OFFER", "SIGNATURE", "INVOICE", "DELIVERABLE", "CHANGE", "AMC"]),
   targetId: z.string().min(1).max(40),
   contactId: z.string().max(40).optional().transform((v) => v || undefined),
-  days: z.coerce.number().int().min(1).max(90).optional(),
+  days: z.coerce.number().int().min(1).max(30).optional(),
   email: z.boolean().default(false),
 });
 
@@ -65,9 +65,9 @@ export function whatsappNumber(raw: string | null | undefined) {
 }
 
 /** The WhatsApp message for a link. Plain text: WhatsApp shows it as typed. */
-export function whatsappText(p: ClientLinkPurpose, name: string, url: string) {
+export function whatsappText(p: ClientLinkPurpose, name: string, url: string, expiresOn?: string) {
   const i = PURPOSES[p];
-  return `Hello ${name.trim().split(/\s+/)[0] || name}, ${i.intro}\n\n${url}\n\nThis link is only for you. Works Beyond`;
+  return `Hello ${name.trim().split(/\s+/)[0] || name}, ${i.intro}\n\n${url}\n\nThis link is only for you${expiresOn ? ` and works until ${expiresOn}` : ""}. Works Beyond`;
 }
 
 /** Creates a link, cancelling any earlier open link for the same record and person. The URL is returned once and never stored. */
@@ -119,7 +119,7 @@ export async function createLink(actor: Actor | null, raw: unknown) {
   const phone = whatsappNumber(contact?.whatsapp ?? contact?.phone);
   return {
     id: link.id, url, expiresOn: fmtDate(link.expiresAt), emailed: v.email,
-    whatsappUrl: phone && contact ? `https://wa.me/${phone}?text=${encodeURIComponent(whatsappText(v.purpose, contact.name, url))}` : null,
+    whatsappUrl: phone && contact ? `https://wa.me/${phone}?text=${encodeURIComponent(whatsappText(v.purpose, contact.name, url, fmtDate(link.expiresAt)))}` : null,
   };
 }
 
@@ -268,10 +268,10 @@ export { fileSummary };
 const fmtDate = (d: Date) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(d);
 
 /** The welcome on WhatsApp. Plain text, from the business: what to expect, and the onboarding link when there is a form to fill in. */
-export function welcomeText(name: string, companyName: string, url: string | null) {
+export function welcomeText(name: string, companyName: string, url: string | null, expiresOn?: string | null) {
   const hello = name.trim().split(/\s+/)[0] || name;
   return `Hello ${hello}, welcome to Works Beyond. Thank you for choosing us for ${companyName}.\n\nWe will keep you updated here on WhatsApp, and send you a secure link whenever something needs your review, approval, signature or payment.`
-    + (url ? `\n\nTo get started, please fill in this short form about your business:\n${url}\n\nThis link is only for you.` : "")
+    + (url ? `\n\nTo get started, please fill in this short form about your business, and sign it at the end:\n${url}\n\nThis link is only for you${expiresOn ? ` and works until ${expiresOn}` : ""}.` : "")
     + "\n\nWorks Beyond";
 }
 
@@ -307,6 +307,6 @@ export async function sendWelcome(actor: Actor | null, raw: unknown) {
   const url = link?.url ?? null;
   return {
     id: link?.id ?? null, url, expiresOn: link?.expiresOn ?? null, emailed: v.email,
-    whatsappUrl: phone ? `https://wa.me/${phone}?text=${encodeURIComponent(welcomeText(contact.name, contact.client.companyName, url))}` : null,
+    whatsappUrl: phone ? `https://wa.me/${phone}?text=${encodeURIComponent(welcomeText(contact.name, contact.client.companyName, url, link?.expiresOn))}` : null,
   };
 }

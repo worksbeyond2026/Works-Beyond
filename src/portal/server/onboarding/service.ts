@@ -8,7 +8,8 @@ import { parse } from "../validation";
 import { assertAdmin, type Actor, type ClientActor } from "../auth/policy";
 import { notifyAdmins, notifyClient } from "../notify";
 import { deleteObject, r2Target } from "../storage/r2";
-import { FORMS, formFor, formTitle, type FormDef } from "./forms";
+import { enqueueJob } from "../jobs/queue";
+import { CHANNEL_CHOICE, FORMS, formFor, formTitle, type FormDef, type ProfileField } from "./forms";
 
 /**
  * Onboarding: one requirement form per requested service plus "general". The client fills them in the
@@ -48,8 +49,11 @@ function readAnswers(def: FormDef, raw: Record<string, unknown>, submit: boolean
       else if (q.type === "select" && !q.options?.includes(text)) fields[q.key] = "Choose one of the options.";
       else if (q.type === "url" && !/^https?:\/\/[^\s<>"]+\.[^\s<>"]+$/i.test(text)) fields[q.key] = "Enter a full link starting with https://";
       else if (q.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(text)) fields[q.key] = "Choose a date.";
+      else if (q.format === "phone" && !/^\+?[\d\s()-]{7,20}$/.test(text)) fields[q.key] = "Enter a phone number, for example +91 98765 43210.";
+      else if (q.format === "postal" && !/^[A-Za-z0-9 -]{4,10}$/.test(text)) fields[q.key] = "Enter a valid PIN code.";
+      else if (q.format === "gstin" && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(text.toUpperCase())) fields[q.key] = "A GSTIN has 15 characters, for example 36ABCDE1234F1Z5.";
       else if (SECRET.test(text)) fields[q.key] = "Please remove passwords or keys. Invite hello@worksbeyond.com to the service instead.";
-      else out[q.key] = text;
+      else out[q.key] = q.format === "gstin" ? text.toUpperCase() : text;
     }
   }
   if (submit) for (const q of def.questions) if (q.required && q.type !== "files" && !out[q.key] && !fields[q.key]) fields[q.key] = "Please answer this one.";
@@ -73,14 +77,29 @@ export async function saveForm(actor: ClientActor, id: string, raw: Record<strin
     if (!def) throw notFound("Onboarding form");
     if (f.status !== "PENDING") throw new AppError("CONFLICT", "This form was already sent in. We will tell you if we need anything else.");
     if (f.version !== version) throw new AppError("STALE", "Someone on your team saved this form meanwhile. Reload to see their answers.");
-    const answers = readAnswers(def, raw, submit);
+    // Sending in is signed: the person types their full name and confirms the answers are correct.
+    let answers: Answers = {};
+    const problems: Record<string, string> = {};
+    try { answers = readAnswers(def, raw, submit); } catch (e) {
+      if (!(e instanceof AppError) || e.code !== "INVALID") throw e;
+      Object.assign(problems, e.fields ?? {});
+    }
+    let signedName: string | null = null;
+    if (submit) {
+      const n = typeof raw.confirmName === "string" ? raw.confirmName.trim().replace(/\s+/g, " ") : "";
+      if (n.length < 2) problems.confirmName = "Type your full name to sign.";
+      else if (n.length > 120) problems.confirmName = "That is too long.";
+      else signedName = n;
+      if (raw.confirm !== "on") problems.confirm = "Please confirm that these details are correct.";
+    }
+    if (Object.keys(problems).length) throw new AppError("INVALID", submit ? "A few answers need attention before you send this in." : "A few answers need attention.", problems);
     const now = new Date();
     await tx.onboardingForm.update({
       where: { id },
-      data: { answers: answers as Prisma.InputJsonValue, formVersion: def.version, version: { increment: 1 }, ...(submit ? { status: "SUBMITTED", submittedAt: now, submittedById: actor.userId, submittedByName: actor.name, requestNote: null } : {}) },
+      data: { answers: answers as Prisma.InputJsonValue, formVersion: def.version, version: { increment: 1 }, ...(submit ? { status: "SUBMITTED", submittedAt: now, submittedById: actor.userId ?? `contact:${actor.contactId}`, submittedByName: signedName, requestNote: null } : {}) },
     });
     if (!submit) return { submitted: false, complete: false, version: f.version + 1 };
-    await audit(actor, { action: "onboarding.submitted", entityType: "OnboardingForm", entityId: id, clientId: f.clientId, details: { service: f.service } }, tx);
+    await audit(actor, { action: "onboarding.submitted", entityType: "OnboardingForm", entityId: id, clientId: f.clientId, details: { service: f.service, signedName, contactId: actor.contactId } }, tx);
     const open = await tx.onboardingForm.count({ where: { clientId: f.clientId, status: "PENDING" } });
     const complete = open === 0;
     if (complete) {
@@ -114,6 +133,34 @@ export async function removeOnboardingFile(actor: ClientActor, formId: string, f
 
 /* ─── Owner ───────────────────────────────────────────────────────────────── */
 
+/**
+ * Copies verified answers into the client profile, only where the profile has nothing yet, so the
+ * owner's own entries are never overwritten. A GSTIN already used by another client is left out.
+ * Returns the fields it filled.
+ */
+async function fillProfile(tx: Tx, clientId: string, service: string, answers: Answers) {
+  const def = formFor(service);
+  if (!def) return [];
+  const c = await tx.client.findUniqueOrThrow({ where: { id: clientId } });
+  const data: Partial<Record<ProfileField, string>> = {};
+  for (const q of def.questions) {
+    const v = answers[q.key];
+    if (!q.profile || typeof v !== "string" || !v.trim()) continue;
+    if (q.profile === "preferredChannel") {
+      // The client's own choice of channel wins over the default set at registration.
+      const ch = CHANNEL_CHOICE[v];
+      if (ch && ch !== c.preferredChannel) data.preferredChannel = ch;
+      continue;
+    }
+    if (c[q.profile]) continue;
+    if (q.profile === "gstin" && (await tx.client.count({ where: { gstin: v, id: { not: clientId } } }))) continue;
+    data[q.profile] = v.trim();
+  }
+  const fields = Object.keys(data);
+  if (fields.length) await tx.client.update({ where: { id: clientId }, data: { ...(data as Prisma.ClientUpdateInput), version: { increment: 1 } } });
+  return fields;
+}
+
 export async function reviewForm(actor: Actor | null, id: string, raw: unknown, op: "reviewed" | "more") {
   assertAdmin(actor);
   const { note } = parse(z.object({ note: z.string().trim().max(2000).optional() }), raw);
@@ -121,7 +168,11 @@ export async function reviewForm(actor: Actor | null, id: string, raw: unknown, 
     const f = await lockForm(tx, id);
     if (f.status !== "SUBMITTED" && !(op === "more" && f.status === "REVIEWED")) throw new AppError("CONFLICT", "Only a form that was sent in can be reviewed.");
     if (op === "reviewed") {
-      await tx.onboardingForm.update({ where: { id }, data: { status: "REVIEWED", reviewedAt: new Date(), version: { increment: 1 } } });
+      await tx.onboardingForm.update({ where: { id }, data: { status: "REVIEWED", reviewedAt: new Date(), summaryFileId: null, version: { increment: 1 } } });
+      const filled = await fillProfile(tx, f.clientId, f.service, (f.answers ?? {}) as Answers);
+      if (filled.length) await audit(actor, { action: "client.profile_filled", entityType: "Client", entityId: f.clientId, clientId: f.clientId, details: { fields: filled, formId: id } }, tx);
+      // The client gets a PDF copy of what they sent in, now that it is verified.
+      await enqueueJob(tx, { type: "onboarding.summary", payload: { formId: id, version: f.version + 1 }, dedupeKey: `onboarding.summary:${id}:${f.version + 1}` });
     } else {
       if (!note) throw new AppError("INVALID", "Tell the client what you need.", { note: "What is missing?" });
       await tx.onboardingForm.update({ where: { id }, data: { status: "PENDING", requestNote: note, version: { increment: 1 } } });
@@ -155,7 +206,7 @@ const order = (s: string) => (s === "general" ? -1 : FORMS.findIndex((f) => f.se
 const sorted = <T extends { service: string }>(rows: T[]) => rows.sort((a, b) => order(a.service) - order(b.service));
 
 export async function onboardingProgress(clientId: string) {
-  const rows = sorted(await db.onboardingForm.findMany({ where: { clientId }, select: { id: true, service: true, status: true, submittedAt: true, requestNote: true, updatedAt: true } }));
+  const rows = sorted(await db.onboardingForm.findMany({ where: { clientId }, select: { id: true, service: true, status: true, submittedAt: true, submittedByName: true, requestNote: true, updatedAt: true, answers: true } }));
   const done = rows.filter((r) => r.status !== "PENDING").length;
   return { rows, done, total: rows.length };
 }

@@ -5,7 +5,12 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { env, mailTransport } from "../env";
 
 /** `calendar` is an iCalendar invitation: Gmail, Outlook and Apple Mail show it as an event with RSVP. */
-export type OutgoingMail = { to: string; subject: string; html: string; text: string; calendar?: { method: "REQUEST" | "CANCEL"; content: string } };
+export type OutgoingMail = {
+  to: string; subject: string; html: string; text: string;
+  calendar?: { method: "REQUEST" | "CANCEL"; content: string };
+  /** Files sent with the email, such as a PDF copy. */
+  attachments?: { name: string; content: Uint8Array; contentType: string }[];
+};
 export type SendResult = { providerMessageId: string | null };
 
 function parseFrom(from: string) {
@@ -24,7 +29,9 @@ export async function deliver(mail: OutgoingMail): Promise<SendResult> {
     const dir = path.join(process.cwd(), ".storage", "mail");
     await mkdir(dir, { recursive: true });
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    await writeFile(path.join(dir, `${id}.json`), JSON.stringify({ ...mail, from: env.MAIL_FROM, at: new Date().toISOString() }, null, 2));
+    const { attachments, ...rest } = mail;
+    const files = attachments?.map((a) => ({ name: a.name, contentType: a.contentType, size: a.content.byteLength, pdf: a.contentType === "application/pdf" && Buffer.from(a.content.slice(0, 5)).toString() === "%PDF-" }));
+    await writeFile(path.join(dir, `${id}.json`), JSON.stringify({ ...rest, ...(files ? { attachments: files } : {}), from: env.MAIL_FROM, at: new Date().toISOString() }, null, 2));
     return { providerMessageId: `file:${id}` };
   }
 
@@ -35,7 +42,10 @@ export async function deliver(mail: OutgoingMail): Promise<SendResult> {
       headers: { "api-key": env.BREVO_API_KEY ?? "", "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
         sender: from, to: [{ email: mail.to }], subject: mail.subject, htmlContent: mail.html, textContent: mail.text,
-        ...(mail.calendar ? { attachment: [{ name: "invite.ics", content: Buffer.from(mail.calendar.content, "utf8").toString("base64") }] } : {}),
+        ...(mail.calendar || mail.attachments?.length ? { attachment: [
+          ...(mail.calendar ? [{ name: "invite.ics", content: Buffer.from(mail.calendar.content, "utf8").toString("base64") }] : []),
+          ...(mail.attachments ?? []).map((a) => ({ name: a.name, content: Buffer.from(a.content).toString("base64") })),
+        ] } : {}),
       }),
       signal: AbortSignal.timeout(15_000),
     });
@@ -56,6 +66,7 @@ export async function deliver(mail: OutgoingMail): Promise<SendResult> {
   const info = await smtp.sendMail({
     from: env.MAIL_FROM, to: mail.to, subject: mail.subject, html: mail.html, text: mail.text,
     ...(mail.calendar ? { icalEvent: { filename: "invite.ics", method: mail.calendar.method, content: mail.calendar.content } } : {}),
+    ...(mail.attachments?.length ? { attachments: mail.attachments.map((a) => ({ filename: a.name, content: Buffer.from(a.content), contentType: a.contentType })) } : {}),
   });
   return { providerMessageId: info.messageId ?? null };
 }

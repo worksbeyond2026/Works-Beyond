@@ -33,6 +33,59 @@ export function ClientForm(props: Props) {
     </Field>
   );
 
+  const create = props.mode === "create";
+  const businessMore = (
+    <>
+          {input("industry", "Industry", { placeholder: "Food and bakery" })}
+          {input("businessType", "Business type", { placeholder: "Private limited, partnership, sole owner" })}
+          {input("whatsapp", "WhatsApp number", { type: "tel", hint: "With the country code, for renewal reminders." })}
+          {input("relationshipSince", "Client since", { type: "date", hint: "When the relationship started, if before registering here." })}
+          {input("website", "Website", { type: "url", placeholder: "https://" })}
+          {input("phone", "Business phone", { type: "tel" })}
+          {input("altPhone", "Alternate phone", { type: "tel" })}
+          <Field name="preferredChannel" label="Preferred communication">
+            <select id="preferredChannel" name="preferredChannel" defaultValue={v.preferredChannel ?? "EMAIL"} className="input">
+              <option value="EMAIL">Email</option><option value="PHONE">Phone</option><option value="WHATSAPP">WhatsApp</option>
+            </select>
+          </Field>
+          {input("source", "How they found us", { placeholder: "Google, referral, Instagram" })}
+    </>
+  );
+  const box = create ? "border-t border-line pt-5" : "card p-5 md:p-6";
+  const rest = (
+    <>
+      <section className={box} aria-labelledby="billing-h">
+        <h2 id="billing-h" className="text-lg font-semibold">Billing and tax</h2>
+        <div className="mt-5 grid gap-5 md:grid-cols-2">
+          {input("addressLine1", "Address line 1")}
+          {input("addressLine2", "Address line 2")}
+          {input("city", "City")}
+          {input("state", "State")}
+          {input("postalCode", "Postal code")}
+          <Field name="country" label="Country">
+            <select id="country" name="country" defaultValue={v.country ?? "IN"} className="input">
+              <option value="IN">India</option><option value="AE">United Arab Emirates</option><option value="US">United States</option><option value="GB">United Kingdom</option>
+              <option value="SG">Singapore</option><option value="AU">Australia</option><option value="CA">Canada</option>
+            </select>
+          </Field>
+          {input("gstin", "GSTIN", { hint: "Optional. 15 characters, for GST invoices." })}
+          {input("registrationNumber", "Company registration number", { hint: "Optional. CIN, LLPIN or similar." })}
+        </div>
+      </section>
+
+      <section className={box} aria-labelledby="about-h">
+        <h2 id="about-h" className="text-lg font-semibold">About the business</h2>
+        <textarea id="description" name="description" aria-labelledby="about-h" defaultValue={text("description")} className="input mt-4" maxLength={1000} rows={3} placeholder="What the business does, in a sentence or two." />
+        {err("description") ? <p className="field-error">{err("description")}</p> : null}
+      </section>
+
+      <section className={box} aria-labelledby="notes-h">
+        <h2 id="notes-h" className="text-lg font-semibold">Internal notes</h2>
+        <p className="mt-1 text-sm text-slate">Only you see these. The client never sees them.</p>
+        <textarea id="internalNotes" name="internalNotes" aria-label="Internal notes" defaultValue={v.internalNotes ?? ""} className="input mt-4" maxLength={4000} />
+      </section>
+    </>
+  );
   return (
     <form action={formAction} className="grid gap-5" noValidate>
       {props.mode === "edit" ? <input type="hidden" name="version" value={v.version} /> : null}
@@ -56,19 +109,7 @@ export function ClientForm(props: Props) {
         <h2 id="company-h" className="text-lg font-semibold">Business</h2>
         <div className="mt-5 grid gap-5 md:grid-cols-2">
           {input("companyName", "Company or business name", { required: true })}
-          {input("industry", "Industry", { placeholder: "Food and bakery" })}
-          {input("businessType", "Business type", { placeholder: "Private limited, partnership, sole owner" })}
-          {input("whatsapp", "WhatsApp number", { type: "tel", hint: "With the country code, for renewal reminders." })}
-          {input("relationshipSince", "Client since", { type: "date", hint: "When the relationship started, if before registering here." })}
-          {input("website", "Website", { type: "url", placeholder: "https://" })}
-          {input("phone", "Business phone", { type: "tel" })}
-          {input("altPhone", "Alternate phone", { type: "tel" })}
-          <Field name="preferredChannel" label="Preferred communication">
-            <select id="preferredChannel" name="preferredChannel" defaultValue={v.preferredChannel ?? "EMAIL"} className="input">
-              <option value="EMAIL">Email</option><option value="PHONE">Phone</option><option value="WHATSAPP">WhatsApp</option>
-            </select>
-          </Field>
-          {input("source", "How they found us", { placeholder: "Google, referral, Instagram" })}
+          {create ? null : businessMore}
         </div>
         <fieldset className="mt-6">
           <legend className="label">Services requested</legend>
@@ -83,36 +124,16 @@ export function ClientForm(props: Props) {
         </fieldset>
       </section>
 
-      <section className="card p-5 md:p-6" aria-labelledby="billing-h">
-        <h2 id="billing-h" className="text-lg font-semibold">Billing and tax</h2>
-        <div className="mt-5 grid gap-5 md:grid-cols-2">
-          {input("addressLine1", "Address line 1")}
-          {input("addressLine2", "Address line 2")}
-          {input("city", "City")}
-          {input("state", "State")}
-          {input("postalCode", "Postal code")}
-          <Field name="country" label="Country">
-            <select id="country" name="country" defaultValue={v.country ?? "IN"} className="input">
-              <option value="IN">India</option><option value="AE">United Arab Emirates</option><option value="US">United States</option><option value="GB">United Kingdom</option>
-              <option value="SG">Singapore</option><option value="AU">Australia</option><option value="CA">Canada</option>
-            </select>
-          </Field>
-          {input("gstin", "GSTIN", { hint: "Optional. 15 characters, for GST invoices." })}
-          {input("registrationNumber", "Company registration number", { hint: "Optional. CIN, LLPIN or similar." })}
-        </div>
-      </section>
-
-      <section className="card p-5 md:p-6" aria-labelledby="about-h">
-        <h2 id="about-h" className="text-lg font-semibold">About the business</h2>
-        <textarea id="description" name="description" aria-labelledby="about-h" defaultValue={text("description")} className="input mt-4" maxLength={1000} rows={3} placeholder="What the business does, in a sentence or two." />
-        {err("description") ? <p className="field-error">{err("description")}</p> : null}
-      </section>
-
-      <section className="card p-5 md:p-6" aria-labelledby="notes-h">
-        <h2 id="notes-h" className="text-lg font-semibold">Internal notes</h2>
-        <p className="mt-1 text-sm text-slate">Only you see these. The client never sees them.</p>
-        <textarea id="internalNotes" name="internalNotes" aria-label="Internal notes" defaultValue={v.internalNotes ?? ""} className="input mt-4" maxLength={4000} />
-      </section>
+      {create ? (
+        <details className="card group p-5 md:p-6" open={Boolean(state && !state.ok)}>
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+            <span><span className="block text-lg font-semibold">More details <span className="font-normal text-slate">(optional)</span></span><span className="mt-1 block text-sm text-slate">Address, GST, phones and the rest. The client fills these in through the onboarding link, so you can leave them empty.</span></span>
+            <span aria-hidden className="grid h-8 w-8 flex-none place-items-center rounded-full bg-panel text-lg transition-transform group-open:rotate-45">+</span>
+          </summary>
+          <div className="mt-5 grid gap-5 md:grid-cols-2">{businessMore}</div>
+          <div className="mt-5 grid gap-5">{rest}</div>
+        </details>
+      ) : rest}
 
       {state && !state.ok && "similar" in state && state.similar?.length ? (
         <div role="alert" className="alert alert-error">

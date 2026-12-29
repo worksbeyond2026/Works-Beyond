@@ -12,7 +12,7 @@ import { addContactAction, setStatusAction, updateClientAction } from "../action
 import { AddContactForm, ContactActions, PaymentOptionsForm, StatusForm } from "./ClientControls";
 import { clientPaymentOptionsAction } from "../../invoices/actions";
 import { onboardingProgress } from "@/portal/server/onboarding/service";
-import { FORMS, formTitle } from "@/portal/server/onboarding/forms";
+import { FORMS, formFor, formTitle } from "@/portal/server/onboarding/forms";
 import { onboardingStatusLabel, onboardingStatusTone } from "@/portal/server/onboarding/types";
 import { SimpleForm } from "@/portal/components/delivery/Forms";
 import { addOnboardingFormAction } from "./onboarding/actions";
@@ -29,6 +29,8 @@ const SERVICE_NAMES: Record<string, string> = {
 };
 
 const COUNTRY: Record<string, string> = { IN: "India", AE: "United Arab Emirates", US: "United States", GB: "United Kingdom", SG: "Singapore", AU: "Australia", CA: "Canada" };
+
+const ABOUT = (formFor("general")?.questions ?? []).filter((q) => !q.profile && q.type !== "files");
 
 export default async function ClientPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string; tab?: string; done?: string; send?: string }> }) {
   const admin = await requireAdmin();
@@ -47,6 +49,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const editing = tab === "edit";
   const caring = tab === "care";
   const place = [c.city, c.state].filter(Boolean).join(", ");
+  // The client's own description of the business, once they have sent the general form in.
+  const general = ob.rows.find((r) => r.service === "general" && r.status !== "PENDING");
 
   return (
     <>
@@ -86,6 +90,41 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <ClientForm mode="edit" action={updateClientAction.bind(null, c.id)} values={{ ...c, relationshipSince: c.relationshipSince ? c.relationshipSince.toISOString().slice(0, 10) : null }} />
           ) : (
             <>
+              <section className="card p-5 md:p-6" aria-labelledby="details-h">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 id="details-h" className="text-lg font-semibold">Business details</h2>
+                  <Link href={`/admin/clients/${c.id}?tab=edit`} className="btn btn-sm btn-light">Edit details</Link>
+                </div>
+                <dl className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                  {[
+                    ["Business email", c.email], ["Business phone", c.phone], ["Alternate phone", c.altPhone], ["Industry", c.industry],
+                    ["Website", c.website], ["Preferred communication", statusLabel(c.preferredChannel)], ["Source", c.source],
+                    ["Address", c.addressLine1 || c.city ? [c.addressLine1, c.addressLine2, c.city, c.state, c.postalCode, COUNTRY[c.country] ?? c.country].filter(Boolean).join(", ") : null],
+                    ["GSTIN", c.gstin], ["Registration number", c.registrationNumber],
+                  ].map(([k, v]) => (
+                    <div key={k}><dt className="text-sm text-slate">{k}</dt><dd className="mt-1 break-words font-medium">{v || <span className="text-mist">Not added</span>}</dd></div>
+                  ))}
+                </dl>
+                {general ? (
+                  <div className="mt-6 border-t border-line pt-5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-3">
+                      <h3 className="font-semibold">In the client&apos;s words</h3>
+                      <Link href={`/admin/clients/${c.id}/onboarding/${general.id}`} className="text-sm font-semibold text-ink underline decoration-orange decoration-2 underline-offset-4">All answers</Link>
+                    </div>
+                    <p className="mt-1 text-sm text-slate">From the onboarding form{general.submittedByName ? `, signed by ${general.submittedByName}` : ""}{general.submittedAt ? ` on ${formatDate(general.submittedAt)}` : ""}.</p>
+                    <dl className="mt-4 grid gap-4">
+                      {ABOUT.map((q) => { const v = (general.answers as Record<string, unknown> | null)?.[q.key]; return typeof v === "string" && v ? <div key={q.key}><dt className="text-sm text-slate">{q.label}</dt><dd className="mt-1 whitespace-pre-line break-words">{v}</dd></div> : null; })}
+                    </dl>
+                  </div>
+                ) : null}
+                {c.internalNotes ? (
+                  <div className="mt-6 rounded-2xl bg-[#fff8f3] p-5">
+                    <p className="text-sm font-semibold text-ember">Internal notes (not visible to the client)</p>
+                    <p className="mt-2 whitespace-pre-wrap text-[.95rem]">{c.internalNotes}</p>
+                  </div>
+                ) : null}
+              </section>
+
               <section className="card p-5 md:p-6" aria-labelledby="contacts-h">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 id="contacts-h" className="text-lg font-semibold">Contacts</h2>
@@ -177,25 +216,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 </div>
               </section>
 
-              <section className="card p-5 md:p-6" aria-labelledby="details-h">
-                <h2 id="details-h" className="text-lg font-semibold">Business details</h2>
-                <dl className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
-                  {[
-                    ["Business email", c.email], ["Business phone", c.phone], ["Alternate phone", c.altPhone],
-                    ["Website", c.website], ["Preferred communication", statusLabel(c.preferredChannel)], ["Source", c.source],
-                    ["Address", c.addressLine1 || c.city ? [c.addressLine1, c.addressLine2, c.city, c.state, c.postalCode, COUNTRY[c.country] ?? c.country].filter(Boolean).join(", ") : null],
-                    ["GSTIN", c.gstin], ["Registration number", c.registrationNumber],
-                  ].map(([k, v]) => (
-                    <div key={k}><dt className="text-sm text-slate">{k}</dt><dd className="mt-1 break-words font-medium">{v || <span className="text-mist">Not added</span>}</dd></div>
-                  ))}
-                </dl>
-                {c.internalNotes ? (
-                  <div className="mt-6 rounded-2xl bg-[#fff8f3] p-5">
-                    <p className="text-sm font-semibold text-ember">Internal notes (not visible to the client)</p>
-                    <p className="mt-2 whitespace-pre-wrap text-[.95rem]">{c.internalNotes}</p>
-                  </div>
-                ) : null}
-              </section>
             </>
           )}
         </div>

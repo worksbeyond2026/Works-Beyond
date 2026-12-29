@@ -164,8 +164,12 @@ async function checkPrerequisites(tx: Tx, projectId: string, next: ProjectStatus
     if (open) throw new AppError("CONFLICT", `Finish the remaining ${open} milestone${open === 1 ? "" : "s"} before completing the project.`);
   }
   if (next === "IN_PROGRESS" || next === "PLANNING") {
-    const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { client: { select: { status: true } } } });
+    const p = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { startNeedsSignature: true, client: { select: { status: true } } } });
     if (p.client.status === "ARCHIVED") throw new AppError("CONFLICT", "This client is archived.");
+    // When the owner asked for a signed agreement before work starts, a manual start respects it too.
+    if (next === "IN_PROGRESS" && p.startNeedsSignature && !(await tx.signatureRequest.count({ where: { status: "COMPLETED", document: { projectId } } }))) {
+      throw new AppError("CONFLICT", "This project starts after the client signs the agreement. Send the agreement for signature first, or turn that start rule off.");
+    }
   }
 }
 

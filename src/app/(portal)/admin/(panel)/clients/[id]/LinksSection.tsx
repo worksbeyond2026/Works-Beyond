@@ -47,7 +47,7 @@ export function LinksSection({ clientId, contacts, groups, rows, preset }: { cli
               </select>
               {!people.length ? <p className="hint">{chosen?.contactIds ? "None of the signers can get a link." : "Add a contact to this client first."}</p> : null}
             </div>
-            <div><label htmlFor="ln-days" className="label">Works for</label><select id="ln-days" name="days" defaultValue="30" className="input"><option value="7">7 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></div>
+            <div><label htmlFor="ln-days" className="label">Works for</label><select id="ln-days" name="days" defaultValue="3" className="input"><option value="3">3 days</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></div>
             <label className="flex items-center gap-3 text-sm font-medium sm:col-span-2"><input type="checkbox" name="email" className="h-4 w-4 accent-[var(--color-orange)]" /> Also email it to them</label>
           </div>
           {state && !state.ok ? <p role="alert" className="alert alert-error">{state.error}</p> : null}

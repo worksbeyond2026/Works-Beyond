@@ -3,10 +3,22 @@
  * Change questions here and bump `version`; answers keep the version they were given against.
  * Never add password or credential questions: access is arranged separately (see ACCESS_NOTE).
  */
+/** Client profile fields an answer may fill in when the owner verifies the form. */
+export type ProfileField = "industry" | "website" | "phone" | "altPhone" | "preferredChannel" | "addressLine1" | "addressLine2" | "city" | "state" | "postalCode" | "gstin" | "registrationNumber";
 export type Question = {
   key: string; label: string; type: "text" | "textarea" | "select" | "multi" | "date" | "url" | "files";
   options?: readonly string[]; required?: boolean; hint?: string; max?: number;
+  /** A heading shown above this question: starts a new step of the form. */
+  section?: string;
+  /** Shown side by side with the next half-width question on wider screens. */
+  half?: boolean;
+  /** Format check beyond length. */
+  format?: "phone" | "postal" | "gstin";
+  /** Copied to this client profile field when the owner verifies the form (only into an empty field). */
+  profile?: ProfileField;
 };
+/** Preferred contact choices and the profile value each one sets. */
+export const CHANNEL_CHOICE: Record<string, "WHATSAPP" | "EMAIL" | "PHONE"> = { WhatsApp: "WHATSAPP", Email: "EMAIL", "Phone call": "PHONE" };
 export type FormDef = { service: string; title: string; intro: string; version: number; questions: Question[] };
 
 export const ACCESS_NOTE = "Please do not type passwords or login details into these forms. If we need access to your domain, hosting, social accounts or software, invite hello@worksbeyond.com as a team member from inside that service, and you can remove us at any time.";
@@ -17,10 +29,22 @@ const assets: Question = { key: "assets", label: "Files to share", type: "files"
 
 export const FORMS: FormDef[] = [
   {
-    service: "general", title: "About your business", version: 1,
-    intro: "The basics, so everyone on the project starts from the same picture.",
+    service: "general", title: "About your business", version: 2,
+    intro: "Your business details for our records and invoices, and the basics, so everyone on the project starts from the same picture.",
     questions: [
-      { key: "about", label: "What does your business do?", type: "textarea", required: true, max: 3000 },
+      { key: "industry", label: "Industry", type: "text", max: 120, section: "Business details", half: true, profile: "industry", hint: "For example restaurant, clinic, retail." },
+      { key: "website", label: "Website", type: "url", max: 200, half: true, profile: "website", hint: "If you have one." },
+      { key: "businessPhone", label: "Business phone", type: "text", max: 20, half: true, format: "phone", profile: "phone" },
+      { key: "altPhone", label: "Alternate phone", type: "text", max: 20, half: true, format: "phone", profile: "altPhone" },
+      { key: "preferredChannel", label: "How should we reach you?", type: "select", options: Object.keys(CHANNEL_CHOICE), required: true, profile: "preferredChannel" },
+      { key: "addressLine1", label: "Address", type: "text", max: 160, required: true, section: "Billing address", profile: "addressLine1", hint: "As it should appear on invoices." },
+      { key: "addressLine2", label: "Address line 2", type: "text", max: 160, profile: "addressLine2" },
+      { key: "city", label: "City", type: "text", max: 80, required: true, half: true, profile: "city" },
+      { key: "state", label: "State", type: "text", max: 80, required: true, half: true, profile: "state" },
+      { key: "postalCode", label: "PIN code", type: "text", max: 10, required: true, half: true, format: "postal", profile: "postalCode" },
+      { key: "gstin", label: "GSTIN", type: "text", max: 15, half: true, format: "gstin", profile: "gstin", hint: "Only if your business is registered for GST." },
+      { key: "registrationNumber", label: "Registration number", type: "text", max: 60, profile: "registrationNumber", hint: "Company or firm registration, if any." },
+      { key: "about", label: "What does your business do?", type: "textarea", required: true, max: 3000, section: "About your business" },
       { key: "audience", label: "Who are your customers?", type: "textarea", required: true, max: 2000, hint: "Who they are, where they are, what they need." },
       { key: "goals", label: "What should this work achieve?", type: "textarea", required: true, max: 2000, hint: "For example more enquiries, a new launch, or a more professional image." },
       { key: "competitors", label: "Main competitors", type: "textarea", max: 2000 },

@@ -22,6 +22,20 @@ async function shown(page, selector, ms = 10_000) {
   try { await page.locator(selector).first().waitFor({ state: "visible", timeout: ms }); return true; } catch { return false; }
 }
 
+/** The required business details of the general onboarding form (test values). */
+async function fillBusiness(p) {
+  await p.selectOption("#ob-preferredChannel", { label: "WhatsApp" });
+  await p.fill("#ob-addressLine1", "12 Test Road");
+  await p.fill("#ob-city", "Hyderabad");
+  await p.fill("#ob-state", "Telangana");
+  await p.fill("#ob-postalCode", "500001");
+}
+/** Signs an onboarding form before sending it in. */
+async function signForm(p, name) {
+  await p.fill("#ob-confirmName", name);
+  await p.check("input[name=confirm]");
+}
+
 const admin = agent("203.0.113.1");
 const ids = {};
 
@@ -407,8 +421,13 @@ test("files reach a client by a secure link, and the link opens nothing else", a
   const url2 = (await page.locator("code", { hasText: "/l/" }).first().textContent()).trim();
   const token2 = url2.split("/l/")[1];
   assert.equal((await anon.get(`/api/links/${token2}/file`)).status, 200);
+  // Links last 3 days unless the owner chooses longer.
+  const [{ days }] = await c.query("SELECT round(extract(epoch FROM expires_at - created_at) / 86400)::int AS days FROM client_links WHERE token_hash = $1", [createHash("sha256").update(token2).digest("hex")]).then((r) => r.rows);
+  assert.equal(days, 3);
   await c.query("UPDATE client_links SET expires_at = now() - interval '1 minute' WHERE token_hash = $1", [createHash("sha256").update(token2).digest("hex")]);
-  assert.match((await anon.get(`/l/${token2}`)).text, /This link has expired/);
+  const expiredPage = (await anon.get(`/l/${token2}`)).text;
+  assert.match(expiredPage, /This link has expired/);
+  assert.match(expiredPage, /href="https:\/\/www\.worksbeyond\.com"/, "an ended link points to the website");
   assert.equal((await anon.get(`/api/links/${token2}/file`)).status, 404);
 
   // Robots are told to stay away.
@@ -1911,16 +1930,22 @@ test("onboarding asks for the requested services, keeps drafts, refuses password
   await c.page.click("button:has-text('Send in')");
   await c.page.waitForSelector("text=A few answers need attention before you send this in.");
   assert.equal(await c.page.inputValue("#ob-about"), "We design interiors for homes and offices.");
+  assert.ok(await shown(c.page, "text=Type your full name to sign."), "sending in is signed");
   await c.page.fill("#ob-audience", "Homeowners and small offices in Hyderabad.");
   await c.page.fill("#ob-goals", "More enquiries. Hosting password: hunter22secret");
+  await fillBusiness(c.page);
+  await c.page.fill("#ob-gstin", "36ABC");
+  await signForm(c.page, "Asha Alpha");
   await c.page.click("button:has-text('Send in')");
   await c.page.waitForSelector("text=Please remove passwords or keys");
+  assert.ok(await shown(c.page, "text=A GSTIN has 15 characters"));
+  assert.equal(await c.page.inputValue("#ob-city"), "Hyderabad", "typed details survive a failed send");
+  await c.page.fill("#ob-gstin", "36abcde9876f1z2");
   await c.page.fill("#ob-goals", "More enquiries from the website.");
   await c.page.click("button:has-text('Send in')");
-  await c.page.waitForURL(/done=sent/);
   await c.page.waitForSelector("text=Your answers are with us");
   const [g] = await sql("SELECT status, submitted_by_name, answers FROM onboarding_forms WHERE id = $1", [ids.obGeneral]);
-  assert.deepEqual([g.status, g.submitted_by_name, g.answers.audience], ["SUBMITTED", "Asha Alpha", "Homeowners and small offices in Hyderabad."]);
+  assert.deepEqual([g.status, g.submitted_by_name, g.answers.audience, g.answers.gstin], ["SUBMITTED", "Asha Alpha", "Homeowners and small offices in Hyderabad.", "36ABCDE9876F1Z2"]);
   assert.equal((await sql("SELECT count(*)::int AS n FROM onboarding_forms WHERE answers::text ILIKE '%hunter22%'"))[0].n, 0, "the password never reached the database");
 
   // The website form: choices, a file, then completion.
@@ -1933,8 +1958,8 @@ test("onboarding asks for the requested services, keeps drafts, refuses password
   await c.page.selectOption("#ob-content", { label: "We will provide all text and photos" });
   await upload(c.page, [pngNamed("brand-logo.png")]);
   assert.equal(await c.page.inputValue("#ob-objectives"), "Show our portfolio and get enquiries.", "an upload does not lose typed answers");
+  await signForm(c.page, "Asha Alpha");
   await c.page.click("button:has-text('Send in')");
-  await c.page.waitForURL(/done=sent/);
   await c.page.waitForSelector("text=Your answers are with us");
   const [w] = await sql("SELECT status, answers FROM onboarding_forms WHERE id = $1", [ids.obWeb]);
   assert.deepEqual(w.answers.features, ["Contact form", "Booking"]);
@@ -1942,9 +1967,11 @@ test("onboarding asks for the requested services, keeps drafts, refuses password
   assert.ok((await sql("SELECT onboarding_completed_at FROM clients WHERE id = $1", [ids.a]))[0].onboarding_completed_at);
   await waitForMail(process.env.ADMIN_NOTIFICATION_EMAIL, since, (m) => m.subject.includes("completed onboarding"));
   assert.equal((await sql("SELECT count(*)::int AS n FROM notifications WHERE kind = 'onboarding.completed'"))[0].n >= 1, true);
+  // A used link only says thank you: it no longer shows the answers, and points to the website.
   await c.page.goto(webLink);
-  assert.equal(await c.page.locator("button:has-text('Send in')").count(), 0, "a sent in form is read only");
-  assert.ok((await c.page.textContent("main")).includes("Contact form, Booking"));
+  assert.equal(await c.page.locator("button:has-text('Send in')").count(), 0, "a sent in form cannot be sent again");
+  assert.ok(!(await c.page.textContent("main")).includes("Contact form, Booking"), "a used link no longer shows the answers");
+  assert.ok(await shown(c.page, "main a[href='https://www.worksbeyond.com']"), "a used link offers the website");
   await rejects("DELETE FROM onboarding_forms WHERE id = $1", [ids.obGeneral], /cannot be deleted/);
 
   // The owner asks for more; the client is told by a fresh link, keeps the answers and sends it in again.
@@ -1963,12 +1990,29 @@ test("onboarding asks for the requested services, keeps drafts, refuses password
   await c.page.waitForSelector("text=Which booking system do you use today?");
   assert.equal(await c.page.inputValue("#ob-objectives"), "Show our portfolio and get enquiries.");
   await c.page.fill("#ob-integrations", "We use Calendly for bookings.");
+  await signForm(c.page, "Asha Alpha");
   await c.page.click("button:has-text('Send in')");
-  await c.page.waitForURL(/done=sent/);
+  await c.page.waitForSelector("text=Your answers are with us");
   await page.goto(`${BASE}/admin/clients/${ids.a}/onboarding/${ids.obGeneral}`);
-  await page.click("button:has-text('Mark as reviewed')");
-  await page.waitForSelector("text=Marked as reviewed.");
+  const before = (await sql("SELECT city, gstin, preferred_channel FROM clients WHERE id = $1", [ids.a]))[0];
+  const since3 = new Date();
+  await page.click("button:has-text('Verify and send the copy')");
+  await page.waitForSelector("text=Verified. The client gets a PDF copy by email");
   assert.equal((await sql("SELECT status FROM onboarding_forms WHERE id = $1", [ids.obGeneral]))[0].status, "REVIEWED");
+  // Verified answers fill only the empty profile fields, and the client gets a PDF copy of them.
+  const after = (await sql("SELECT city, gstin, preferred_channel FROM clients WHERE id = $1", [ids.a]))[0];
+  assert.equal(after.city, before.city ?? "Hyderabad", "an existing city is kept, an empty one is filled");
+  assert.equal(after.gstin, before.gstin ?? "36ABCDE9876F1Z2");
+  assert.equal(after.preferred_channel, "WHATSAPP", "the client's own choice of channel is used");
+  await sql("UPDATE clients SET preferred_channel = 'EMAIL' WHERE id = $1", [ids.a]); // later tests expect email first
+  const copy = await waitForMail("asha@alpha.example.test", since3, (m) => m.subject.startsWith("Your details are verified"), 60_000);
+  assert.equal(copy.attachments?.length, 1, "the PDF copy is attached");
+  assert.ok(copy.attachments[0].pdf && copy.attachments[0].name.endsWith(".pdf"));
+  assert.ok(!/\/l\/[A-Za-z0-9_-]{20,}/.test(copy.html), "the copy needs no link");
+  const [{ summary_file_id: summary }] = await sql("SELECT summary_file_id FROM onboarding_forms WHERE id = $1", [ids.obGeneral]);
+  assert.ok(summary, "the copy is kept with the form");
+  await page.reload();
+  assert.ok(await shown(page, `a[href='/api/files/${summary}']`), "the owner can download the same copy");
 
   // The owner can ask for another service's form; the client is told.
   await page.goto(`${BASE}/admin/clients/${ids.a}`);
@@ -2839,6 +2883,8 @@ test("every client step works by a link, for a contact with no account, and a li
   assert.equal(await visitor.inputValue("#ob-about"), "We run a cafe.", "a draft is kept");
   await visitor.fill("#ob-audience", "Students nearby.");
   await visitor.fill("#ob-goals", "More orders.");
+  await fillBusiness(visitor);
+  await signForm(visitor, "Bala Beta");
   await visitor.click("button:has-text('Send in')");
   await visitor.waitForSelector("text=Your answers are with us");
   const [form] = await sql("SELECT status, submitted_by_name, submitted_by_id FROM onboarding_forms WHERE id = $1", [formId]);

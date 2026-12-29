@@ -255,8 +255,8 @@ export async function linkOnboardingSave(token: string, _s: OnboardingState, f: 
   } catch (e) { return { ...toActionError(e), values: v }; }
   kickJobs();
   refresh(token);
-  // Sent in: the page now shows the answers, so the thank you travels with the address.
-  if (r.submitted) redirect(`/l/${token}?done=sent`);
+  // Sent in: the link is now closed, and the page says thank you.
+  if (r.submitted) redirect(`/l/${token}`);
   return { ok: true, message: "Saved. Open this link again to finish it later.", values: v, version: r.version };
 }
 

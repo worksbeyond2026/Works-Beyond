@@ -4,6 +4,7 @@ import { db, type Tx } from "../db";
 import { deliver, type OutgoingMail } from "./transport";
 import { renderTemplate, type TemplateName, type TemplateData } from "./templates";
 import { enqueueJob } from "../jobs/queue";
+import { readFile } from "../storage";
 
 /**
  * Sends immediately, without storing the content. Used only for one-time codes and reset links,
@@ -19,7 +20,7 @@ export async function sendDirect(mail: OutgoingMail) {
  */
 export async function queueEmail<T extends TemplateName>(
   tx: Tx,
-  input: { template: T; to: string; data: TemplateData<T>; clientId?: string | null; dedupeKey?: string },
+  input: { template: T; to: string; data: TemplateData<T>; clientId?: string | null; dedupeKey?: string; attach?: Attach[] },
 ) {
   const { subject } = renderTemplate(input.template, input.data);
   if (input.dedupeKey) {
@@ -31,7 +32,7 @@ export async function queueEmail<T extends TemplateName>(
       template: input.template,
       toEmail: input.to,
       subject,
-      payload: input.data as unknown as Prisma.InputJsonValue,
+      payload: (input.attach?.length ? { ...input.data, [ATTACH]: input.attach } : input.data) as unknown as Prisma.InputJsonValue,
       clientId: input.clientId ?? null,
       dedupeKey: input.dedupeKey,
     },
@@ -39,6 +40,21 @@ export async function queueEmail<T extends TemplateName>(
   });
   await enqueueJob(tx, { type: "email.send", payload: { emailId: msg.id }, dedupeKey: `email.send:${msg.id}` });
   return msg.id;
+}
+
+/** A stored file sent with an email. Read when the email goes out, and checked against its fingerprint. */
+type Attach = { fileId: string; name: string };
+const ATTACH = "$attach";
+async function attachmentsOf(payload: unknown) {
+  const list = payload && typeof payload === "object" ? (payload as Record<string, unknown>)[ATTACH] : undefined;
+  if (!Array.isArray(list) || !list.length) return undefined;
+  const out = [];
+  for (const a of list as Attach[]) {
+    const f = await readFile(a.fileId);
+    if (!f) throw new Error(`attachment ${a.fileId} is missing`); // retried; never sent without the promised file
+    out.push({ name: a.name, content: f.bytes, contentType: f.contentType });
+  }
+  return out;
 }
 
 /** Job handler: sends one queued email. Idempotent: an email already sent is not sent again. */
@@ -52,7 +68,7 @@ export async function processQueuedEmail(emailId: string) {
   const msg = await db.emailMessage.findUniqueOrThrow({ where: { id: emailId } });
   try {
     const { subject, html, text, calendar } = renderTemplate(msg.template as TemplateName, msg.payload as never);
-    const r = await deliver({ to: msg.toEmail, subject, html, text, calendar });
+    const r = await deliver({ to: msg.toEmail, subject, html, text, calendar, attachments: await attachmentsOf(msg.payload) });
     // SENT means the provider accepted it. DELIVERED / BOUNCED come later from provider webhooks.
     // A client link is a key: once it has gone out, keep no working copy of it in the outbox.
     const scrubbed = scrubLinks(msg.payload);
