@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+import { Modal } from "@/portal/components/Modal";
+import { activeServices } from "@/portal/server/catalogue/service";
+import { ProjectForm } from "../../projects/ProjectForm";
+import { createProjectAction } from "../../projects/actions";
 import Link from "next/link";
 import { notFound as nextNotFound } from "next/navigation";
 import { requireAdmin } from "@/portal/server/auth/session";
@@ -44,7 +48,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
     throw e;
   }
   const { client: c, timeline, emails, projects } = data;
-  const [ob, links, groups] = await Promise.all([onboardingProgress(c.id), listLinks(admin, c.id), linkTargets(admin, c.id)]);
+  const [ob, links, groups, services] = await Promise.all([onboardingProgress(c.id), listLinks(admin, c.id), linkTargets(admin, c.id), activeServices(admin)]);
   const missing = FORMS.filter((f) => f.service !== "general" && !ob.rows.some((r) => r.service === f.service));
   const editing = tab === "edit";
   const caring = tab === "care";
@@ -149,7 +153,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               <section className="card p-5 md:p-6" aria-labelledby="projects-h">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 id="projects-h" className="text-lg font-semibold">Projects</h2>
-                  {c.status !== "ARCHIVED" ? <Link href={`/admin/projects/new?clientId=${c.id}`} className="btn btn-light btn-sm">New project</Link> : null}
+                  {c.status !== "ARCHIVED" ? (
+                    <Modal id="new-project" label="New project" title={`New project for ${c.companyName}`} intro="Projects start as drafts that only you can see. Move one to planning when you are ready to share it.">
+                      <ProjectForm mode="create" action={createProjectAction} clients={[{ id: c.id, companyName: c.companyName, reference: c.reference }]} services={services} values={{ clientId: c.id }} />
+                    </Modal>
+                  ) : null}
                 </div>
                 {projects.length ? (
                   <ul className="mt-5 grid gap-2">

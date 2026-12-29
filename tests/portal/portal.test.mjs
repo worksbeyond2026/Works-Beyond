@@ -535,9 +535,16 @@ test("projects follow their rules, and only shared updates reach the client", as
   await page.waitForSelector("text=Status updated.");
 
   // A project for Beta is invisible to Alpha's contact, even with the exact id.
-  await page.goto(`${BASE}/admin/projects/new?clientId=${ids.b}`);
-  await page.fill("#name", "Beta app");
-  await page.click("button:has-text('Create project')");
+  // Made from the client's page, in a popup: the client is already chosen.
+  await page.goto(`${BASE}/admin/clients/${ids.b}`);
+  await page.click("button:has-text('New project')");
+  await page.waitForSelector("dialog#new-project[open]");
+  assert.equal(await page.inputValue("dialog #clientId"), ids.b);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("dialog#new-project", { state: "hidden" });
+  await page.click("button:has-text('New project')");
+  await page.fill("dialog #name", "Beta app");
+  await page.click("dialog button:has-text('Create project')");
   await page.waitForURL(/created=1/);
   ids.pb = new URL(page.url()).pathname.split("/").pop();
   await page.selectOption("#pstatus", { label: "Planning" });

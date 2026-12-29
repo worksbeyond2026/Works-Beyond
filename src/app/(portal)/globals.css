@@ -240,3 +240,36 @@
 @keyframes wb-blink { 50% { opacity: 0; } }
 @keyframes wb-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @layer components { .rise { animation: wb-rise .5s var(--ease-out-expo) both; } }
+
+/* Popup dialogs (Modal.tsx): a centred panel over a dimmed, blurred page. */
+.modal {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  width: min(44rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: visible;
+}
+.modal::backdrop { background: rgb(13 13 15 / 0.55); backdrop-filter: blur(4px); }
+.modal[open] { animation: modal-in 0.18s ease-out; }
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .modal[open] { animation: none; } }
+.modal-panel {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  border-radius: 1.5rem;
+  background: #fff;
+  padding: 1.25rem;
+  box-shadow: 0 30px 80px -20px rgb(13 13 15 / 0.45);
+}
+@media (min-width: 640px) { .modal-panel { padding: 1.75rem; } }
+.modal-close {
+  display: grid; place-items: center; flex: none;
+  width: 2.25rem; height: 2.25rem; border-radius: 9999px;
+  background: #f4f4f6; color: #1b1b1f; transition: background-color 0.15s;
+}
+.modal-close:hover { background: #e9e9ec; }
+.modal-close:focus-visible { outline: 2px solid #f2521d; outline-offset: 2px; }
+/* A form's own card inside a popup loses its frame: the popup is the card. */
+.modal-body .card { box-shadow: none; border: 0; padding: 0; background: transparent; }

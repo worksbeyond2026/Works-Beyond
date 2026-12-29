@@ -87,9 +87,15 @@ const nextConfig: NextConfig = {
   },
   // Portal: the database driver and headless Chromium for PDFs are loaded at runtime, never bundled.
   serverExternalPackages: ["pg", "playwright-core", "@sparticuz/chromium"],
-  // Portal PDF fonts and the logo are read from disk at render time; ship them with the portal's functions.
+  // Portal PDF fonts, the logo and the PDF browser are read from disk at render time; ship them with the portal's
+  // functions (link pages included: a client signing there finishes the signed PDF in the same request).
   outputFileTracingIncludes: Object.fromEntries(
-    ["/admin/**", "/portal/**", "/api/**", "/sign-in", "/invite/**", "/verify/**"].map((r) => [r, ["./src/portal/server/pdf/fonts/*", "./public/portal-assets/brand/logo-primary-dark.svg", "./public/portal-assets/fonts/signature/*.woff2"]]),
+    ["/admin/**", "/l/**", "/api/**", "/verify/**"].map((r) => [r, [
+      "./src/portal/server/pdf/fonts/*", "./public/portal-assets/brand/logo-primary-dark.svg", "./public/portal-assets/fonts/signature/*.woff2",
+      // Headless Chromium is loaded at runtime: playwright-core reads browsers.json and @sparticuz/chromium
+      // unpacks its compressed binaries from disk, and neither is found by import tracing.
+      "./node_modules/playwright-core/**/*", "./node_modules/@sparticuz/chromium/**/*",
+    ]]),
   ),
   // don't advertise the framework in every response
   poweredByHeader: false,
