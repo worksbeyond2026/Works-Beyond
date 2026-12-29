@@ -393,6 +393,8 @@ const render: { [K in TemplateName]: (d: Templates[K]) => Rendered } = {
   }),
 };
 
+export const isTemplate = (name: string): name is TemplateName => Object.hasOwn(render, name);
+
 export function renderTemplate<T extends TemplateName>(name: T, data: Templates[T]): Rendered {
   const fn = render[name] as (d: Templates[T]) => Rendered;
   if (!fn) throw new Error(`unknown email template ${String(name)}`);

@@ -2,7 +2,8 @@ import "server-only";
 import type { Prisma } from "@/portal/generated/prisma/client";
 import { db, type Tx } from "../db";
 import { deliver, type OutgoingMail } from "./transport";
-import { renderTemplate, type TemplateName, type TemplateData } from "./templates";
+import { isTemplate, renderTemplate, type TemplateName, type TemplateData } from "./templates";
+import { PermanentJobError } from "../jobs/errors";
 import { enqueueJob } from "../jobs/queue";
 import { readFile } from "../storage";
 
@@ -66,6 +67,11 @@ export async function processQueuedEmail(emailId: string) {
   });
   if (claimed.count === 0) return; // already sent or being sent
   const msg = await db.emailMessage.findUniqueOrThrow({ where: { id: emailId } });
+  if (!isTemplate(msg.template)) {
+    // A message queued for a feature that was removed: record it and stop, retrying cannot help.
+    await db.emailMessage.update({ where: { id: emailId }, data: { status: "FAILED", lastError: `template ${msg.template} no longer exists` } });
+    throw new PermanentJobError(`unknown email template ${msg.template}`);
+  }
   try {
     const { subject, html, text, calendar } = renderTemplate(msg.template as TemplateName, msg.payload as never);
     const r = await deliver({ to: msg.toEmail, subject, html, text, calendar, attachments: await attachmentsOf(msg.payload) });

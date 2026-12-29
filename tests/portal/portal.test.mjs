@@ -68,6 +68,19 @@ test("job tick needs the cron secret", async () => {
   assert.equal(ok.status, 200);
 });
 
+test("a job that keeps failing never holds up new work, and one that cannot succeed stops at once", async () => {
+  const tick = () => agent().get("/api/jobs/tick", { authorization: `Bearer ${process.env.CRON_SECRET}` });
+  // An email queued for a feature that was removed, already retried once.
+  await sql("INSERT INTO email_messages (id, template, to_email, subject, payload, updated_at) VALUES ('emailgone000000000000001', 'admin.contact-activated', 'x@example.test', 'Old', '{}', now())");
+  await sql("INSERT INTO jobs (id, type, payload, status, run_at, attempts, updated_at) VALUES ('jobgone00000000000000001', 'email.send', '{\"emailId\":\"emailgone000000000000001\"}', 'FAILED', now() - interval '1 hour', 1, now())");
+  await tick();
+  const [j] = await sql("SELECT status, attempts FROM jobs WHERE id = 'jobgone00000000000000001'");
+  assert.deepEqual([j.status, j.attempts], ["DEAD", 2], "no more retries once the template is known to be gone");
+  assert.equal((await sql("SELECT status FROM email_messages WHERE id = 'emailgone000000000000001'"))[0].status, "FAILED");
+  await sql("DELETE FROM jobs WHERE id = 'jobgone00000000000000001'");
+  await sql("DELETE FROM email_messages WHERE id = 'emailgone000000000000001'");
+});
+
 test("pages send strict security headers with a fresh nonce", async () => {
   const a = await agent().get("/admin/sign-in");
   const b = await agent().get("/admin/sign-in");
@@ -1081,6 +1094,8 @@ test("agreements are signed with drawn and typed signatures, then sealed into a 
   const c = await linkPage();
   await c.page.goto(signLink);
   assert.ok(await shown(c.page, "text=How we work together"), "the full document is shown for review");
+  const doc = await c.page.textContent("main");
+  assert.ok(doc.includes("Secure links") && !/client portal|Sign in/i.test(doc), "the welcome describes links and WhatsApp, not a portal");
   await c.page.fill("#legalName", "आशा अल्फा");
   assert.ok(await shown(c.page, "text=Typed signatures support Latin letters only"));
   await c.page.fill("#legalName", "Asha Alpha");
@@ -1805,7 +1820,8 @@ test("change requests change the budget, timeline and billing only after the cli
   await c.page.check("input[name=confirm]");
   await c.page.click("button:has-text('Approve the change')");
   await c.page.waitForSelector("text=Approve the change", { state: "detached" });
-  assert.equal((await sql("SELECT status FROM change_requests WHERE id = $1", [ids.cr]))[0].status, "ACCEPTED");
+  // The button goes as soon as the answer is on its way; wait for it to be recorded.
+  await until(async () => (await sql("SELECT status FROM change_requests WHERE id = $1", [ids.cr]))[0].status === "ACCEPTED", 15_000, "the approval to be recorded");
   const [after] = await sql("SELECT budget_minor, due_date FROM projects WHERE id = $1", [ids.pa]);
   if (before.budget_minor !== null) assert.equal(BigInt(after.budget_minor) - BigInt(before.budget_minor), 2000000n);
   if (before.due_date) assert.equal((after.due_date - before.due_date) / 86_400_000, 7);

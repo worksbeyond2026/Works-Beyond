@@ -46,8 +46,10 @@ export async function startServer() {
   const { port, hostname } = new URL(BASE);
   const child = spawn(process.execPath, [next, "start", "-p", port, "-H", hostname], { cwd: root, env: { ...process.env, NODE_ENV: "production" }, stdio: ["ignore", "pipe", "pipe"] });
   let log = "";
-  child.stdout.on("data", (d) => (log += d));
-  child.stderr.on("data", (d) => (log += d));
+  // SERVER_LOG=<file> keeps the server's own output, for debugging a failed run.
+  const keep = process.env.SERVER_LOG ? (await import("node:fs")).createWriteStream(process.env.SERVER_LOG) : null;
+  child.stdout.on("data", (d) => { log += d; keep?.write(d); });
+  child.stderr.on("data", (d) => { log += d; keep?.write(d); });
   for (let i = 0; i < 100; i++) {
     try {
       const r = await fetch(`${BASE}/api/health`);

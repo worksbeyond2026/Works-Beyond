@@ -3,6 +3,7 @@ import { log } from "../log";
 import { randomUUID } from "node:crypto";
 import { db } from "../db";
 import { handlers } from "./handlers";
+import { PermanentJobError } from "./errors";
 
 const LEASE_SECONDS = 120;
 
@@ -32,7 +33,9 @@ export async function runDueJobs({ limit = 10, deadlineMs = 25_000 } = {}) {
         SELECT id FROM jobs
         WHERE (status IN ('PENDING','FAILED') AND run_at <= (now() AT TIME ZONE 'UTC'))
            OR (status = 'RUNNING' AND locked_until < (now() AT TIME ZONE 'UTC'))
-        ORDER BY run_at
+        -- New work first: a job that keeps failing (an email the provider refuses, say) must never hold up
+        -- a fresh one, such as a PDF the owner is waiting for.
+        ORDER BY (attempts > 0), run_at
         FOR UPDATE SKIP LOCKED
         LIMIT 1
       )
@@ -47,7 +50,7 @@ export async function runDueJobs({ limit = 10, deadlineMs = 25_000 } = {}) {
       await db.job.update({ where: { id: job.id }, data: { status: "SUCCEEDED", completedAt: new Date(), lockedBy: null, lockedUntil: null, lastError: null } });
       processed++;
     } catch (err) {
-      const dead = job.attempts >= job.max_attempts;
+      const dead = job.attempts >= job.max_attempts || err instanceof PermanentJobError;
       await db.job.update({
         where: { id: job.id },
         data: {
