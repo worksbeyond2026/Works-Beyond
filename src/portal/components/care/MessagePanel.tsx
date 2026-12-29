@@ -18,7 +18,7 @@ export function MessagePanel({ target, draft, back, nonce, preferred }: { target
   const waTo = draft.recipients.filter((r) => r.whatsapp);
   return (
     <div>
-      <div role="tablist" aria-label="How to send" className="flex gap-2">
+      <div role="tablist" aria-label="How to send" className="flex flex-wrap gap-2">
         {(["email", "whatsapp"] as const).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={`btn btn-sm ${tab === t ? "btn-dark" : "btn-light"}`} onClick={() => setTab(t)}>{t === "email" ? "Email" : "WhatsApp"}</button>)}
       </div>
       <div className="mt-5">

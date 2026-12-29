@@ -9,7 +9,7 @@ import { renderMarkup } from "@/portal/server/documents/markup";
 import { offerMarkup } from "@/portal/server/offers/render";
 import { formatMoney, moneyInput } from "@/portal/server/money";
 import { AppError } from "@/portal/server/errors";
-import { ACTION_LABEL, StatusBadge, formatDate } from "@/portal/components/ui";
+import { actionLabel, StatusBadge, formatDate } from "@/portal/components/ui";
 import { replyAction, saveDraftAction, templateAction } from "../actions";
 import { OfferEditor } from "./OfferEditor";
 import { OfferOps, ReplyForm, TemplateForm } from "./OfferControls";
@@ -44,7 +44,7 @@ export default async function OfferPage({ params, searchParams }: { params: Prom
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/offers" className="hover:text-ink">Proposals and quotations</Link> <span aria-hidden>/</span> {o.reference}</nav>
       {sp.created ? <p role="status" className="alert alert-success mb-5">{kind} {o.reference} created as a draft. The client sees nothing until you send it.</p> : null}
 
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{o.reference} · {kind}</p>
@@ -83,10 +83,10 @@ export default async function OfferPage({ params, searchParams }: { params: Prom
                 rows: o.items.map((i) => ({ key: i.id, name: i.name, desc: i.description ?? "", qty: formatQuantity(i.quantityMilli), unit: moneyInput(i.unitMinor), discount: i.discountBps ? formatPercent(i.discountBps) : "", billing: i.billingType, optional: i.optional, serviceId: i.serviceId ?? "", packageId: i.packageId ?? "" })),
               }} />
           ) : shownSnapshot ? (
-            <section className="card p-6 md:p-10" aria-label="Sent version"><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(offerMarkup(shownSnapshot)) }} /></section>
+            <section className="card p-6 md:p-8" aria-label="Sent version"><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(offerMarkup(shownSnapshot)) }} /></section>
           ) : preview ? (
             preview.ok
-              ? <section className="card p-6 md:p-10" aria-label="Draft preview"><p className="mb-5 text-xs font-bold uppercase tracking-wider text-ember">Draft preview{o.sentVersion ? `, would become version ${o.sentVersion + 1}` : ""}</p><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(preview.markup) }} /></section>
+              ? <section className="card p-6 md:p-8" aria-label="Draft preview"><p className="mb-5 text-xs font-bold uppercase tracking-wider text-ember">Draft preview{o.sentVersion ? `, would become version ${o.sentVersion + 1}` : ""}</p><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(preview.markup) }} /></section>
               : <p className="alert alert-error">{preview.error} Open Edit to fix it.</p>
           ) : null}
         </div>
@@ -141,7 +141,7 @@ export default async function OfferPage({ params, searchParams }: { params: Prom
                 return (
                   <li key={String(t.id)} className="relative">
                     <span aria-hidden className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-orange ring-4 ring-white" />
-                    <p className="text-[.95rem] font-medium">{ACTION_LABEL[t.action] ?? t.action}{d.version ? ` (v${d.version})` : ""}</p>
+                    <p className="text-[.95rem] font-medium">{actionLabel(t.action)}{d.version ? ` (v${d.version})` : ""}</p>
                     <p className="text-xs text-slate">{formatDate(t.at, true)}</p>
                   </li>
                 );

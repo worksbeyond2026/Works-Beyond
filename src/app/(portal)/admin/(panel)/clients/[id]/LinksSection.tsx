@@ -57,11 +57,32 @@ export function LinksSection({ clientId, contacts, groups, rows, preset }: { cli
 
       {created ? <Created clientId={clientId} link={created} /> : null}
 
-      {rows.length ? (
-        <ul className="grid gap-2">
-          {rows.map((r) => <LinkRow key={r.id} clientId={clientId} row={r} />)}
-        </ul>
-      ) : <p className="text-sm text-slate">No links sent yet.</p>}
+      {rows.length ? <LinkList clientId={clientId} rows={rows} /> : <p className="text-sm text-slate">No links sent yet.</p>}
+    </div>
+  );
+}
+
+/** Working links first, then the five newest others; everything older folds away so the page stays short. */
+function LinkList({ clientId, rows }: { clientId: string; rows: Row[] }) {
+  const open = rows.filter((r) => r.state === "open");
+  const rest = rows.filter((r) => r.state !== "open");
+  const recent = rest.slice(0, 5);
+  const older = rest.slice(5);
+  return (
+    <div className="grid gap-2">
+      {open.length ? <p className="text-xs font-bold uppercase tracking-[.1em] text-slate">Working now</p> : null}
+      {open.length ? <ul className="grid gap-2">{open.map((r) => <LinkRow key={r.id} clientId={clientId} row={r} />)}</ul> : null}
+      {recent.length ? <p className="mt-3 text-xs font-bold uppercase tracking-[.1em] text-slate">Recently finished, cancelled or expired</p> : null}
+      {recent.length ? <ul className="grid gap-2">{recent.map((r) => <LinkRow key={r.id} clientId={clientId} row={r} />)}</ul> : null}
+      {older.length ? (
+        <details className="group mt-1">
+          <summary className="btn btn-light btn-sm w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">Show {older.length} older {older.length === 1 ? "link" : "links"}</span>
+            <span className="hidden group-open:inline">Hide older links</span>
+          </summary>
+          <ul className="mt-2 grid gap-2">{older.map((r) => <LinkRow key={r.id} clientId={clientId} row={r} />)}</ul>
+        </details>
+      ) : null}
     </div>
   );
 }

@@ -15,7 +15,7 @@ export function SettingsForm({ action, values }: { action: (s: FormState, f: For
       <input type="hidden" name="version" value={values.version} />
       <section className="card grid gap-5 p-6 md:p-8" aria-labelledby="tax-h">
         <div>
-          <h2 id="tax-h" className="text-xl font-semibold">Tax</h2>
+          <h2 id="tax-h" className="text-lg font-semibold">Tax</h2>
           <p className="mt-1 text-slate">GST is added to proposals and quotations only after you record your registration here. Check the rate with your accountant.</p>
         </div>
         <label className="flex items-start gap-3 rounded-2xl bg-panel p-4">
@@ -30,7 +30,7 @@ export function SettingsForm({ action, values }: { action: (s: FormState, f: For
         <Field name="legalName" label="Legal business name" hint="Optional. Printed next to the GSTIN." error={err("legalName")}><input id="legalName" name="legalName" className="input" defaultValue={v("legalName")} maxLength={200} /></Field>
       </section>
       <section className="card grid gap-5 p-6 md:p-8" aria-labelledby="def-h">
-        <h2 id="def-h" className="text-xl font-semibold">Proposal and quotation defaults</h2>
+        <h2 id="def-h" className="text-lg font-semibold">Proposal and quotation defaults</h2>
         <Field name="offerValidityDays" label="Valid for (days)" error={err("offerValidityDays")}><input id="offerValidityDays" name="offerValidityDays" className="input md:w-40" inputMode="numeric" defaultValue={v("offerValidityDays")} /></Field>
         <Field name="defaultPaymentTerms" label="Default payment terms" hint="Copied into new proposals and quotations, where you can edit them." error={err("defaultPaymentTerms")}><textarea id="defaultPaymentTerms" name="defaultPaymentTerms" className="input min-h-28" defaultValue={v("defaultPaymentTerms")} maxLength={4000} /></Field>
         <Field name="defaultTerms" label="Default terms and conditions" hint="Have these reviewed by a lawyer before use." error={err("defaultTerms")}><textarea id="defaultTerms" name="defaultTerms" className="input min-h-40" defaultValue={v("defaultTerms")} maxLength={8000} /></Field>

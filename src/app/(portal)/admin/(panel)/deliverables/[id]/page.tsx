@@ -34,7 +34,7 @@ export default async function DeliverablePage({ params, searchParams }: { params
       {done && DONE[done] ? <p role="status" className="alert alert-success mb-5">{DONE[done]}</p> : null}
       {created ? <p role="status" className="alert alert-success mb-5">Deliverable {d.reference} created. Add files or a preview link to version 1, then send it to the client.</p> : null}
 
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{d.reference} · {deliverableKindLabel[d.kind]}</p>
@@ -53,9 +53,9 @@ export default async function DeliverablePage({ params, searchParams }: { params
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
           {draft ? (
-            <section className="card p-6 md:p-8" aria-labelledby="draft-h">
+            <section className="card p-5 md:p-6" aria-labelledby="draft-h">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="draft-h" className="text-xl font-semibold">Version {draft.version}, draft</h2>
+                <h2 id="draft-h" className="text-lg font-semibold">Version {draft.version}, draft</h2>
                 <span className="text-sm text-slate">Only you can see this until it is sent</span>
               </div>
               <div className="mt-5 grid gap-5">
@@ -86,16 +86,16 @@ export default async function DeliverablePage({ params, searchParams }: { params
               </div>
             </section>
           ) : !finished ? (
-            <section className="card p-6 md:p-8">
-              <h2 className="text-xl font-semibold">Next version</h2>
+            <section className="card p-5 md:p-6">
+              <h2 className="text-lg font-semibold">Next version</h2>
               <p className="mt-2 text-slate">{d.status === "CHANGES_REQUESTED" ? "The client asked for changes. Open a new version for the revised work." : "Open a new version to replace the one with the client."}</p>
               <div className="mt-4"><OpButton action={deliverableOpAction.bind(null, d.id, "new-version")} tone="btn-dark" label={`Start version ${(d.versions[0]?.version ?? 0) + 1}`} /></div>
             </section>
           ) : null}
 
           {sent.length ? (
-            <section className="card p-6 md:p-8" aria-labelledby="ver-h">
-              <h2 id="ver-h" className="text-xl font-semibold">Versions sent</h2>
+            <section className="card p-5 md:p-6" aria-labelledby="ver-h">
+              <h2 id="ver-h" className="text-lg font-semibold">Versions sent</h2>
               <ol className="mt-5 grid gap-4">
                 {sent.map((v) => (
                   <li key={v.id} className={`rounded-2xl p-5 ${v.status === "APPROVED" ? "bg-[#f3faf6]" : "bg-panel"}`}>
@@ -115,8 +115,8 @@ export default async function DeliverablePage({ params, searchParams }: { params
           ) : null}
 
           {d.status !== "DRAFT" ? (
-            <section className="card p-6 md:p-8" aria-labelledby="cm-h">
-              <h2 id="cm-h" className="text-xl font-semibold">Conversation</h2>
+            <section className="card p-5 md:p-6" aria-labelledby="cm-h">
+              <h2 id="cm-h" className="text-lg font-semibold">Conversation</h2>
               <Conversation comments={d.comments} viewer="ADMIN" />
               <div className="mt-5"><SimpleForm idPrefix="cm" action={adminCommentAction.bind(null, d.id)} reset submit="Post comment" fields={[{ name: "body", label: "Reply to the client", type: "textarea", maxLength: 4000, rows: 3 }]} /></div>
             </section>

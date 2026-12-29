@@ -5,7 +5,7 @@ import { requireAdmin } from "@/portal/server/auth/session";
 import { getClientForAdmin } from "@/portal/server/clients/service";
 import { statusTransitions } from "@/portal/server/clients/schema";
 import { AppError } from "@/portal/server/errors";
-import { ACTION_LABEL, ProgressBar, StatusBadge, formatDate, statusLabel } from "@/portal/components/ui";
+import { actionLabel, ProgressBar, StatusBadge, formatDate, statusLabel } from "@/portal/components/ui";
 import { progressOf, projectStatusLabel } from "@/portal/server/projects/rules";
 import { ClientForm } from "../ClientForm";
 import { addContactAction, setStatusAction, updateClientAction } from "../actions";
@@ -54,7 +54,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       {created ? <p role="status" className="alert alert-success mb-5">Client registered as {c.reference}. Next, send the welcome message below.</p> : null}
 
-      <header className="card-dark relative overflow-hidden p-7 md:p-10">
+      <header className="card-dark relative overflow-hidden p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="eyebrow">{c.reference}</p>
@@ -75,7 +75,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
-          <div className="flex gap-2" role="tablist" aria-label="Client views">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Client views">
             <Link href={`/admin/clients/${c.id}`} role="tab" aria-selected={!editing && !caring} className={`btn btn-sm ${!editing && !caring ? "btn-dark" : "btn-light"}`}>Overview</Link>
             <Link href={`/admin/clients/${c.id}?tab=care`} role="tab" aria-selected={caring} className={`btn btn-sm ${caring ? "btn-dark" : "btn-light"}`}>Website care</Link>
             <Link href={`/admin/clients/${c.id}?tab=edit`} role="tab" aria-selected={editing} className={`btn btn-sm ${editing ? "btn-dark" : "btn-light"}`}>Edit details</Link>
@@ -86,9 +86,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <ClientForm mode="edit" action={updateClientAction.bind(null, c.id)} values={{ ...c, relationshipSince: c.relationshipSince ? c.relationshipSince.toISOString().slice(0, 10) : null }} />
           ) : (
             <>
-              <section className="card p-6 md:p-8" aria-labelledby="contacts-h">
+              <section className="card p-5 md:p-6" aria-labelledby="contacts-h">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 id="contacts-h" className="text-xl font-semibold">Contacts</h2>
+                  <h2 id="contacts-h" className="text-lg font-semibold">Contacts</h2>
                 </div>
                 <ul className="mt-5 grid gap-3">
                   {c.contacts.map((p) => {
@@ -107,9 +107,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 {c.status !== "ARCHIVED" ? <AddContactForm action={addContactAction.bind(null, c.id)} /> : null}
               </section>
 
-              <section className="card p-6 md:p-8" aria-labelledby="projects-h">
+              <section className="card p-5 md:p-6" aria-labelledby="projects-h">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 id="projects-h" className="text-xl font-semibold">Projects</h2>
+                  <h2 id="projects-h" className="text-lg font-semibold">Projects</h2>
                   {c.status !== "ARCHIVED" ? <Link href={`/admin/projects/new?clientId=${c.id}`} className="btn btn-light btn-sm">New project</Link> : null}
                 </div>
                 {projects.length ? (
@@ -127,9 +127,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 ) : <p className="mt-4 text-slate">No projects yet.</p>}
               </section>
 
-              <section id="onboarding" className="card scroll-mt-24 p-6 md:p-8" aria-labelledby="onboarding-h">
+              <section id="onboarding" className="card scroll-mt-24 p-5 md:p-6" aria-labelledby="onboarding-h">
                 <div className="flex flex-wrap items-baseline justify-between gap-3">
-                  <h2 id="onboarding-h" className="text-xl font-semibold">Onboarding</h2>
+                  <h2 id="onboarding-h" className="text-lg font-semibold">Onboarding</h2>
                   <span className="text-sm text-slate">{ob.total ? `${ob.done} of ${ob.total} sent in${c.onboardingCompletedAt ? ` · complete ${formatDate(c.onboardingCompletedAt)}` : ""}` : "No forms yet"}</span>
                 </div>
                 {ob.rows.length ? (
@@ -153,16 +153,16 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               </section>
 
               {!c.archivedAt ? (
-                <section id="welcome" className="card scroll-mt-24 p-6 md:p-8" aria-labelledby="welcome-h">
+                <section id="welcome" className="card scroll-mt-24 p-5 md:p-6" aria-labelledby="welcome-h">
                   <h2 id="welcome-h" className="sr-only">Welcome message</h2>
                   <WelcomeSection clientId={c.id} fresh={Boolean(created)} welcomedOn={c.welcomedAt ? formatDate(c.welcomedAt, true) : null}
                     contacts={c.contacts.filter((x) => x.status !== "DISABLED").map((x) => ({ id: x.id, name: x.name, primary: x.isPrimary }))} />
                 </section>
               ) : null}
 
-              <section id="links" className="card scroll-mt-24 p-6 md:p-8" aria-labelledby="links-h">
+              <section id="links" className="card scroll-mt-24 p-5 md:p-6" aria-labelledby="links-h">
                 <div className="flex flex-wrap items-baseline justify-between gap-3">
-                  <h2 id="links-h" className="text-xl font-semibold">Links sent to the client</h2>
+                  <h2 id="links-h" className="text-lg font-semibold">Links sent to the client</h2>
                   <span className="text-sm text-slate">{links.filter((l) => l.state === "open").length} active</span>
                 </div>
                 <p className="mt-2 text-sm text-slate">Clients have no account: they open what you send them by a secure link on WhatsApp or email.</p>
@@ -177,8 +177,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 </div>
               </section>
 
-              <section className="card p-6 md:p-8" aria-labelledby="details-h">
-                <h2 id="details-h" className="text-xl font-semibold">Business details</h2>
+              <section className="card p-5 md:p-6" aria-labelledby="details-h">
+                <h2 id="details-h" className="text-lg font-semibold">Business details</h2>
                 <dl className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
                   {[
                     ["Business email", c.email], ["Business phone", c.phone], ["Alternate phone", c.altPhone],
@@ -218,7 +218,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               {timeline.map((t) => (
                 <li key={String(t.id)} className="relative">
                   <span aria-hidden className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-orange ring-4 ring-white" />
-                  <p className="text-[.95rem] font-medium">{ACTION_LABEL[t.action] ?? t.action}</p>
+                  <p className="text-[.95rem] font-medium">{actionLabel(t.action)}</p>
                   <p className="text-xs text-slate">{formatDate(t.at, true)} · {t.actorRole === "CLIENT" ? "Client" : t.actorRole === "ADMIN" ? "Admin" : "System"}</p>
                 </li>
               ))}

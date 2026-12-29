@@ -79,7 +79,7 @@ export function InvoiceEditor({ id, action, values, projects, taxReady, razorpay
       </section>
 
       <section className="card grid gap-5 p-6 md:p-8" aria-labelledby="items-h">
-        <div><h2 id="items-h" className="text-xl font-semibold">Services</h2><p className="mt-1 text-slate">Rates exclude tax. Add the SAC code if your accountant uses one.</p></div>
+        <div><h2 id="items-h" className="text-lg font-semibold">Services</h2><p className="mt-1 text-slate">Rates exclude tax. Add the SAC code if your accountant uses one.</p></div>
         {fieldErr("items") ? <p className="field-error">{fieldErr("items")}</p> : null}
         <ol className="grid gap-3">
           {rows.map((r, i) => {
@@ -131,7 +131,7 @@ export function InvoiceEditor({ id, action, values, projects, taxReady, razorpay
       </section>
 
       <section className="card grid gap-5 p-6 md:p-8" aria-labelledby="pay-h">
-        <h2 id="pay-h" className="text-xl font-semibold">Payment</h2>
+        <h2 id="pay-h" className="text-lg font-semibold">Payment</h2>
         <fieldset className="grid gap-3">
           <legend className="sr-only">Ways to pay</legend>
           <label className="flex items-start gap-3"><input type="checkbox" name="allowManual" defaultChecked={values.allowManual} className="mt-1 h-4 w-4 accent-[#f2521d]" /><span><span className="block font-medium">Bank transfer, UPI, cheque or cash</span><span className="block text-sm text-slate">The client tells you through the invoice link or on WhatsApp; you confirm it against your bank records.</span></span></label>

@@ -128,6 +128,38 @@ test("admin sign in now needs the authenticator code", async () => {
   assert.equal((await fresh.get("/admin")).status, 200);
 });
 
+test("the admin sidebar collapses to icons, stays collapsed on every page, and opens again", async () => {
+  // Real browser cookies (not a fixed header) so the remembered choice is sent back like in a browser.
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addCookies(admin.cookies().filter((c) => c.value).map((c) => ({ ...c, secure: true })));
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto(`${BASE}/admin`);
+  const shell = page.locator(".admin-shell");
+  assert.equal(await shell.getAttribute("data-collapsed"), "false");
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  assert.equal(await shell.getAttribute("data-collapsed"), "true");
+  const aside = page.locator("aside.sidebar");
+  const widthSettles = async (ok) => { for (let i = 0; i < 40; i++) { if (ok((await aside.boundingBox()).width)) return true; await page.waitForTimeout(50); } return false; };
+  assert.ok(await widthSettles((w) => w < 100), "the rail is narrow");
+  // The choice is remembered: another page opens collapsed, with every link still reachable by its name.
+  await page.goto(`${BASE}/admin/clients`);
+  assert.equal(await shell.getAttribute("data-collapsed"), "true");
+  assert.equal(await aside.getByRole("link", { name: "Invoices" }).getAttribute("title"), "Invoices");
+  await aside.getByRole("link", { name: "Invoices" }).click();
+  await page.waitForURL(/\/admin\/invoices$/);
+  assert.equal(await shell.getAttribute("data-collapsed"), "true");
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  assert.equal(await shell.getAttribute("data-collapsed"), "false");
+  await page.reload();
+  assert.equal(await shell.getAttribute("data-collapsed"), "false");
+  assert.ok(await widthSettles((w) => w > 200), "the full sidebar is back");
+  assert.deepEqual(errors, [], "no browser or CSP errors");
+  await ctx.close();
+});
+
 test("the sign in page asks for the code in an empty box, not one holding the email", async () => {
   const ctx = await visitorContext();
   const page = await ctx.newPage();
@@ -3002,7 +3034,7 @@ test("screenshots of key screens", { skip: !process.env.SCREENSHOTS }, async () 
   for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: { cookie: admin.cookieHeader() } });
     const page = await ctx.newPage();
-    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"], ["admin-signatures", "/admin/signatures"], ["admin-signature", `/admin/signatures/${ids.sr}`], ["admin-signature-upload", `/admin/signatures/${ids.sr2}`], ["admin-signature-new", `/admin/signatures/new?documentId=${ids.dl}`], ["admin-invoices", "/admin/invoices"], ["admin-invoice", `/admin/invoices/${ids.inv1}`], ["admin-invoice-edit", `/admin/invoices/${ids.invDraft}`], ["admin-invoice-new", `/admin/invoices/new?offerId=${ids.qa}`], ["admin-invoice-cancelled", `/admin/invoices/${ids.invB}`], ["admin-deliverables", "/admin/deliverables"], ["admin-deliverable", `/admin/deliverables/${ids.del}`], ["admin-change", `/admin/changes/${ids.cr}`], ["admin-support", "/admin/support?view=all"], ["admin-support-request", `/admin/support/${ids.sup}`], ["admin-retainers", "/admin/retainers?view=all"], ["admin-retainer", `/admin/retainers/${ids.rt}`], ["admin-retainer-new", `/admin/retainers/new?clientId=${ids.a}`], ["admin-client-a", `/admin/clients/${ids.a}`], ["admin-onboarding", `/admin/clients/${ids.a}/onboarding/${ids.obWeb}`], ["admin-project-auto", `/admin/projects/${ids.pAuto}`], ["admin-system", "/admin/system"], ["admin-activity", "/admin/activity"]]) {
+    for (const [name, url] of [["admin-overview", "/admin"], ["admin-clients", "/admin/clients"], ["admin-client", `/admin/clients/${ids.b}`], ["admin-new", "/admin/clients/new"], ["admin-services", "/admin/services"], ["admin-projects", "/admin/projects"], ["admin-project", `/admin/projects/${ids.pa}`], ["admin-meetings", "/admin/meetings?view=past"], ["admin-meeting", `/admin/meetings/${ids.ma}`], ["admin-documents", "/admin/documents"], ["admin-document", `/admin/documents/${ids.da}`], ["admin-templates", "/admin/templates"], ["admin-meeting-new", `/admin/meetings/new?clientId=${ids.a}`], ["admin-offers", "/admin/offers"], ["admin-offer", `/admin/offers/${ids.qa}`], ["admin-offer-edit", `/admin/offers/${ids.qa2}?tab=edit`], ["admin-proposal", `/admin/offers/${ids.pr}`], ["admin-settings", "/admin/settings"], ["admin-signatures", "/admin/signatures"], ["admin-signature", `/admin/signatures/${ids.sr}`], ["admin-signature-upload", `/admin/signatures/${ids.sr2}`], ["admin-signature-new", `/admin/signatures/new?documentId=${ids.dl}`], ["admin-invoices", "/admin/invoices"], ["admin-invoice", `/admin/invoices/${ids.inv1}`], ["admin-invoice-edit", `/admin/invoices/${ids.invDraft}`], ["admin-invoice-new", `/admin/invoices/new?offerId=${ids.qa}`], ["admin-invoice-cancelled", `/admin/invoices/${ids.invB}`], ["admin-deliverables", "/admin/deliverables"], ["admin-deliverable", `/admin/deliverables/${ids.del}`], ["admin-change", `/admin/changes/${ids.cr}`], ["admin-support", "/admin/support?view=all"], ["admin-support-request", `/admin/support/${ids.sup}`], ["admin-retainers", "/admin/retainers?view=all"], ["admin-retainer", `/admin/retainers/${ids.rt}`], ["admin-retainer-new", `/admin/retainers/new?clientId=${ids.a}`], ["admin-client-a", `/admin/clients/${ids.a}`], ["admin-onboarding", `/admin/clients/${ids.a}/onboarding/${ids.obWeb}`], ["admin-project-auto", `/admin/projects/${ids.pAuto}`], ["admin-system", "/admin/system"], ["admin-activity", "/admin/activity"], ["admin-care", "/admin/care"], ["admin-care-amc", "/admin/care/amc"], ["admin-care-requests", "/admin/care/requests"], ["admin-care-maintenance", "/admin/care/maintenance"], ["admin-care-reports", "/admin/care/reports"], ["admin-care-services", "/admin/care/services"], ["admin-renewals", "/admin/renewals"], ["admin-notifications", "/admin/notifications"], ["admin-security", "/admin/security"], ["admin-invoices-new", "/admin/invoices/new"], ["admin-templates-new", "/admin/templates/new"]]) {
       await page.goto(BASE + url);
       await page.screenshot({ path: `test-results/${tag}-${name}.png`, fullPage: true });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

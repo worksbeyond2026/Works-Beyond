@@ -25,7 +25,7 @@ export default async function ServicesPage() {
                 <span className="text-sm font-bold tabular-nums text-ember">{String(i + 1).padStart(2, "0")}</span>
                 {!s.active ? <span className="badge bg-panel text-slate">Hidden</span> : null}
               </div>
-              <h2 className="mt-3 text-xl font-semibold group-hover:text-ember">{s.name}</h2>
+              <h2 className="mt-3 text-lg font-semibold group-hover:text-ember">{s.name}</h2>
               {s.summary ? <p className="mt-1 line-clamp-2 text-sm text-slate">{s.summary}</p> : null}
               <div className="mt-auto flex flex-wrap gap-x-6 gap-y-1 pt-5 text-sm">
                 <span><strong>{s.packages.filter((p) => p.active).length}</strong> <span className="text-slate">active packages</span></span>

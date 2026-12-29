@@ -6,7 +6,7 @@ import { getDocumentForAdmin } from "@/portal/server/documents/service";
 import { renderMarkup } from "@/portal/server/documents/markup";
 import { commonVariables, documentTypeLabel, meetingVariables } from "@/portal/server/documents/types";
 import { AppError } from "@/portal/server/errors";
-import { ACTION_LABEL, StatusBadge, formatDate } from "@/portal/components/ui";
+import { actionLabel, StatusBadge, formatDate } from "@/portal/components/ui";
 import { saveDocumentAction } from "../actions";
 import { requestStatusLabel } from "@/portal/server/signatures/shared";
 import { DocumentOps, EditDocumentForm, RefreshWhilePending, RetryRender } from "../DocumentForms";
@@ -43,7 +43,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
       {sp.created ? <p role="status" className="alert alert-success mb-5">Draft {d.reference} created. Check the text, then share it with the client.</p> : null}
       {sp.saved ? <p role="status" className="alert alert-success mb-5">Saved as version {latest.version}. The earlier version and its PDF are kept.</p> : null}
 
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{d.reference} · {documentTypeLabel[d.type]}</p>
@@ -70,7 +70,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
           {missing.length && !editing ? (
             <p className="alert alert-info"><span className="font-semibold">Some details were not on record</span> and show as &ldquo;Not recorded&rdquo;: {missing.join("; ")}. Edit the text or add the details, then save a new version.</p>
           ) : null}
-          <section className="card p-6 md:p-10" aria-label="Document preview">
+          <section className="card p-6 md:p-8" aria-label="Document preview">
             {editing ? (
               <EditDocumentForm action={saveDocumentAction.bind(null, d.id)} body={latest.body} />
             ) : (
@@ -127,7 +127,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                 return (
                   <li key={String(t.id)} className="relative">
                     <span aria-hidden className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-orange ring-4 ring-white" />
-                    <p className="text-[.95rem] font-medium">{ACTION_LABEL[t.action] ?? t.action}{v.version ? ` (v${v.version})` : ""}</p>
+                    <p className="text-[.95rem] font-medium">{actionLabel(t.action)}{v.version ? ` (v${v.version})` : ""}</p>
                     <p className="text-xs text-slate">{formatDate(t.at, true)}</p>
                   </li>
                 );

@@ -20,8 +20,8 @@ export default async function SecurityPage() {
     <>
       <PageHead eyebrow="Security" title="Your account security" intro="Two factor sign in is on. Sessions last 7 days and sensitive changes ask for a recent sign in." />
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="card p-6 md:p-8" aria-labelledby="sessions-h">
-          <h2 id="sessions-h" className="text-xl font-semibold">Signed in devices</h2>
+        <section className="card p-5 md:p-6" aria-labelledby="sessions-h">
+          <h2 id="sessions-h" className="text-lg font-semibold">Signed in devices</h2>
           <ul className="mt-5 grid gap-3">
             {sessions.map((s) => (
               <li key={s.id} className="rounded-2xl bg-panel p-4">
@@ -32,8 +32,8 @@ export default async function SecurityPage() {
           </ul>
           {sessions.length > 1 ? <RevokeOthers /> : null}
         </section>
-        <section className="card p-6 md:p-8" aria-labelledby="pw-h">
-          <h2 id="pw-h" className="text-xl font-semibold">Change password</h2>
+        <section className="card p-5 md:p-6" aria-labelledby="pw-h">
+          <h2 id="pw-h" className="text-lg font-semibold">Change password</h2>
           <p className="mt-1 text-sm text-slate">Changing it signs you out on every other device.</p>
           <ChangePassword />
         </section>

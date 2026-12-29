@@ -16,7 +16,7 @@ export default async function MeetingsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHead eyebrow="Meetings" title="Meetings" intro={`${total} ${view} meeting${total === 1 ? "" : "s"}.`} actions={<Link href="/admin/meetings/new" className="btn btn-orange">Schedule a meeting</Link>} />
-      <div className="mb-4 flex gap-2" role="tablist" aria-label="Meeting views">
+      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Meeting views">
         {views.map(([v, l]) => <Link key={v} href={`/admin/meetings?view=${v}`} role="tab" aria-selected={view === v} className={`btn btn-sm ${view === v ? "btn-dark" : "btn-light"}`}>{l}</Link>)}
       </div>
       {rows.length ? (

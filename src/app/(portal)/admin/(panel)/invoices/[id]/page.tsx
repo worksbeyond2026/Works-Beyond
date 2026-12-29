@@ -10,7 +10,7 @@ import { renderMarkup } from "@/portal/server/documents/markup";
 import { formatMoney, moneyInput } from "@/portal/server/money";
 import { dateInput } from "@/portal/server/validation";
 import { AppError } from "@/portal/server/errors";
-import { ACTION_LABEL, StatusBadge, formatDate } from "@/portal/components/ui";
+import { actionLabel, StatusBadge, formatDate } from "@/portal/components/ui";
 import { RefreshWhile } from "@/portal/components/signing/SigningBits";
 import { cancelInvoiceAction, creditNoteAction, invoiceSettingsAction, recordPaymentAction, refundAction, reviewPaymentAction, saveInvoiceDraftAction } from "../actions";
 import { InvoiceEditor } from "./InvoiceEditor";
@@ -53,7 +53,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       {sp.created ? <p role="status" className="alert alert-success mb-5">Draft created. It has no number and the client sees nothing until you issue it.</p> : null}
       {sp.recorded ? <p role="status" className="alert alert-success mb-5">Payment recorded. A receipt has been issued and emailed.</p> : null}
 
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{inv.number ?? "Draft invoice"} · {invoiceKindLabel[inv.kind]}</p>
@@ -92,7 +92,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 }}
               />
             ) : preview?.ok ? (
-              <section className="card p-6 md:p-10" aria-label="Draft preview"><p className="mb-5 text-xs font-bold uppercase tracking-wider text-ember">Draft preview. The number is given when you issue it.</p><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(preview.markup) }} /></section>
+              <section className="card p-6 md:p-8" aria-label="Draft preview"><p className="mb-5 text-xs font-bold uppercase tracking-wider text-ember">Draft preview. The number is given when you issue it.</p><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(preview.markup) }} /></section>
             ) : <p className="alert alert-error">{preview?.error ?? "Cannot preview this draft."}</p>}
           </div>
           <aside className="grid content-start gap-6">
@@ -112,8 +112,8 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               ))}
             </section>
 
-            <section className="card p-6 md:p-8" aria-labelledby="pay-h">
-              <h2 id="pay-h" className="text-xl font-semibold">Payments</h2>
+            <section className="card p-5 md:p-6" aria-labelledby="pay-h">
+              <h2 id="pay-h" className="text-lg font-semibold">Payments</h2>
               {inv.payments.length ? (
                 <ul className="mt-5 grid gap-3">
                   {inv.payments.map((p) => {
@@ -154,8 +154,8 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             </section>
 
             {inv.creditNotes.length ? (
-              <section className="card p-6 md:p-8" aria-labelledby="cn-h">
-                <h2 id="cn-h" className="text-xl font-semibold">Credit notes</h2>
+              <section className="card p-5 md:p-6" aria-labelledby="cn-h">
+                <h2 id="cn-h" className="text-lg font-semibold">Credit notes</h2>
                 <ul className="mt-4 grid gap-2">
                   {inv.creditNotes.map((n) => { const v = n.document?.versions[0]; return (
                     <li key={n.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-panel p-4">
@@ -167,7 +167,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               </section>
             ) : null}
 
-            {snapshot ? <section className="card p-6 md:p-10" aria-label="Invoice as issued"><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(invoiceMarkup(snapshot)) }} /></section> : null}
+            {snapshot ? <section className="card p-6 md:p-8" aria-label="Invoice as issued"><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(invoiceMarkup(snapshot)) }} /></section> : null}
           </div>
 
           <aside className="grid content-start gap-6">
@@ -194,7 +194,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 {timeline.map((t) => (
                   <li key={String(t.id)} className="relative">
                     <span aria-hidden className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-orange ring-4 ring-white" />
-                    <p className="text-[.95rem] font-medium">{ACTION_LABEL[t.action] ?? t.action}</p>
+                    <p className="text-[.95rem] font-medium">{actionLabel(t.action)}</p>
                     <p className="text-xs text-slate">{formatDate(t.at, true)}</p>
                   </li>
                 ))}

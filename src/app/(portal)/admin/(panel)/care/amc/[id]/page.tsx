@@ -41,7 +41,7 @@ export default async function AmcPage({ params, searchParams }: { params: Promis
     <>
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/care/amc" className="hover:text-ink">AMC</Link> <span aria-hidden>/</span> {a.reference}</nav>
       {done && DONE[done] ? <p role="status" className="alert alert-success mb-5">{DONE[done]}</p> : null}
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{a.reference} · {latest.planName}</p>
@@ -64,8 +64,8 @@ export default async function AmcPage({ params, searchParams }: { params: Promis
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
-          <section className="card p-6 md:p-8" aria-labelledby="yr-h">
-            <h2 id="yr-h" className="text-xl font-semibold">Maintenance years</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="yr-h">
+            <h2 id="yr-h" className="text-lg font-semibold">Maintenance years</h2>
             <ul className="mt-5 grid gap-2">
               {a.terms.map((t) => {
                 const st = t.invoice ? invoiceState(t.invoice, today) : null;
@@ -88,8 +88,8 @@ export default async function AmcPage({ params, searchParams }: { params: Promis
           </section>
 
           {current ? (
-            <section className="card p-6 md:p-8" aria-labelledby="al-h">
-              <h2 id="al-h" className="text-xl font-semibold">Allowance this year</h2>
+            <section className="card p-5 md:p-6" aria-labelledby="al-h">
+              <h2 id="al-h" className="text-lg font-semibold">Allowance this year</h2>
               <ul className="mt-4 grid gap-2 text-[.95rem]">
                 {current.allowance.map((e) => <li key={e.id} className="flex items-start justify-between gap-3 rounded-2xl bg-panel p-4"><span><span className="block font-medium">{KIND[e.kind]}{e.request ? `: ${e.request.reference}, ${e.request.title}` : ""}</span>{e.reason ? <span className="text-sm text-slate">{e.reason}</span> : null}<span className="block text-xs text-slate">{formatDate(e.createdAt, true)}</span></span><span className="shrink-0 font-semibold tabular-nums">{e.kind === "GRANT" || e.kind === "ADJUST" ? (e.units > 0 ? `+${e.units}` : e.units) : e.kind === "RELEASE" ? "returned" : e.kind === "RESERVE" ? "held" : "used"}</span></li>)}
               </ul>
@@ -97,8 +97,8 @@ export default async function AmcPage({ params, searchParams }: { params: Promis
             </section>
           ) : null}
 
-          <section className="card p-6 md:p-8" aria-labelledby="tv-h">
-            <h2 id="tv-h" className="text-xl font-semibold">Terms</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="tv-h">
+            <h2 id="tv-h" className="text-lg font-semibold">Terms</h2>
             <p className="mt-1 text-sm text-slate">Each version is frozen once saved. Changing the price makes a new version for future years only.</p>
             {a.versions.map((v, i) => (
               <details key={v.id} open={i === 0} className="mt-4 rounded-2xl bg-panel p-5">
@@ -114,8 +114,8 @@ export default async function AmcPage({ params, searchParams }: { params: Promis
           </section>
 
           {a.renewals.length ? (
-            <section className="card p-6 md:p-8" aria-labelledby="rn-h">
-              <h2 id="rn-h" className="text-xl font-semibold">Renewals</h2>
+            <section className="card p-5 md:p-6" aria-labelledby="rn-h">
+              <h2 id="rn-h" className="text-lg font-semibold">Renewals</h2>
               <ul className="mt-4 grid gap-2">{a.renewals.map((r) => <li key={r.id}><Link href={`/admin/renewals/${r.id}`} className="flex items-center justify-between gap-3 rounded-2xl bg-panel p-4 hover:bg-[#ececf0]"><span>{formatDate(r.dueOn)}</span><StatusBadge status={renewalStatusTone[r.status]!} label={renewalStatusLabel[r.status]} /></Link></li>)}</ul>
             </section>
           ) : null}

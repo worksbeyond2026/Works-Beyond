@@ -6,7 +6,7 @@ import { getMeetingForAdmin } from "@/portal/server/meetings/service";
 import { formatMeetingDate, formatMeetingTime, meetingModeLabel, meetingTiming, meetingTypeLabel, utcToZoned } from "@/portal/server/meetings/time";
 import type { MeetingNotes } from "@/portal/server/meetings/vars";
 import { AppError } from "@/portal/server/errors";
-import { ACTION_LABEL, StatusBadge, formatDate } from "@/portal/components/ui";
+import { actionLabel, StatusBadge, formatDate } from "@/portal/components/ui";
 import { MeetingForm } from "../MeetingForm";
 import { cancelMeetingAction, completeMeetingAction, rescheduleMeetingAction } from "../actions";
 import { ActionToggle, CancelForm, NotesForm, SummaryButton } from "./MeetingControls";
@@ -42,7 +42,7 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
       {sp.cancelled ? <p role="status" className="alert alert-success mb-5">Meeting cancelled. Attendees have been sent a calendar cancellation.</p> : null}
       {sp.notes ? <p role="status" className="alert alert-success mb-5">Notes saved. Create the meeting summary to review it and share it with the client.</p> : null}
 
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{m.reference} · {meetingTypeLabel[m.type]}</p>
@@ -70,8 +70,8 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
               clients={[{ id: m.client.id, companyName: m.client.companyName, reference: m.client.reference, contacts: m.client.contacts, projects }]}
               values={{ clientId: m.clientId, projectId: m.projectId ?? "", type: m.type, title: m.title, purpose: m.purpose ?? "", agenda: m.agenda ?? "", date: local.date, start: local.time, end: localEnd.time, timezone: m.timezone, mode: m.mode, meetingUrl: m.meetingUrl ?? "", location: m.location ?? "", attendeeIds: m.attendees.map((a) => a.contactId), version: m.version }} />
           ) : tab === "notes" ? (
-            <section className="card p-6 md:p-8" aria-labelledby="notes-h">
-              <h2 id="notes-h" className="text-xl font-semibold">{m.status === "COMPLETED" ? "Correct the notes" : "What was discussed"}</h2>
+            <section className="card p-5 md:p-6" aria-labelledby="notes-h">
+              <h2 id="notes-h" className="text-lg font-semibold">{m.status === "COMPLETED" ? "Correct the notes" : "What was discussed"}</h2>
               <p className="mt-1 text-slate">These notes become the meeting summary. Keep them factual: only what was actually agreed.</p>
               <div className="mt-6">
                 <NotesForm action={completeMeetingAction.bind(null, m.id)} editing={m.status === "COMPLETED"}
@@ -82,8 +82,8 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
           ) : (
             <>
               {m.status === "COMPLETED" ? (
-                <section className="card p-6 md:p-8" aria-labelledby="out-h">
-                  <h2 id="out-h" className="text-xl font-semibold">Outcome</h2>
+                <section className="card p-5 md:p-6" aria-labelledby="out-h">
+                  <h2 id="out-h" className="text-lg font-semibold">Outcome</h2>
                   <p className="mt-3 whitespace-pre-wrap">{notes.summary}</p>
                   <div className="mt-6 grid gap-6 md:grid-cols-2">
                     {([["Requirements discussed", notes.requirements], ["Agreed deliverables", notes.deliverables], ["Decisions", notes.decisions]] as const).map(([h, xs]) => xs?.length ? (
@@ -97,8 +97,8 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
               ) : null}
 
               {m.actionItems.length ? (
-                <section className="card p-6 md:p-8" aria-labelledby="act-h">
-                  <h2 id="act-h" className="text-xl font-semibold">Action items</h2>
+                <section className="card p-5 md:p-6" aria-labelledby="act-h">
+                  <h2 id="act-h" className="text-lg font-semibold">Action items</h2>
                   <ul className="mt-4 grid gap-2">
                     {m.actionItems.map((a) => (
                       <li key={a.id} className={`flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between ${a.doneAt ? "bg-[#f3faf6]" : "bg-panel"}`}>
@@ -113,8 +113,8 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
                 </section>
               ) : null}
 
-              <section className="card p-6 md:p-8" aria-labelledby="ag-h">
-                <h2 id="ag-h" className="text-xl font-semibold">Plan</h2>
+              <section className="card p-5 md:p-6" aria-labelledby="ag-h">
+                <h2 id="ag-h" className="text-lg font-semibold">Plan</h2>
                 <dl className="mt-4 grid gap-5 md:grid-cols-2">
                   <div><dt className="text-sm text-slate">Purpose</dt><dd className="mt-1 whitespace-pre-wrap">{m.purpose || <span className="text-mist">Not added</span>}</dd></div>
                   <div><dt className="text-sm text-slate">Agenda</dt><dd className="mt-1 whitespace-pre-wrap">{m.agenda || <span className="text-mist">Not added</span>}</dd></div>
@@ -164,7 +164,7 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
               {timeline.map((t) => (
                 <li key={String(t.id)} className="relative">
                   <span aria-hidden className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-orange ring-4 ring-white" />
-                  <p className="text-[.95rem] font-medium">{ACTION_LABEL[t.action] ?? t.action}</p>
+                  <p className="text-[.95rem] font-medium">{actionLabel(t.action)}</p>
                   <p className="text-xs text-slate">{formatDate(t.at, true)}</p>
                 </li>
               ))}

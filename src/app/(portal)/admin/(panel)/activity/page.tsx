@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/portal/server/auth/session";
 import { db } from "@/portal/server/db";
 import { ENTITY_TYPES, listActivity, type ActivityFilter } from "@/portal/server/system/service";
-import { ACTION_LABEL, PageHead, formatDate } from "@/portal/components/ui";
+import { actionLabel, PageHead, formatDate } from "@/portal/components/ui";
 
 export const metadata: Metadata = { title: "Activity log" };
 
@@ -39,7 +39,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
               <li key={String(r.id)} className="grid gap-1 px-5 py-4 md:grid-cols-[11rem_1fr_auto] md:items-center md:gap-6">
                 <span className="text-sm text-slate">{formatDate(r.at, true)}</span>
                 <span className="min-w-0">
-                  <span className="block font-semibold">{ACTION_LABEL[r.action] ?? r.action}</span>
+                  <span className="block font-semibold">{actionLabel(r.action)}</span>
                   <span className="block break-words text-sm text-slate">{r.actorName} ({ROLE[r.actorRole ?? "SYSTEM"] ?? r.actorRole}){r.companyName ? <> · <Link href={`/admin/clients/${r.clientId}`} className="hover:text-ember">{r.companyName}</Link></> : null}{r.entityType ? ` · ${r.entityType}` : ""}{r.ip ? ` · ${r.ip}` : ""}</span>
                 </span>
                 <code className="truncate text-xs text-slate md:max-w-[16rem]" title={r.action}>{r.action}</code>

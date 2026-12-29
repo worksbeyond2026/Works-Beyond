@@ -30,8 +30,8 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
       <PageHead eyebrow="Operations" title="System" intro="Configuration, background work and anything that failed. Values of keys and secrets are never shown." />
       {sp.done && DONE[sp.done] ? <p role="status" className="alert alert-success mb-6">{DONE[sp.done]}</p> : null}
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="card p-6 md:p-8" aria-labelledby="cfg">
-          <h2 id="cfg" className="text-xl font-semibold">Configuration</h2>
+        <section className="card p-5 md:p-6" aria-labelledby="cfg">
+          <h2 id="cfg" className="text-lg font-semibold">Configuration</h2>
           <dl className="mt-4 divide-y divide-line">
             {checks.map(([k, v, ok]) => (
               <div key={k} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -41,8 +41,8 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
             ))}
           </dl>
         </section>
-        <section className="card p-6 md:p-8" aria-labelledby="jobs">
-          <h2 id="jobs" className="text-xl font-semibold">Background work</h2>
+        <section className="card p-5 md:p-6" aria-labelledby="jobs">
+          <h2 id="jobs" className="text-lg font-semibold">Background work</h2>
           <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {(["PENDING", "RUNNING", "FAILED", "DEAD"] as const).map((k) => <div key={k} className="rounded-2xl bg-panel p-4"><dt className="text-sm text-slate">{k === "DEAD" ? "Stopped" : k === "FAILED" ? "Retrying" : k === "PENDING" ? "Waiting" : "Running"}</dt><dd className="mt-1 text-2xl font-semibold">{s.jobs[k] ?? 0}</dd></div>)}
           </dl>
@@ -51,7 +51,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
       </div>
 
       <section className="card mt-6 p-6 md:p-8" aria-labelledby="dead">
-        <h2 id="dead" className="text-xl font-semibold">Jobs that failed</h2>
+        <h2 id="dead" className="text-lg font-semibold">Jobs that failed</h2>
         <p className="mt-1 text-sm text-slate">Retrying jobs try again on their own with growing gaps. Stopped jobs gave up after every attempt; fix the cause, then retry, or dismiss one that no longer matters.</p>
         {s.dead.length ? (
           <ul className="mt-4 divide-y divide-line">
@@ -70,7 +70,7 @@ export default async function SystemPage({ searchParams }: { searchParams: Promi
       </section>
 
       <section className="card mt-6 p-6 md:p-8" aria-labelledby="mail">
-        <h2 id="mail" className="text-xl font-semibold">Emails that did not go out</h2>
+        <h2 id="mail" className="text-lg font-semibold">Emails that did not go out</h2>
         {s.stuck.length ? (
           <div className="mt-4 rounded-2xl bg-[#fff6f2] p-4">
             <p className="font-semibold">Outcome unknown</p>

@@ -37,7 +37,7 @@ export default async function RenewalPage({ params, searchParams }: { params: Pr
     <>
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/renewals" className="hover:text-ink">Renewals</Link> <span aria-hidden>/</span> {what}</nav>
       {done && DONE[done] ? <p role="status" className="alert alert-success mb-5">{DONE[done]}</p> : null}
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{renewalCategoryLabel[r.category]} · {responsibilityLabel[r.responsibility]}</p>
@@ -57,18 +57,18 @@ export default async function RenewalPage({ params, searchParams }: { params: Pr
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_24rem]">
         <div className="grid min-w-0 content-start gap-6">
           {open ? (
-            <section className="card p-6 md:p-8" aria-labelledby="msg-h">
-              <h2 id="msg-h" className="text-xl font-semibold">Remind the client</h2>
+            <section className="card p-5 md:p-6" aria-labelledby="msg-h">
+              <h2 id="msg-h" className="text-lg font-semibold">Remind the client</h2>
               <p className="mt-1 text-sm text-slate">Filled in from your template. Edit it before sending if you like.</p>
               <div className="mt-5"><MessagePanel target={{ renewalId: r.id }} draft={r.draft} back={back} nonce={randomUUID()} preferred={r.client.preferredChannel} /></div>
             </section>
           ) : null}
-          <section className="card p-6 md:p-8" aria-labelledby="hist-h">
-            <h2 id="hist-h" className="text-xl font-semibold">Messages</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="hist-h">
+            <h2 id="hist-h" className="text-lg font-semibold">Messages</h2>
             <div className="mt-4"><CommHistory items={r.communications} back={back} /></div>
           </section>
-          <section className="card p-6 md:p-8" aria-labelledby="rem-h">
-            <h2 id="rem-h" className="text-xl font-semibold">Reminder log</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="rem-h">
+            <h2 id="rem-h" className="text-lg font-semibold">Reminder log</h2>
             {r.reminders.length ? (
               <ul className="mt-4 grid gap-2 text-[.95rem]">{r.reminders.map((m) => <li key={m.id} className="flex justify-between gap-3 rounded-2xl bg-panel p-4"><span>{m.offsetDays < 0 ? "Overdue" : m.offsetDays === 0 ? "Due day" : `${m.offsetDays} days before`} · {m.audience === "client" ? "client emailed" : "you were alerted"}</span><span className="text-sm text-slate">{formatDate(m.createdAt, true)}</span></li>)}</ul>
             ) : <p className="mt-3 text-slate">No reminders yet. They start on the days set in care settings.</p>}

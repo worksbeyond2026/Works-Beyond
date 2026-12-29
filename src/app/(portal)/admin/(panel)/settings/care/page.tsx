@@ -32,8 +32,8 @@ export default async function CareSettingsPage({ searchParams }: { searchParams:
       <CareNav active="settings" />
       {done && DONE[done] ? <p role="status" className="alert alert-success mb-5">{DONE[done]}</p> : null}
       <div className="grid gap-6 xl:grid-cols-2">
-        <section className="card p-6 md:p-8" aria-labelledby="df-h">
-          <h2 id="df-h" className="text-xl font-semibold">Defaults</h2>
+        <section className="card p-5 md:p-6" aria-labelledby="df-h">
+          <h2 id="df-h" className="text-lg font-semibold">Defaults</h2>
           <p className="mt-1 text-sm text-slate">Changing the fee never changes an agreement already offered, an issued invoice or a paid year.</p>
           <div className="mt-5"><SimpleForm idPrefix="cs" action={careSettingsAction} submit="Save defaults" columns={2} fields={[
             { name: "defaultFee", label: "Default yearly AMC fee (₹)", value: moneyInput(s.defaultFeeMinor), required: true },
@@ -46,14 +46,14 @@ export default async function CareSettingsPage({ searchParams }: { searchParams:
             { name: "exclusions", label: "Standard exclusions, one per line", type: "textarea", rows: 5, value: s.exclusions.join("\n") },
           ]} /></div>
         </section>
-        <section className="card p-6 md:p-8" aria-labelledby="pl-h">
-          <h2 id="pl-h" className="text-xl font-semibold">Plans</h2>
+        <section className="card p-5 md:p-6" aria-labelledby="pl-h">
+          <h2 id="pl-h" className="text-lg font-semibold">Plans</h2>
           <ul className="mt-4 grid gap-3">{plans.map((p) => <li key={p.id} className="rounded-2xl bg-panel p-4"><p className="font-semibold">{p.name}{p.active ? "" : " (not offered)"}</p><p className="text-sm text-slate">{p.feeMinor ? formatMoney(p.feeMinor) : `Default fee, ${formatMoney(s.defaultFeeMinor)}`} · {p.allowance} updates · used by {p._count.agreements}</p><div className="mt-3"><Reveal label="Edit"><SimpleForm idPrefix={`pl-${p.id}`} action={updatePlanAction.bind(null, p.id)} submit="Save plan" fields={planFields(p)} /></Reveal></div></li>)}</ul>
           <div className="mt-4"><Reveal label="New plan" tone="btn-dark"><SimpleForm idPrefix="pl-new" action={createPlanAction} submit="Create plan" fields={planFields()} /></Reveal></div>
         </section>
       </div>
       <section className="card mt-6 p-6 md:p-8" aria-labelledby="tp-h">
-        <h2 id="tp-h" className="text-xl font-semibold">Message templates</h2>
+        <h2 id="tp-h" className="text-lg font-semibold">Message templates</h2>
         <p className="mt-1 text-sm text-slate">Variables you can use: {TEMPLATE_VARIABLES.map((v) => `{${v}}`).join(" ")}. Each message can be edited again before it is sent.</p>
         <div className="mt-5 grid gap-3">
           {(Object.keys(s.templates) as TemplateKey[]).map((k) => (

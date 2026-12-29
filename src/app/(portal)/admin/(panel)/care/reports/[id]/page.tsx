@@ -29,7 +29,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         <StatusBadge status={draft ? "DRAFT" : "SENT"} label={draft ? "Draft" : `Published ${r.publishedAt ? formatDate(r.publishedAt) : ""}`} />
       </div>
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
-        <section className="card min-w-0 p-6 md:p-10"><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(r.markup) }} /></section>
+        <section className="card min-w-0 p-6 md:p-8"><div className="doc-prose" dangerouslySetInnerHTML={{ __html: renderMarkup(r.markup) }} /></section>
         <aside className="grid content-start gap-6">
           {draft ? (
             <>

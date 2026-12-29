@@ -25,7 +25,7 @@ export default async function SupportRequestPage({ params, searchParams }: { par
     <>
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/support" className="hover:text-ink">Support</Link> <span aria-hidden>/</span> {r.reference}</nav>
       {recorded ? <p role="status" className="alert alert-success mb-5">Recorded from WhatsApp. Reply to the client on WhatsApp, and keep this request up to date.</p> : null}
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{r.reference} · {supportCategoryLabel[r.category]}</p>
@@ -37,7 +37,7 @@ export default async function SupportRequestPage({ params, searchParams }: { par
       </header>
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <section className="card min-w-0 p-6 md:p-8" aria-labelledby="th-h">
-          <h2 id="th-h" className="text-xl font-semibold">Conversation</h2>
+          <h2 id="th-h" className="text-lg font-semibold">Conversation</h2>
           <Thread messages={r.messages} viewer="ADMIN" />
           {!closed ? (
             <div className="mt-6 border-t border-line pt-6">

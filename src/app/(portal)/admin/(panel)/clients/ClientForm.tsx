@@ -39,7 +39,7 @@ export function ClientForm(props: Props) {
       {confirm ? <input type="hidden" name="confirmSimilar" value="1" /> : null}
 
       {props.mode === "create" ? (
-        <section className="card p-6 md:p-8" aria-labelledby="contact-h">
+        <section className="card p-5 md:p-6" aria-labelledby="contact-h">
           <h2 id="contact-h" className="text-lg font-semibold">Primary contact</h2>
           <p className="mt-1 text-sm text-slate">This person receives the welcome message and the secure links you send.</p>
           <div className="mt-5 grid gap-5 md:grid-cols-2">
@@ -52,7 +52,7 @@ export function ClientForm(props: Props) {
         </section>
       ) : null}
 
-      <section className="card p-6 md:p-8" aria-labelledby="company-h">
+      <section className="card p-5 md:p-6" aria-labelledby="company-h">
         <h2 id="company-h" className="text-lg font-semibold">Business</h2>
         <div className="mt-5 grid gap-5 md:grid-cols-2">
           {input("companyName", "Company or business name", { required: true })}
@@ -83,7 +83,7 @@ export function ClientForm(props: Props) {
         </fieldset>
       </section>
 
-      <section className="card p-6 md:p-8" aria-labelledby="billing-h">
+      <section className="card p-5 md:p-6" aria-labelledby="billing-h">
         <h2 id="billing-h" className="text-lg font-semibold">Billing and tax</h2>
         <div className="mt-5 grid gap-5 md:grid-cols-2">
           {input("addressLine1", "Address line 1")}
@@ -102,13 +102,13 @@ export function ClientForm(props: Props) {
         </div>
       </section>
 
-      <section className="card p-6 md:p-8" aria-labelledby="about-h">
+      <section className="card p-5 md:p-6" aria-labelledby="about-h">
         <h2 id="about-h" className="text-lg font-semibold">About the business</h2>
         <textarea id="description" name="description" aria-labelledby="about-h" defaultValue={text("description")} className="input mt-4" maxLength={1000} rows={3} placeholder="What the business does, in a sentence or two." />
         {err("description") ? <p className="field-error">{err("description")}</p> : null}
       </section>
 
-      <section className="card p-6 md:p-8" aria-labelledby="notes-h">
+      <section className="card p-5 md:p-6" aria-labelledby="notes-h">
         <h2 id="notes-h" className="text-lg font-semibold">Internal notes</h2>
         <p className="mt-1 text-sm text-slate">Only you see these. The client never sees them.</p>
         <textarea id="internalNotes" name="internalNotes" aria-label="Internal notes" defaultValue={v.internalNotes ?? ""} className="input mt-4" maxLength={4000} />

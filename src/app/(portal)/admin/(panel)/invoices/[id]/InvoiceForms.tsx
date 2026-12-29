@@ -33,9 +33,9 @@ export function InvoiceOps({ id, canIssue, issueHint }: { id: string; canIssue: 
 }
 
 /** A button that opens a small form, so the page stays calm until something is needed. */
-function Reveal({ label, tone = "btn-light", children }: { label: string; tone?: string; children: (close: () => void) => ReactNode }) {
+function Reveal({ label, tone = "btn-light", block = true, children }: { label: string; tone?: string; block?: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
-  return open ? <div className="mt-3">{children(() => setOpen(false))}</div> : <button type="button" className={`btn ${tone} btn-sm mt-2 w-full`} onClick={() => setOpen(true)}>{label}</button>;
+  return open ? <div className="mt-3">{children(() => setOpen(false))}</div> : <button type="button" className={`btn ${tone} btn-sm mt-2 ${block ? "w-full" : ""}`} onClick={() => setOpen(true)}>{label}</button>;
 }
 
 function Done({ state }: { state: FormState }) {
@@ -88,7 +88,7 @@ export function RefundForm({ action, max, online }: { action: Action; max: strin
   const [state, formAction] = useActionState(action, null);
   if (state?.ok) return <Done state={state} />;
   return (
-    <Reveal label="Refund">
+    <Reveal label="Refund" block={false}>
       {(close) => (
         <form action={formAction} className="grid gap-2" noValidate onSubmit={(e) => { if (!confirm(online ? "Send this refund through Razorpay now? It cannot be undone." : "Record that you have returned this money to the client? It cannot be undone.")) e.preventDefault(); }}>
           <p className="text-sm text-slate">{online ? "Razorpay returns the money to the card or account it came from." : "Return the money yourself first (bank or cash), then record it here."}</p>

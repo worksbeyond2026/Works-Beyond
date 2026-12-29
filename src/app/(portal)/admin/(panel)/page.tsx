@@ -4,7 +4,8 @@ import { requireAdmin } from "@/portal/server/auth/session";
 import { db } from "@/portal/server/db";
 import { RANGES, adminDashboard, isRange } from "@/portal/server/dashboard/service";
 import { formatMoney } from "@/portal/server/money";
-import { ACTION_LABEL, PageHead, Stat, formatDate } from "@/portal/components/ui";
+import { actionLabel, PageHead, Stat, formatDate } from "@/portal/components/ui";
+import { Icon } from "@/portal/components/icons";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -31,39 +32,40 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHead eyebrow="Overview" title={`${greet}, ${admin.name.split(" ")[0]}`} intro="Every figure comes straight from your live records." actions={<Link href="/admin/clients/new" className="btn btn-orange">Register a client</Link>} />
+      <PageHead eyebrow="Overview" title={`${greet}, ${admin.name.split(" ")[0]}`} intro="Every figure comes straight from your live records." actions={<><form className="flex flex-wrap items-center gap-2" action="/admin" aria-label="Filter the overview">
+        <label htmlFor="d-range" className="sr-only">Period</label>
+        <select id="d-range" name="range" defaultValue={range} className="input !h-10 !min-h-10 !w-auto !py-0 text-sm">{Object.entries(RANGES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <label htmlFor="d-client" className="sr-only">Client</label>
+        <select id="d-client" name="client" defaultValue={clientId ?? ""} className="input !h-10 !min-h-10 !w-auto max-w-52 !py-0 text-sm"><option value="">All clients</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}</select>
+        <button className="btn btn-dark btn-sm !h-10">Apply</button>
+        {range !== "30" || clientId ? <Link href="/admin" className="btn btn-light btn-sm !h-10">Reset</Link> : null}
+      </form><Link href="/admin/clients/new" className="btn btn-orange btn-sm !h-10">Register a client</Link></>} />
 
-      <form className="card mb-6 flex flex-wrap items-end gap-3 p-4 sm:p-5" action="/admin" aria-label="Filter the overview">
-        <div className="min-w-40 flex-1 sm:flex-none"><label htmlFor="d-range" className="label">Period</label><select id="d-range" name="range" defaultValue={range} className="input sm:min-w-44">{Object.entries(RANGES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-        <div className="min-w-48 flex-1 sm:flex-none"><label htmlFor="d-client" className="label">Client</label><select id="d-client" name="client" defaultValue={clientId ?? ""} className="input sm:min-w-56"><option value="">All clients</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.companyName}</option>)}</select></div>
-        <button className="btn btn-dark">Apply</button>
-        {range !== "30" || clientId ? <Link href="/admin" className="btn btn-light">Reset</Link> : null}
-      </form>
 
       {attention.length ? (
-        <ul className="mb-6 grid gap-2 sm:grid-cols-2" aria-label="Needs your attention">
+        <ul className="mb-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" aria-label="Needs your attention">
           {attention.map((a) => (
-            <li key={a.text}><Link href={a.href} className="flex items-center gap-3 rounded-2xl bg-[#fff6f2] px-5 py-4 ring-1 ring-[rgb(242_82_29/.25)] hover:ring-orange"><span className="grid h-9 min-w-9 place-items-center rounded-full bg-orange px-2 text-sm font-bold text-white">{a.n}</span><span className="font-semibold">{a.text}</span></Link></li>
+            <li key={a.text}><Link href={a.href} className="flex items-center gap-3 rounded-xl bg-white px-4 py-2.5 shadow-[0_1px_2px_rgb(13_13_15/.04)] ring-1 ring-[rgb(242_82_29/.28)] transition-shadow hover:ring-orange"><span className="grid h-7 min-w-7 place-items-center rounded-lg bg-orange px-1.5 text-xs font-bold text-white">{a.n}</span><span className="flex-1 text-sm font-semibold first-letter:uppercase">{a.text}</span><Icon name="arrow" className="h-4 w-4 text-ember" /></Link></li>
           ))}
         </ul>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat dark label="Outstanding" value={formatMoney(o.invoices.outstanding)} note={`${o.invoices.open} open ${o.invoices.open === 1 ? "invoice" : "invoices"}${o.invoices.overdueCount ? `, ${o.invoices.overdueCount} overdue` : ""}`} href="/admin/invoices?view=UNPAID" />
         <Stat label="Received" value={formatMoney(o.received.amount)} note={`${o.received.count} confirmed ${o.received.count === 1 ? "payment" : "payments"}, ${period}`} href="/admin/invoices?view=PAID" />
         <Stat label="Active projects" value={o.projects.active} note={`${o.projects.completed} completed, ${period}`} href="/admin/projects" />
         <Stat label="Clients" value={o.clients.total} note={`${o.clients.active} active, ${o.clients.new} new, ${period}`} href="/admin/clients" />
       </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Awaiting client approval" value={o.projects.awaitingApproval} note="Deliverables in review" href="/admin/deliverables" />
         <Stat label="Quotes and proposals" value={o.pendingQuotes} note="Sent, waiting for a decision" href="/admin/offers" />
         <Stat label="Signatures" value={o.pendingSignatures} note="Requests still open" href="/admin/signatures" />
         <Stat label="Onboarding" value={o.clients.onboarding} note="New or setting up" href="/admin/clients?status=ONBOARDING" />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="card p-6 md:p-8" aria-labelledby="up">
-          <h2 id="up" className="text-xl font-semibold">Next two weeks</h2>
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+        <section className="card p-5 md:p-6" aria-labelledby="up">
+          <h2 id="up" className="text-lg font-semibold">Next two weeks</h2>
           {o.meetings.length || o.deadlines.length || o.milestones.length ? (
             <ul className="mt-4 divide-y divide-line">
               {o.meetings.map((m) => <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><span><Link href={`/admin/meetings/${m.id}`} className="font-semibold hover:text-ember">{m.title}</Link><span className="text-slate"> · {m.client.companyName}</span></span><span className="text-sm text-slate">Meeting · {formatDate(m.startsAt, true)}</span></li>)}
@@ -73,8 +75,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           ) : <p className="mt-4 text-slate">No meetings or deadlines in the next two weeks.</p>}
         </section>
 
-        <section className="card p-6 md:p-8" aria-labelledby="imp">
-          <div className="flex items-baseline justify-between gap-3"><h2 id="imp" className="text-xl font-semibold">Unread notifications</h2><Link href="/admin/notifications" className="text-sm font-semibold text-ember hover:underline">See all</Link></div>
+        <section className="card p-5 md:p-6" aria-labelledby="imp">
+          <div className="flex items-baseline justify-between gap-3"><h2 id="imp" className="text-lg font-semibold">Unread notifications</h2><Link href="/admin/notifications" className="text-sm font-semibold text-ember hover:underline">See all</Link></div>
           {o.important.length ? (
             <ul className="mt-4 divide-y divide-line">
               {o.important.map((n) => <li key={n.id} className="py-3">{n.href ? <Link href={n.href} className="font-semibold hover:text-ember">{n.title}</Link> : <span className="font-semibold">{n.title}</span>}<span className="block text-sm text-slate">{n.body ? `${n.body} · ` : ""}{formatDate(n.createdAt, true)}</span></li>)}
@@ -84,12 +86,12 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
       </div>
 
       <section className="card mt-6 p-6 md:p-8" aria-labelledby="recent">
-        <div className="flex items-baseline justify-between gap-3"><h2 id="recent" className="text-xl font-semibold">Recent client activity</h2><Link href={`/admin/activity${clientId ? `?client=${clientId}` : ""}`} className="text-sm font-semibold text-ember hover:underline">Full activity log</Link></div>
+        <div className="flex items-baseline justify-between gap-3"><h2 id="recent" className="text-lg font-semibold">Recent client activity</h2><Link href={`/admin/activity${clientId ? `?client=${clientId}` : ""}`} className="text-sm font-semibold text-ember hover:underline">Full activity log</Link></div>
         {o.recent.length ? (
           <ul className="mt-5 divide-y divide-line">
             {o.recent.map((r) => (
               <li key={String(r.id)} className="flex flex-wrap items-center justify-between gap-2 py-3.5">
-                <span><Link href={`/admin/clients/${r.clientId}`} className="font-semibold hover:text-ember">{r.companyName}</Link><span className="text-slate"> · {ACTION_LABEL[r.action] ?? r.action}{r.actorRole === "CLIENT" ? " by the client" : ""}</span></span>
+                <span><Link href={`/admin/clients/${r.clientId}`} className="font-semibold hover:text-ember">{r.companyName}</Link><span className="text-slate"> · {actionLabel(r.action)}{r.actorRole === "CLIENT" ? " by the client" : ""}</span></span>
                 <span className="text-sm text-slate">{formatDate(r.at, true)}</span>
               </li>
             ))}

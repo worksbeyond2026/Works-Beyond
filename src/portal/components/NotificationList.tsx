@@ -9,7 +9,7 @@ type N = { id: string; title: string; body: string | null; href: string | null; 
 export function NotificationList({ items, base, empty, dismissedView }: { items: N[]; base: string; empty: string; dismissedView: boolean }) {
   return (
     <>
-      <div className="mb-4 flex gap-2" role="tablist" aria-label="Show">
+      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Show">
         <Link href={base} role="tab" aria-selected={!dismissedView} className={`btn btn-sm ${!dismissedView ? "btn-dark" : "btn-light"}`}>Current</Link>
         <Link href={`${base}?view=dismissed`} role="tab" aria-selected={dismissedView} className={`btn btn-sm ${dismissedView ? "btn-dark" : "btn-light"}`}>Dismissed</Link>
       </div>

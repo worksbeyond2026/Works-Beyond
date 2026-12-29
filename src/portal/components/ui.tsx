@@ -48,20 +48,20 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 
 export function PageHead({ eyebrow, title, intro, actions }: { eyebrow?: string; title: string; intro?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-8 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+    <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
         {eyebrow ? <p className="eyebrow inline-flex items-center gap-2"><span aria-hidden className="h-px w-5 bg-orange" />{eyebrow}</p> : null}
-        <h1 className="mt-2.5 text-[clamp(1.85rem,3vw,2.5rem)] font-semibold leading-[1.08] tracking-[-0.035em]">{title}</h1>
-        {intro ? <p className="mt-2.5 max-w-[62ch] text-[.97rem] leading-relaxed text-slate">{intro}</p> : null}
+        <h1 className="mt-1.5 text-[clamp(1.6rem,2.3vw,2.05rem)] font-semibold leading-[1.1] tracking-[-0.03em]">{title}</h1>
+        {intro ? <p className="mt-1.5 max-w-[68ch] text-[.95rem] leading-relaxed text-slate">{intro}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap gap-2.5">{actions}</div> : null}
+      {actions ? <div className="flex flex-none flex-wrap gap-2">{actions}</div> : null}
     </div>
   );
 }
 
 export function EmptyState({ title, body, action }: { title: string; body: ReactNode; action?: ReactNode }) {
   return (
-    <div className="grid place-items-center px-6 py-16 text-center">
+    <div className="grid place-items-center px-6 py-12 text-center">
       <span aria-hidden className="relative mb-6 grid h-20 w-20 place-items-center rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.1),transparent)]">
         <span className="absolute inset-2 rounded-full border border-dashed border-line-2" />
         <span className="grid h-10 w-10 place-items-center rounded-full bg-white shadow-[0_0_0_1px_rgb(13_13_15/.08),0_6px_16px_-6px_rgb(13_13_15/.25)]">
@@ -79,14 +79,14 @@ export function Stat({ label, value, note, href, dark }: { label: string; value:
   const inner = (
     <>
       <span className="flex items-center justify-between gap-3">
-        <span className={`text-[.8rem] font-semibold uppercase tracking-[.08em] ${dark ? "text-mist" : "text-slate"}`}>{label}</span>
+        <span className={`text-[.72rem] font-bold uppercase tracking-[.1em] ${dark ? "text-mist" : "text-slate"}`}>{label}</span>
         {href ? <span aria-hidden className={`grid h-7 w-7 place-items-center rounded-full transition-colors ${dark ? "bg-white/[.08] text-white group-hover:bg-orange" : "bg-panel text-ink group-hover:bg-ink group-hover:text-white"}`}><svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17 17 7M9 7h8v8" /></svg></span> : null}
       </span>
-      <span className="mt-5 block text-[2.5rem] font-semibold leading-none tracking-[-0.045em] tabular-nums">{value}</span>
-      {note ? <span className={`mt-3 block text-sm ${dark ? "text-mist" : "text-slate"}`}>{note}</span> : null}
+      <span className="mt-3 block text-[2.05rem] font-semibold leading-none tracking-[-0.04em] tabular-nums">{value}</span>
+      {note ? <span className={`mt-2 block text-[.85rem] ${dark ? "text-mist" : "text-slate"}`}>{note}</span> : null}
     </>
   );
-  const cls = `group ${dark ? "card-dark" : "card"} block p-6 transition-[transform,box-shadow] duration-300 ${href ? "hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]" : ""}`;
+  const cls = `group ${dark ? "card-dark" : "card"} block p-5 transition-[transform,box-shadow] duration-300 ${href ? "hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]" : ""}`;
   return href ? <Link href={href} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>;
 }
 
@@ -107,6 +107,13 @@ export function ProgressBar({ value, dark, label = "Milestones done" }: { value:
 
 export const formatDate = (d: Date | string, withTime = false) =>
   new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", ...(withTime ? { timeStyle: "short" } : {}) }).format(new Date(d));
+
+/** A readable label for any audit action: the written label when there is one, else the action's own words ("client.link.created" becomes "Client link created"). */
+export function actionLabel(action: string) {
+  if (ACTION_LABEL[action]) return ACTION_LABEL[action];
+  const words = action.replace(/[._-]+/g, " ").trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 /** Human labels for audit actions shown in timelines. */
 export const ACTION_LABEL: Record<string, string> = {

@@ -29,7 +29,7 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/deliverables?view=requests" className="hover:text-ink">Change requests</Link> <span aria-hidden>/</span> {c.reference}</nav>
       {done && DONE[done] ? <p role="status" className="alert alert-success mb-5">{DONE[done]}</p> : null}
       {created ? <p role="status" className="alert alert-success mb-5">Draft {c.reference} created. Check the wording and price, then send it to the client for approval.</p> : null}
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{c.reference} · change request</p>
@@ -47,8 +47,8 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
           {c.status === "DRAFT" ? (
-            <section className="card p-6 md:p-8">
-              <h2 className="text-xl font-semibold">Draft</h2>
+            <section className="card p-5 md:p-6">
+              <h2 className="text-lg font-semibold">Draft</h2>
               <p className="mt-1 text-slate">The client sees nothing until you send it. Once sent it is frozen; to change it, withdraw it and send a new one.</p>
               <div className="mt-5">
                 <SimpleForm idPrefix="cr" action={updateChangeAction.bind(null, c.id)} submit="Save draft" columns={2}
@@ -64,8 +64,8 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
               </div>
             </section>
           ) : snap ? (
-            <section className="card p-6 md:p-8">
-              <h2 className="text-xl font-semibold">As sent on {formatDate(snap.sentOn)}</h2>
+            <section className="card p-5 md:p-6">
+              <h2 className="text-lg font-semibold">As sent on {formatDate(snap.sentOn)}</h2>
               <p className="mt-4 whitespace-pre-wrap">{snap.description}</p>
               {snap.reason ? <p className="mt-4 whitespace-pre-wrap text-slate">{snap.reason}</p> : null}
               <dl className="mt-6 grid gap-2 rounded-2xl bg-panel p-5 text-[.95rem]">

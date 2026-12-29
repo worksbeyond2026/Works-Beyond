@@ -26,7 +26,7 @@ export default async function ServicePage({ params, searchParams }: { params: Pr
     <>
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href={`/admin/clients/${s.client.id}`} className="hover:text-ink">{s.client.companyName}</Link> <span aria-hidden>/</span> {s.name}</nav>
       {done && DONE[done] ? <p role="status" className="alert alert-success mb-5">{DONE[done]}</p> : null}
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0"><p className="eyebrow">{serviceKindLabel[s.kind]} · {responsibilityLabel[s.responsibility]}</p><h1 className="mt-2 break-words text-[clamp(2rem,4vw,3.1rem)] font-semibold leading-[1.02]">{s.name}</h1>{s.provider ? <p className="mt-3 text-mist">{s.provider}{s.plan ? ` · ${s.plan}` : ""}</p> : null}</div>
           <div className="grid gap-2 md:justify-items-end"><StatusBadge status={s.status === "ACTIVE" ? "ACTIVE" : "CANCELLED"} label={serviceStatusLabel[s.status]} /><p className="text-lg font-semibold">{s.expiresOn ? `Expires ${formatDate(s.expiresOn)}` : "Expiry not recorded"}</p></div>
@@ -34,12 +34,12 @@ export default async function ServicePage({ params, searchParams }: { params: Pr
       </header>
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
-          <section className="card p-6 md:p-8" aria-labelledby="rn-h">
-            <h2 id="rn-h" className="text-xl font-semibold">Renewals</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="rn-h">
+            <h2 id="rn-h" className="text-lg font-semibold">Renewals</h2>
             {s.renewals.length ? <ul className="mt-4 grid gap-2">{s.renewals.map((r) => <li key={r.id}><Link href={`/admin/renewals/${r.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-panel p-4 hover:bg-[#ececf0]"><span><span className="block font-medium">Due {formatDate(r.dueOn)}</span><span className="text-sm text-slate">{r.amountMinor ? formatMoney(r.amountMinor, r.currency) : "Amount not set"}{r.invoice?.number ? ` · ${r.invoice.number}` : ""}{r.newExpiresOn ? ` · renewed to ${formatDate(r.newExpiresOn)}` : ""}</span></span><StatusBadge status={renewalStatusTone[r.status]!} label={renewalStatusLabel[r.status]} /></Link></li>)}</ul> : <p className="mt-3 text-slate">Add the expiry date and the renewal appears here and on the renewals calendar.</p>}
           </section>
-          <section className="card p-6 md:p-8" aria-labelledby="ed-h">
-            <h2 id="ed-h" className="text-xl font-semibold">Details</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="ed-h">
+            <h2 id="ed-h" className="text-lg font-semibold">Details</h2>
             <div className="mt-4"><Reveal label="Edit details"><SimpleForm idPrefix="sv" action={updateServiceAction.bind(null, s.id)} submit="Save" columns={2} fields={serviceFields(assets, s)} /></Reveal></div>
           </section>
         </div>

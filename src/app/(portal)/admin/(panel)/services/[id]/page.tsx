@@ -29,7 +29,7 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
       <PageHead eyebrow="Service" title={s.name} intro={`Slug "${s.slug}" matches the public website page.`} />
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
         <section className="grid content-start gap-4" aria-labelledby="pk-h">
-          <h2 id="pk-h" className="text-xl font-semibold">Packages</h2>
+          <h2 id="pk-h" className="text-lg font-semibold">Packages</h2>
           {s.packages.length ? s.packages.map((p) => (
             <details key={p.id} className={`card group p-6 ${p.active ? "" : "opacity-70"}`}>
               <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3">

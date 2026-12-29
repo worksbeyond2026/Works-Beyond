@@ -8,7 +8,7 @@ import { progressOf, projectStatusLabel, projectTransitions } from "@/portal/ser
 import { AppError } from "@/portal/server/errors";
 import { formatMoney, moneyInput } from "@/portal/server/money";
 import { dateInput } from "@/portal/server/validation";
-import { ACTION_LABEL, ProgressBar, StatusBadge, formatDate } from "@/portal/components/ui";
+import { actionLabel, ProgressBar, StatusBadge, formatDate } from "@/portal/components/ui";
 import { ProjectForm } from "../ProjectForm";
 import { addMilestoneAction, postUpdateAction, setProjectStatusAction, updateProjectAction } from "../actions";
 import { AddMilestoneForm, MilestoneControls, PostUpdateForm, ProjectStatusForm } from "./ProjectControls";
@@ -47,7 +47,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/projects" className="hover:text-ink">Projects</Link> <span aria-hidden>/</span> {p.reference}</nav>
       {created ? <p role="status" className="alert alert-success mb-5">Project {p.reference} created as a draft. Add milestones, then move it to planning to show it to the client.</p> : null}
 
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{p.reference}</p>
@@ -65,7 +65,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
-          <div className="flex gap-2" role="tablist" aria-label="Project views">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Project views">
             <Link href={`/admin/projects/${p.id}`} role="tab" aria-selected={!editing} className={`btn btn-sm ${!editing ? "btn-dark" : "btn-light"}`}>Overview</Link>
             {!closed ? <Link href={`/admin/projects/${p.id}?tab=edit`} role="tab" aria-selected={editing} className={`btn btn-sm ${editing ? "btn-dark" : "btn-light"}`}>Edit details</Link> : null}
           </div>
@@ -75,9 +75,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
               values={{ name: p.name, summary: p.summary ?? "", serviceIds: p.services.map((s) => s.service.id), startDate: dateInput(p.startDate), dueDate: dateInput(p.dueDate), budget: moneyInput(p.budgetMinor), internalNotes: p.internalNotes ?? "", version: p.version }} />
           ) : (
             <>
-              <section className="card p-6 md:p-8" aria-labelledby="ms-h">
+              <section className="card p-5 md:p-6" aria-labelledby="ms-h">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 id="ms-h" className="text-xl font-semibold">Milestones</h2>
+                  <h2 id="ms-h" className="text-lg font-semibold">Milestones</h2>
                   <span className="text-sm text-slate">{p.milestones.filter((m) => m.status === "DONE").length} of {p.milestones.length} done</span>
                 </div>
                 {p.milestones.length ? (
@@ -99,9 +99,9 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 {!closed ? <AddMilestoneForm action={addMilestoneAction.bind(null, p.id)} /> : null}
               </section>
 
-              <section className="card p-6 md:p-8" aria-labelledby="dl-h">
+              <section className="card p-5 md:p-6" aria-labelledby="dl-h">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 id="dl-h" className="text-xl font-semibold">Deliverables</h2>
+                  <h2 id="dl-h" className="text-lg font-semibold">Deliverables</h2>
                   {!closed ? (
                     <Reveal label="New deliverable" tone="btn-dark" className="w-full">
                       <SimpleForm idPrefix="nd" action={createDeliverableAction.bind(null, p.id)} submit="Create deliverable" columns={2}
@@ -125,7 +125,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
 
               <section id="changes" className="card scroll-mt-6 p-6 md:p-8" aria-labelledby="ch-h">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 id="ch-h" className="text-xl font-semibold">Change requests</h2>
+                  <h2 id="ch-h" className="text-lg font-semibold">Change requests</h2>
                   {!closed ? (
                     <Reveal label="New change request" className="w-full">
                       <p className="mb-4 text-sm text-slate">For work outside the agreed scope. The client approves the price and timeline before anything changes.</p>
@@ -147,8 +147,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 ) : <p className="mt-4 text-slate">No changes to the agreed scope.</p>}
               </section>
 
-              <section className="card p-6 md:p-8" aria-labelledby="up-h">
-                <h2 id="up-h" className="text-xl font-semibold">Updates</h2>
+              <section className="card p-5 md:p-6" aria-labelledby="up-h">
+                <h2 id="up-h" className="text-lg font-semibold">Updates</h2>
                 <PostUpdateForm action={postUpdateAction.bind(null, p.id)} clientCanSee={p.status !== "DRAFT"} />
                 {p.updates.length ? (
                   <ul className="mt-6 grid gap-4">
@@ -225,7 +225,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 return (
                   <li key={String(t.id)} className="relative">
                     <span aria-hidden className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-orange ring-4 ring-white" />
-                    <p className="text-[.95rem] font-medium">{ACTION_LABEL[t.action] ?? t.action}{extra}</p>
+                    <p className="text-[.95rem] font-medium">{actionLabel(t.action)}{extra}</p>
                     <p className="text-xs text-slate">{formatDate(t.at, true)}</p>
                   </li>
                 );

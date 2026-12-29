@@ -35,7 +35,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
     <>
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/care/requests" className="hover:text-ink">Update requests</Link> <span aria-hidden>/</span> {r.reference}</nav>
       {done && DONE[done] ? <p role="status" className="alert alert-success mb-5">{DONE[done]}</p> : null}
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{r.reference} · {priorityLabel[r.priority]} priority</p>
@@ -51,8 +51,8 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_24rem]">
         <div className="grid min-w-0 content-start gap-6">
-          <section className="card p-6 md:p-8" aria-labelledby="rq-h">
-            <h2 id="rq-h" className="text-xl font-semibold">The request</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="rq-h">
+            <h2 id="rq-h" className="text-lg font-semibold">The request</h2>
             <p className="mt-3 whitespace-pre-wrap">{r.description}</p>
             <dl className="mt-5 grid gap-4 text-[.95rem]">
               {r.pageUrl ? <div><dt className="text-sm text-slate">Page</dt><dd><a href={r.pageUrl} target="_blank" rel="noopener noreferrer" className="break-all text-ember hover:underline">{r.pageUrl}</a></dd></div> : null}
@@ -63,15 +63,15 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
             {r.files.length ? <ul className="mt-5 flex flex-wrap gap-2">{r.files.map((f) => <li key={f.file.id}><a href={`/api/files/${f.file.id}`} download className="inline-flex items-center gap-2 rounded-full bg-panel px-3 py-1.5 text-sm ring-1 ring-line hover:ring-orange"><span className="font-medium">{f.file.filename}</span><span className="text-xs text-slate">{fmtBytes(f.file.sizeBytes)}</span></a></li>)}</ul> : null}
           </section>
 
-          <section className="card p-6 md:p-8" aria-labelledby="tl-h">
-            <h2 id="tl-h" className="text-xl font-semibold">History</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="tl-h">
+            <h2 id="tl-h" className="text-lg font-semibold">History</h2>
             <ol className="mt-4 grid gap-2">{r.events.map((e) => <li key={e.id} className={`rounded-2xl p-4 ${e.internal ? "bg-[#fff8f3]" : "bg-panel"}`}><span className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">{e.authorName}{e.status ? ` · ${requestStatusLabel[e.status]}` : ""}{e.internal ? " · internal" : ""}{e.via === "WHATSAPP" ? " · recorded from WhatsApp" : ""}</span><span className="text-slate">{formatDate(e.createdAt, true)}</span></span>{e.note ? <p className="mt-1 whitespace-pre-wrap text-[.95rem]">{e.note}</p> : null}</li>)}</ol>
             <div className="mt-4">{step("note", "Add a note", "btn-light", "Note", true, [{ name: "internal", label: "Internal only (the client does not see it)", type: "checkbox" }])}</div>
             {(OPEN as readonly string[]).includes(r.status) ? <div className="mt-3"><Reveal label="The client replied on WhatsApp" tone="btn-light"><SimpleForm idPrefix="wr" action={recordUpdateReplyAction.bind(null, r.id)} submit="Record reply" tone="btn-dark" pendingText="Recording" fields={[...(r.status === "READY_FOR_REVIEW" ? [{ name: "outcome", label: "Their answer", type: "select" as const, options: [["message", "Just a message"], ["approved", "They approved the work"], ["changes", "They asked for changes"]] as const }] : []), { name: "note", label: "What they said", type: "textarea", rows: 3, required: true, maxLength: 4000 }]} /></Reveal></div> : null}
           </section>
 
-          <section className="card p-6 md:p-8" aria-labelledby="ms-h">
-            <h2 id="ms-h" className="text-xl font-semibold">Message the client</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="ms-h">
+            <h2 id="ms-h" className="text-lg font-semibold">Message the client</h2>
             <div className="mt-4"><Reveal label="Write a message"><MessagePanel target={{ requestId: r.id }} draft={draft} back={back} nonce={randomUUID()} preferred={client.preferredChannel} /></Reveal></div>
             <div className="mt-4"><CommHistory items={comms} back={back} /></div>
           </section>

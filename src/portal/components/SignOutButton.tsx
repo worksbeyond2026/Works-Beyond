@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/portal/lib/auth-client";
+import { Icon } from "./icons";
 
-export function SignOutButton({ to, className = "btn btn-light btn-sm" }: { to: string; className?: string }) {
+export function SignOutButton({ to, className = "btn btn-light btn-sm", iconOnly = false }: { to: string; className?: string; iconOnly?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
@@ -11,6 +12,8 @@ export function SignOutButton({ to, className = "btn btn-light btn-sm" }: { to: 
       type="button"
       className={className}
       disabled={busy}
+      aria-label={iconOnly ? "Sign out" : undefined}
+      title={iconOnly ? "Sign out" : undefined}
       onClick={async () => {
         setBusy(true);
         await authClient.signOut();
@@ -18,7 +21,7 @@ export function SignOutButton({ to, className = "btn btn-light btn-sm" }: { to: 
         router.refresh();
       }}
     >
-      {busy ? "Signing out" : "Sign out"}
+      {iconOnly ? <Icon name="signout" className="h-[1.05rem] w-[1.05rem]" /> : busy ? "Signing out" : "Sign out"}
     </button>
   );
 }

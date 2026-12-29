@@ -48,11 +48,11 @@ export default async function TemplatePage({ params, searchParams }: { params: P
 
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
-          <div className="flex gap-2" role="tablist" aria-label="Template views">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Template views">
             <Link href={`/admin/templates/${t.id}`} role="tab" aria-selected={!editing} className={`btn btn-sm ${!editing ? "btn-dark" : "btn-light"}`}>Preview with sample data</Link>
             <Link href={`/admin/templates/${t.id}?tab=edit`} role="tab" aria-selected={editing} className={`btn btn-sm ${editing ? "btn-dark" : "btn-light"}`}>Edit</Link>
           </div>
-          <section className="card p-6 md:p-10">
+          <section className="card p-6 md:p-8">
             {editing ? <EditTemplateForm action={saveTemplateAction.bind(null, t.id)} body={current.body} /> : <div className="doc-prose" dangerouslySetInnerHTML={{ __html: preview.html }} />}
           </section>
         </div>

@@ -7,7 +7,7 @@ import { documentTypeLabel, type DocumentTypeValue } from "@/portal/server/docum
 import { methodLabel, requestStatusLabel, requestStatusTone } from "@/portal/server/signatures/shared";
 import { env } from "@/portal/server/env";
 import { AppError } from "@/portal/server/errors";
-import { ACTION_LABEL, StatusBadge, formatDate } from "@/portal/components/ui";
+import { actionLabel, StatusBadge, formatDate } from "@/portal/components/ui";
 import { SigningPanel } from "@/portal/components/signing/SigningPanel";
 import { SignatureMark } from "@/portal/components/signing/SignatureMark";
 import { RefreshWhile } from "@/portal/components/signing/SigningBits";
@@ -38,7 +38,7 @@ export default async function SignatureRequestPage({ params, searchParams }: { p
       <RefreshWhile when={r.status === "COMPLETED" && (r.pdfStatus === "RENDERING" || r.pdfStatus === "WAITING")} />
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/signatures" className="hover:text-ink">Signatures</Link> <span aria-hidden>/</span> {r.reference}</nav>
       {sp.sent ? <p role="status" className="alert alert-success mb-5">Sent. The client signers have been emailed a secure link to sign.</p> : null}
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{r.reference} · {documentTypeLabel[r.document.type as DocumentTypeValue]}</p>
@@ -57,14 +57,14 @@ export default async function SignatureRequestPage({ params, searchParams }: { p
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
           {session ? (
-            <section className="card p-6 md:p-8" aria-labelledby="counter-h">
-              <h2 id="counter-h" className="text-xl font-semibold">Countersign for Works Beyond</h2>
+            <section className="card p-5 md:p-6" aria-labelledby="counter-h">
+              <h2 id="counter-h" className="text-lg font-semibold">Countersign for Works Beyond</h2>
               <p className="mt-1 text-slate">Review the <a className="font-semibold text-ink underline-offset-4 hover:underline" href={`/api/documents/${session.document.versionId}/pdf?view=1`} target="_blank" rel="noopener">PDF</a> first. Your signature is recorded against this exact version.</p>
               <div className="mt-5"><SigningPanel start={startSigningAction.bind(null, id)} sign={signAction.bind(null, id)} defaultName={session.signatory.name} defaultDesignation="" askEffectiveDate={session.request.askEffectiveDate} consentText={session.consent.text} consentVersion={session.consent.version} documentLabel={session.document.label} /></div>
             </section>
           ) : null}
-          <section className="card p-6 md:p-8" aria-labelledby="signers-h">
-            <h2 id="signers-h" className="text-xl font-semibold">Signers and evidence</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="signers-h">
+            <h2 id="signers-h" className="text-lg font-semibold">Signers and evidence</h2>
             <ul className="mt-5 grid gap-4">
               {r.signatories.map((s) => (
                 <li key={s.id} className="rounded-2xl bg-panel p-5">
@@ -120,7 +120,7 @@ export default async function SignatureRequestPage({ params, searchParams }: { p
                 return (
                   <li key={String(t.id)} className="relative">
                     <span aria-hidden className="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full bg-orange ring-4 ring-white" />
-                    <p className="text-[.95rem] font-medium">{ACTION_LABEL[t.action] ?? t.action}{d.signer ? `: ${d.signer}` : ""}</p>
+                    <p className="text-[.95rem] font-medium">{actionLabel(t.action)}{d.signer ? `: ${d.signer}` : ""}</p>
                     <p className="text-xs text-slate">{formatDate(t.at, true)}</p>
                   </li>
                 );

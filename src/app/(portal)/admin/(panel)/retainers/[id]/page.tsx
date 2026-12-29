@@ -35,7 +35,7 @@ export default async function RetainerPage({ params, searchParams }: { params: P
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href="/admin/retainers" className="hover:text-ink">Retainers</Link> <span aria-hidden>/</span> {r.reference}</nav>
       {done && DONE[done] ? <p role="status" className="alert alert-success mb-5">{DONE[done]}</p> : null}
       {created ? <p role="status" className="alert alert-success mb-5">Draft {r.reference} created. Start it when the client has agreed to it.</p> : null}
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{r.reference} · {retainerServiceLabel[r.service] ?? r.service}</p>
@@ -58,8 +58,8 @@ export default async function RetainerPage({ params, searchParams }: { params: P
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
-          <section className="card p-6 md:p-8" aria-labelledby="us-h">
-            <h2 id="us-h" className="text-xl font-semibold">Work delivered</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="us-h">
+            <h2 id="us-h" className="text-lg font-semibold">Work delivered</h2>
             {running ? (
               <div className="mt-4">
                 <SimpleForm idPrefix="us" action={usageAction.bind(null, r.id)} submit="Record" tone="btn-dark" columns={2}
@@ -77,8 +77,8 @@ export default async function RetainerPage({ params, searchParams }: { params: P
             ) : <p className="mt-4 text-slate">Nothing recorded yet.</p>}
           </section>
 
-          <section className="card p-6 md:p-8" aria-labelledby="pe-h">
-            <h2 id="pe-h" className="text-xl font-semibold">Billing periods</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="pe-h">
+            <h2 id="pe-h" className="text-lg font-semibold">Billing periods</h2>
             {r.periods.length ? (
               <ul className="mt-5 grid gap-2">
                 {r.periods.map((p) => {
@@ -95,7 +95,7 @@ export default async function RetainerPage({ params, searchParams }: { params: P
             ) : <p className="mt-4 text-slate">{r.status === "DRAFT" ? "Start the retainer to begin billing." : "The first invoice is drafted on the start date."}</p>}
           </section>
 
-          {r.scope ? <section className="card p-6 md:p-8"><h2 className="text-xl font-semibold">What is included</h2><p className="mt-3 whitespace-pre-wrap">{r.scope}</p></section> : null}
+          {r.scope ? <section className="card p-5 md:p-6"><h2 className="text-lg font-semibold">What is included</h2><p className="mt-3 whitespace-pre-wrap">{r.scope}</p></section> : null}
         </div>
 
         <aside className="grid content-start gap-6">

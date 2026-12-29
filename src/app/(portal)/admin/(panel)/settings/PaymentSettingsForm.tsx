@@ -13,7 +13,7 @@ export function PaymentSettingsForm({ action, values, razorpay }: { action: (s: 
   return (
     <form action={formAction} className="card grid gap-5 p-6 md:p-8" noValidate>
       <input type="hidden" name="version" value={values.version} />
-      <div><h2 className="text-xl font-semibold">Invoices and payments</h2><p className="mt-1 text-slate">Shown to clients on invoices and invoice links. Leave anything empty that you do not want shown.</p></div>
+      <div><h2 className="text-lg font-semibold">Invoices and payments</h2><p className="mt-1 text-slate">Shown to clients on invoices and invoice links. Leave anything empty that you do not want shown.</p></div>
       <Field name="invoiceDueDays" label="Days to pay" hint="Default due date for new invoices" error={err("invoiceDueDays")}><input id="invoiceDueDays" name="invoiceDueDays" className="input max-w-[10rem]" inputMode="numeric" defaultValue={v("invoiceDueDays")} /></Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field name="upiId" label="UPI ID" error={err("upiId")}><input id="upiId" name="upiId" className="input" defaultValue={v("upiId")} placeholder="name@bank" autoComplete="off" /></Field>

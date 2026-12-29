@@ -34,7 +34,7 @@ export default async function AdminOnboardingForm({ params, searchParams }: { pa
       <p className="mt-2 text-slate">{f.submittedAt ? `Sent in by ${f.submittedByName} on ${formatDate(f.submittedAt, true)}` : f.requestNote ? "Sent back for more detail. Waiting for the client." : "Not sent in yet. Saved answers show below."}{f.reviewedAt ? ` · reviewed ${formatDate(f.reviewedAt, true)}` : ""}</p>
       {sp.done && DONE[sp.done] ? <p role="status" className="alert alert-success mt-6">{DONE[sp.done]}</p> : null}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <section className="card p-6 md:p-8">
+        <section className="card p-5 md:p-6">
           <dl className="grid gap-5">
             {def?.questions.map((q) => {
               if (q.type === "files") return null;

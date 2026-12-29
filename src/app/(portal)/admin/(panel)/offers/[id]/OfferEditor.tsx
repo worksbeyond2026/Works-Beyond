@@ -91,7 +91,7 @@ export function OfferEditor({ id, action, values, projects, services, taxReady }
 
       {values.kind === "PROPOSAL" ? (
         <section className="card grid gap-5 p-6 md:p-8" aria-labelledby="sec-h">
-          <div><h2 id="sec-h" className="text-xl font-semibold">Proposal</h2><p className="mt-1 text-slate">Fill the sections that apply. Empty ones are left out. Start a line with - for a bullet.</p></div>
+          <div><h2 id="sec-h" className="text-lg font-semibold">Proposal</h2><p className="mt-1 text-slate">Fill the sections that apply. Empty ones are left out. Start a line with - for a bullet.</p></div>
           <div className="grid gap-5 2xl:grid-cols-2">
             {proposalSections.map(([k, label]) => (
               <Field key={k} name={`section_${k}`} label={label}><textarea id={`section_${k}`} name={`section_${k}`} className="input min-h-28" defaultValue={values.sections[k] ?? ""} maxLength={12000} /></Field>
@@ -102,7 +102,7 @@ export function OfferEditor({ id, action, values, projects, services, taxReady }
 
       <section className="card grid gap-5 p-6 md:p-8" aria-labelledby="items-h">
         <div className="grid gap-3 2xl:grid-cols-[1fr_18rem] 2xl:items-end">
-          <div><h2 id="items-h" className="text-xl font-semibold">Pricing</h2><p className="mt-1 text-slate">Prices exclude tax. Optional extras are shown to the client but not counted.</p></div>
+          <div><h2 id="items-h" className="text-lg font-semibold">Pricing</h2><p className="mt-1 text-slate">Prices exclude tax. Optional extras are shown to the client but not counted.</p></div>
           <div className="min-w-0">
             <label htmlFor="add-package" className="sr-only">Add from the catalogue</label>
             <select id="add-package" className="input" value="" onChange={(e) => addPackage(e.target.value)}>
@@ -181,7 +181,7 @@ export function OfferEditor({ id, action, values, projects, services, taxReady }
       </section>
 
       <section className="card grid gap-5 p-6 md:p-8" aria-labelledby="terms-h">
-        <h2 id="terms-h" className="text-xl font-semibold">Terms</h2>
+        <h2 id="terms-h" className="text-lg font-semibold">Terms</h2>
         <Field name="paymentTerms" label="Payment terms" error={fieldErr("paymentTerms")}><textarea id="paymentTerms" name="paymentTerms" className="input min-h-24" defaultValue={values.paymentTerms} maxLength={6000} /></Field>
         <Field name="terms" label="Terms and conditions" error={fieldErr("terms")}><textarea id="terms" name="terms" className="input min-h-32" defaultValue={values.terms} maxLength={12000} /></Field>
         <div className="rounded-2xl bg-[#fff8f3] p-4"><Field name="internalNotes" label="Internal notes" hint="Only your team sees these." error={fieldErr("internalNotes")}><textarea id="internalNotes" name="internalNotes" className="input min-h-20" defaultValue={values.internalNotes} maxLength={6000} /></Field></div>

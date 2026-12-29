@@ -27,7 +27,7 @@ export default async function AssetPage({ params, searchParams }: { params: Prom
     <>
       <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate"><Link href={`/admin/clients/${a.client.id}`} className="hover:text-ink">{a.client.companyName}</Link> <span aria-hidden>/</span> {a.name}</nav>
       {done && DONE[done] ? <p role="status" className="alert alert-success mb-5">{DONE[done]}</p> : null}
-      <header className="card-dark p-7 md:p-10">
+      <header className="card-dark p-7 md:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">{assetKindLabel[a.kind]}{a.archivedAt ? " · archived" : ""}</p>
@@ -44,8 +44,8 @@ export default async function AssetPage({ params, searchParams }: { params: Prom
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
         <div className="grid min-w-0 content-start gap-6">
           {a.monitor ? (
-            <section className="card p-6 md:p-8" aria-labelledby="hc-h">
-              <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="hc-h" className="text-xl font-semibold">Availability checks</h2><OpButton action={checkNowAction.bind(null, a.id)} label="Check now" tone="btn-dark" pendingText="Checking" /></div>
+            <section className="card p-5 md:p-6" aria-labelledby="hc-h">
+              <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="hc-h" className="text-lg font-semibold">Availability checks</h2><OpButton action={checkNowAction.bind(null, a.id)} label="Check now" tone="btn-dark" pendingText="Checking" /></div>
               <p className="mt-1 text-sm text-slate">Checks only whether the website answers. An alert needs two failed rounds in a row. &quot;Check failed&quot; means the check itself could not be done, not that the website is down.</p>
               {last?.tlsValidTo ? <p className="mt-3 text-sm">SSL certificate valid until {formatDate(last.tlsValidTo)}</p> : null}
               {a.checks.length ? (
@@ -54,8 +54,8 @@ export default async function AssetPage({ params, searchParams }: { params: Prom
             </section>
           ) : null}
 
-          <section className="card p-6 md:p-8" aria-labelledby="ac-h">
-            <h2 id="ac-h" className="text-xl font-semibold">Maintenance history</h2>
+          <section className="card p-5 md:p-6" aria-labelledby="ac-h">
+            <h2 id="ac-h" className="text-lg font-semibold">Maintenance history</h2>
             {a.activities.length ? (
               <ul className="mt-4 grid gap-2">{a.activities.map((x) => <li key={x.id} className={`rounded-2xl bg-panel p-4 ${x.withdrawnAt ? "opacity-60" : ""}`}><span className="flex flex-wrap justify-between gap-2"><span className="font-semibold">{x.title}</span><span className="text-sm text-slate">{formatDate(x.performedOn)}</span></span><span className="block text-sm text-slate">{activityCategoryLabel[x.category]} · {activityStatusLabel[x.status]}{x.clientVisible ? "" : " · internal"}{x.withdrawnAt ? ` · withdrawn: ${x.withdrawReason}` : ""}</span>{x.outcome ? <span className="mt-1 block text-sm">{x.outcome}</span> : null}</li>)}</ul>
             ) : <p className="mt-3 text-slate">Nothing recorded yet.</p>}
@@ -63,8 +63,8 @@ export default async function AssetPage({ params, searchParams }: { params: Prom
           </section>
 
           {!a.archivedAt ? (
-            <section className="card p-6 md:p-8" aria-labelledby="ed-h">
-              <h2 id="ed-h" className="text-xl font-semibold">Details</h2>
+            <section className="card p-5 md:p-6" aria-labelledby="ed-h">
+              <h2 id="ed-h" className="text-lg font-semibold">Details</h2>
               <div className="mt-4"><Reveal label="Edit details"><SimpleForm idPrefix="as" action={updateAssetAction.bind(null, a.id)} submit="Save" columns={2} fields={assetFields(projects, a)} /></Reveal></div>
             </section>
           ) : null}
