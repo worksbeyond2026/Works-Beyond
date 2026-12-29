@@ -5,7 +5,7 @@ import "./globals.css";
 const urbanist = Urbanist({ subsets: ["latin"], variable: "--font-urbanist", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Works Beyond Client Portal", template: "%s | Works Beyond Portal" },
+  title: { default: "Works Beyond", template: "%s | Works Beyond" },
   description: "Works Beyond.",
   robots: { index: false, follow: false },
   icons: { icon: { url: "/portal-assets/brand/favicon.svg", type: "image/svg+xml" } },

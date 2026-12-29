@@ -94,8 +94,8 @@ async function renderOnce(html: string, meta: PdfMeta): Promise<{ bytes: Uint8Ar
     doc.setTitle(meta.title);
     doc.setSubject(meta.subject);
     doc.setAuthor("Works Beyond");
-    doc.setCreator("Works Beyond Portal");
-    doc.setProducer("Works Beyond Portal");
+    doc.setCreator("Works Beyond");
+    doc.setProducer("Works Beyond");
     doc.setKeywords(meta.keywords);
     doc.setCreationDate(new Date());
     doc.setModificationDate(new Date());
