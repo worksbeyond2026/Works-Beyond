@@ -590,7 +590,7 @@ html.wb-intro .wa-float { visibility: hidden; }
 @keyframes pk-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 /* phones: cards swipe side by side; desktop: a grid */
-.pk-grid { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-top: 1rem; padding-bottom: 1.5rem; scrollbar-width: none; align-items: stretch; }
+.pk-grid { display: flex; gap: 1rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-top: 1rem; padding-bottom: 1.5rem; scrollbar-width: none; align-items: flex-start; }
 .pk-grid::-webkit-scrollbar { display: none; }
 .pk-grid > .pk-card { flex: 0 0 min(86%, 24rem); scroll-snap-align: center; }
 .pk-grid > .pk-card.is-best { order: -1; }
@@ -625,3 +625,10 @@ html.wb-intro .wa-float { visibility: hidden; }
 
 /* the Complimentary box sits at the foot of each card, so boxes line up across a row */
 .pk-foot { margin-top: auto; padding-top: 1.75rem; }
+.pk-grid.has-open { align-items: start; }
+.pk-more { margin-top: 1rem; display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .9rem; border-radius: 999px; font-size: .85rem; font-weight: 600; color: var(--color-ember); background: rgb(242 82 29 / .08); box-shadow: inset 0 0 0 1px rgb(242 82 29 / .18); transition: background .3s, box-shadow .3s; }
+.pk-more:hover { background: rgb(242 82 29 / .14); }
+.pk-more.is-dark { color: #ffb38f; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); }
+.pk-more.is-dark:hover { background: rgb(255 255 255 / .1); }
+.pk-more:focus-visible { outline: 2px solid var(--color-orange); outline-offset: 2px; }
+.pk-hint { border-radius: 1.25rem; padding: 1.1rem 1.25rem; background: linear-gradient(160deg, #f7f7f8, #efeff1); box-shadow: inset 0 0 0 1px var(--color-line); }

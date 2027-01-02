@@ -15,6 +15,8 @@ export type Package = {
   bestSeller?: boolean;
   features: Feature[];
   complimentary: Feature[];
+  /** Shown where a package has no complimentary extras: the next step up. */
+  hint?: string;
 };
 
 export type PackageGroup = {
@@ -58,6 +60,7 @@ export const packageGroups: PackageGroup[] = [
     packages: [
       {
         id: "website-starter",
+        hint: "Add your brand identity with Standard: logo, business card and Google Business Profile, for ₹7,999.",
         name: "Starter",
         price: 4999,
         pitch: "A clean, professional website for a new business.",
@@ -66,6 +69,7 @@ export const packageGroups: PackageGroup[] = [
       },
       {
         id: "website-standard",
+        hint: "Business, our best seller, adds up to 10 pages, letterhead, Google Analytics and free basic SEO.",
         name: "Standard",
         price: 7999,
         pitch: "Your website plus your brand identity.",
@@ -158,6 +162,7 @@ export const packageGroups: PackageGroup[] = [
     packages: [
       {
         id: "video-single",
+        hint: "Posting often? The Reel Pack gives you 10 reels a month for ₹4,999.",
         name: "Single Reel",
         price: 699,
         unit: "per reel",
@@ -167,6 +172,7 @@ export const packageGroups: PackageGroup[] = [
       },
       {
         id: "video-pack",
+        hint: "Go further with Growth: 21 reels a month, motion graphics and a free brand intro animation.",
         name: "Reel Pack",
         price: 4999,
         unit: "per month",
@@ -198,6 +204,7 @@ export const packageGroups: PackageGroup[] = [
       },
       {
         id: "video-youtube",
+        hint: "Turn the same footage into reels too. The Reel Pack gives you 10 a month for ₹4,999.",
         name: "YouTube Long Video",
         price: 400,
         unit: "per minute",
@@ -238,6 +245,7 @@ export const packageGroups: PackageGroup[] = [
     packages: [
       {
         id: "ads-starter",
+        hint: "Need your images and videos edited into ads? Ads + Creatives does it, with a monthly strategy call.",
         name: "Ads Starter",
         price: 5999,
         unit: "per month",

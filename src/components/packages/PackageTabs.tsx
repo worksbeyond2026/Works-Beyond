@@ -17,8 +17,9 @@ function GiftIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
-function PackageCard({ p, group }: { p: Package; group: PackageGroup }) {
+function PackageCard({ p, group, shown, open, onToggle }: { p: Package; group: PackageGroup; shown: number; open: boolean; onToggle: () => void }) {
   const dark = !!p.bestSeller;
+  const more = Math.max(0, p.features.length - shown);
   const wa = whatsappHref(`Hi Works Beyond, I'm interested in the ${p.name} ${group.label.toLowerCase()} package (${rupees(p.price)}${p.unit ? ` ${p.unit}` : ""}).`);
   return (
     <article className={`pk-card ${dark ? "is-best" : ""}`} aria-labelledby={`${p.id}-name`}>
@@ -37,17 +38,29 @@ function PackageCard({ p, group }: { p: Package; group: PackageGroup }) {
 
       <div className={`pk-list relative mt-8 border-t pt-6 ${dark ? "border-white/10" : "border-line"}`}>
         <p className={`text-[.72rem] font-semibold uppercase tracking-[.18em] ${dark ? "text-mist" : "text-slate"}`}>What you get</p>
-        <ul className="mt-4 grid gap-2.5">
-          {p.features.map((f) => (
-            <li key={text(f)} className={`flex gap-3 text-[.95rem] leading-snug ${dark ? "text-white/90" : "text-ink"}`}>
+        <ul id={`${p.id}-list`} className="mt-4 grid gap-2.5">
+          {p.features.map((f, i) => (
+            <li key={text(f)} hidden={!open && i >= shown} className={`flex gap-3 text-[.95rem] leading-snug ${dark ? "text-white/90" : "text-ink"}`}>
               <span className={`pk-tick ${dark ? "is-dark" : ""}`}><CheckIcon className="h-3 w-3" /></span>
               <span>{text(f)}</span>
             </li>
           ))}
         </ul>
+        {more ? (
+          <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={`${p.id}-list`} className={`pk-more ${dark ? "is-dark" : ""}`}>
+            {open ? "Show less" : `+${more} more included`}
+            <svg viewBox="0 0 12 12" aria-hidden className={`h-3 w-3 transition-transform duration-300 ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m3 4.5 3 3 3-3" /></svg>
+          </button>
+        ) : null}
       </div>
 
       <div className="pk-foot">
+      {p.hint && p.complimentary.length ? (
+        <div className="pk-hint mb-4">
+          <p className="text-[.72rem] font-semibold uppercase tracking-[.18em] text-ember">Want more?</p>
+          <p className="mt-2 text-[.93rem] leading-snug text-ink">{p.hint}</p>
+        </div>
+      ) : null}
       {p.complimentary.length ? (
         <div className={`pk-gift relative mb-6 ${dark ? "is-dark" : ""}`}>
           <p className="flex items-center gap-2 text-[.78rem] font-semibold uppercase tracking-[.18em]">
@@ -65,6 +78,11 @@ function PackageCard({ p, group }: { p: Package; group: PackageGroup }) {
             ))}
           </ul>
         </div>
+      ) : p.hint ? (
+        <div className="pk-hint mb-6">
+          <p className="text-[.72rem] font-semibold uppercase tracking-[.18em] text-ember">Want more?</p>
+          <p className="mt-2 text-[.93rem] leading-snug text-ink">{p.hint}</p>
+        </div>
       ) : null}
         {wa ? (
           <a href={wa} target="_blank" rel="noopener noreferrer" className={`btn w-full justify-center ${dark ? "btn-orange" : "btn-dark"}`}>
@@ -76,6 +94,9 @@ function PackageCard({ p, group }: { p: Package; group: PackageGroup }) {
   );
 }
 
+/** Every card in a tab lists the same number of items, so cards line up with no empty space; the rest opens on request. */
+const shownIn = (g: PackageGroup) => Math.min(...g.packages.map((p) => p.features.length));
+
 const STEPS = [
   { t: "Design", b: "Layouts and visuals made for your business." },
   { t: "Development", b: "Built fast, secure and mobile ready." },
@@ -85,6 +106,8 @@ const STEPS = [
 
 export function PackageTabs() {
   const [active, setActive] = useState<PackageGroup["id"]>("website");
+  const [open, setOpen] = useState<string[]>([]);
+  const toggle = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
   return (
     <div>
       <div className="pk-tabs-wrap">
@@ -115,8 +138,8 @@ export function PackageTabs() {
             </div>
           </div>
 
-          <div className={`pk-grid wrap mt-6 md:mt-9 ${g.packages.length === 4 ? "is-4" : g.packages.length === 5 ? "is-5" : ""}`}>
-            {g.packages.map((p) => <PackageCard key={p.id} p={p} group={g} />)}
+          <div className={`pk-grid wrap mt-6 md:mt-9 ${g.packages.length === 4 ? "is-4" : g.packages.length === 5 ? "is-5" : ""} ${g.packages.some((p) => open.includes(p.id)) ? "has-open" : ""}`}>
+            {g.packages.map((p) => <PackageCard key={p.id} p={p} group={g} shown={shownIn(g)} open={open.includes(p.id)} onToggle={() => toggle(p.id)} />)}
           </div>
           <p className="wrap mt-3 text-center text-xs text-slate lg:hidden">Swipe to see every package</p>
 
