@@ -13,6 +13,7 @@ import { TransitionProvider } from "@/components/motion/PageTransition";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CookieConsent } from "@/components/layout/CookieConsent";
+import { WhatsAppFloat } from "@/components/layout/WhatsAppFloat";
 
 // One geometric family across the whole system.
 const urbanist = Urbanist({ subsets: ["latin"], variable: "--font-urbanist", display: "swap" });
@@ -83,6 +84,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               {children}
             </main>
             <Footer />
+            <WhatsAppFloat />
             <CookieConsent />
             <Analytics />
           </TransitionProvider>
