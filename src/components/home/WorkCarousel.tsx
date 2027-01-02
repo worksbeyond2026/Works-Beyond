@@ -151,6 +151,7 @@ export function WorkCarousel({ projects }: { projects: Project[] }) {
     >
       <div aria-hidden className="pointer-events-none absolute inset-x-[8%] top-[6%] h-[80%] rounded-full bg-[radial-gradient(closest-side,rgb(242_82_29/.38),rgb(242_82_29/.08)_55%,transparent)] blur-3xl" />
 
+      <div className="relative">
       <div
         className="wc-stage relative mx-auto aspect-[16/11.2] w-full cursor-grab touch-pan-y select-none active:cursor-grabbing sm:aspect-[16/8.4] lg:aspect-[16/6.6] xl:aspect-[16/6.1]"
         onPointerDown={onDown}
@@ -200,8 +201,22 @@ export function WorkCarousel({ projects }: { projects: Project[] }) {
           );
         })}
       </div>
+      {/* arrows sit beside the front screen, always at the same height, so they never move while slides change */}
+      <button type="button" onClick={() => step(-1)} className="wc-btn wc-side left-[calc(9%-1.375rem)] sm:left-[calc(18%-1.75rem)] lg:left-[calc(23%-1.75rem)] xl:left-[calc(25%-1.75rem)]" aria-label="Previous website"><Chevron dir="l" /></button>
+      <button type="button" onClick={() => step(1)} className="wc-btn wc-side right-[calc(9%-1.375rem)] sm:right-[calc(18%-1.75rem)] lg:right-[calc(23%-1.75rem)] xl:right-[calc(25%-1.75rem)]" aria-label="Next website"><Chevron dir="r" /></button>
+      </div>
 
-      <div className="relative mx-auto mt-1 grid max-w-[60rem] items-end gap-5 sm:mt-3 md:grid-cols-[1fr_auto] md:gap-8">
+      <div className="relative mx-auto mt-2 flex items-center justify-center gap-1.5 sm:mt-4" aria-hidden>
+        {projects.map((x, i) => (
+          <button key={x.slug} type="button" tabIndex={-1} onClick={() => goIndex(i)} className="py-2">
+            <span className={`relative block h-[3px] overflow-hidden rounded-full bg-white/15 transition-[width] duration-700 ease-[cubic-bezier(.16,1,.3,1)] ${i === active ? "w-10" : "w-3"}`}>
+              {i === active ? <span ref={bar} className="absolute inset-0 origin-left rounded-full bg-orange" style={{ transform: "scaleX(0)" }} /> : null}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="relative mx-auto mt-4 max-w-[60rem] text-center sm:mt-5">
         <div key={p.slug} className="wc-cap min-w-0" aria-live="polite">
           <p className="text-[.72rem] font-semibold uppercase tracking-[.18em] text-orange-2">
             <span className="tabular-nums text-white/40">{String(active + 1).padStart(2, "0")} / {String(n).padStart(2, "0")}</span>
@@ -209,8 +224,8 @@ export function WorkCarousel({ projects }: { projects: Project[] }) {
             {p.industry}{p.location ? ` · ${p.location}` : ""}
           </p>
           <h3 className="mt-2 text-[clamp(1.8rem,4.2vw,3rem)] font-medium leading-[1.05] tracking-[-0.035em]">{p.client}</h3>
-          <p className="mt-2 max-w-[38rem] text-white/55">{p.summary}</p>
-          <div className="mt-5 flex flex-wrap gap-2.5">
+          <p className="mx-auto mt-2 min-h-[4.5em] max-w-[38rem] text-white/55 sm:min-h-[3em]">{p.summary}</p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2.5">
             <TLink href={`/work/${p.slug}`} className="btn btn-orange">Case study <span aria-hidden>↗</span></TLink>
             <a href={p.url} target="_blank" rel="noopener noreferrer" className="btn inline-flex items-center gap-2 bg-white/[.07] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/.12)] hover:bg-white/[.12]">
               Visit live site<span className="sr-only"> (opens in a new tab)</span>
@@ -218,21 +233,6 @@ export function WorkCarousel({ projects }: { projects: Project[] }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-1.5" aria-hidden>
-            {projects.map((x, i) => (
-              <button key={x.slug} type="button" tabIndex={-1} onClick={() => goIndex(i)} className="py-2">
-                <span className={`relative block h-[3px] overflow-hidden rounded-full bg-white/15 transition-[width] duration-700 ease-[cubic-bezier(.16,1,.3,1)] ${i === active ? "w-10" : "w-3"}`}>
-                  {i === active ? <span ref={bar} className="absolute inset-0 origin-left rounded-full bg-orange" style={{ transform: "scaleX(0)" }} /> : null}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => step(-1)} className="wc-btn" aria-label="Previous website"><Chevron dir="l" /></button>
-            <button type="button" onClick={() => step(1)} className="wc-btn" aria-label="Next website"><Chevron dir="r" /></button>
-          </div>
-        </div>
       </div>
     </div>
   );
