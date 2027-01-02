@@ -50,6 +50,7 @@ export const siteConfig = {
   nav: [
     { href: "/work", label: "Work" },
     { href: "/services", label: "Services" },
+    { href: "/packages", label: "Packages" },
     { href: "/process", label: "Process" },
     { href: "/about", label: "Studio" },
     { href: "/insights", label: "Insights" },

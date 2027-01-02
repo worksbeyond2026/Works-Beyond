@@ -32,6 +32,7 @@ export function GET() {
     "## Company",
     `- [About the studio](${absoluteUrl("/about")})`,
     `- [How projects run](${absoluteUrl("/process")})`,
+    `- [Packages and pricing](${absoluteUrl("/packages")}): websites from ₹4,999, video editing from ₹699, Meta ads from ₹5,999 a month`,
     `- [Start a project](${absoluteUrl("/contact")})`,
     "",
     "## Contact",
