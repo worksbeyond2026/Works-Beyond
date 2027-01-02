@@ -15,7 +15,9 @@
 import { describeAttribution } from "@/lib/attribution";
 import { siteConfig, absoluteUrl, whatsappHref } from "@/config/site";
 import { services } from "@/content/services";
-import type { Enquiry } from "@/lib/enquiry";
+import { PACKAGE_OPTIONS, type Enquiry } from "@/lib/enquiry";
+
+const packageName = (e: Enquiry) => { const p = PACKAGE_OPTIONS.find((x) => x.id === e.package); return p ? `${p.group}: ${p.label}` : "None chosen"; };
 
 /* ── tokens (site v3) ───────────────────────────────────────────────── */
 const INK = "#0D0D0F";
@@ -332,6 +334,7 @@ export function teamEmail(e: Enquiry, meta: { ref: string; at: string }, a: Emai
       }),
       card(
         `${eyebrow("Lead snapshot")}${tiles([
+          ["Package", packageName(e)],
           ["Budget", e.budget || "Not specified"],
           ["Timeline", e.timeline || "Not specified"],
           ["Reply by", e.contactPref],
@@ -379,6 +382,7 @@ export function teamEmail(e: Enquiry, meta: { ref: string; at: string }, a: Emai
     `Lead source: ${describeAttribution(e.attribution)}`,
     ``,
     `Services: ${names.join(", ")}`,
+    `Package: ${packageName(e)}`,
     `Budget: ${e.budget || "Not specified"}`,
     `Timeline: ${e.timeline || "Not specified"}`,
     ``,

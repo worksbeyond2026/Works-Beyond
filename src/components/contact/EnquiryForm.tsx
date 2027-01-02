@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { services } from "@/content/services";
-import { BUDGETS, TIMELINES, CONTACT_PREFS, enquirySchema } from "@/lib/enquiry";
+import { BUDGETS, TIMELINES, CONTACT_PREFS, PACKAGE_OPTIONS, MESSAGE_MAX, enquirySchema, enquiryWhatsAppText } from "@/lib/enquiry";
+import { whatsappHref } from "@/config/site";
+import { WhatsAppIcon } from "@/components/ui/Icons";
 import { Button } from "@/components/ui/Button";
 import { gsap, prefersReducedMotion } from "@/lib/gsap";
 import { track } from "@/lib/analytics";
@@ -13,7 +15,7 @@ type Errors = Partial<Record<string, string>>;
 
 const STEPS = ["What we're making", "The project", "About you"] as const;
 
-const STEP_FIELDS: string[][] = [["services"], ["message", "budget", "timeline"], ["name", "email", "phone", "company", "contactPref", "consent"]];
+const STEP_FIELDS: string[][] = [["services"], ["message", "package", "budget", "timeline"], ["name", "email", "phone", "company", "contactPref", "consent"]];
 
 export function EnquiryForm() {
   const uid = useId();
@@ -25,8 +27,10 @@ export function EnquiryForm() {
   const [status, setStatus] = useState<Status>("idle");
   const [serverError, setServerError] = useState("");
   const [errors, setErrors] = useState<Errors>({});
+  const [waUrl, setWaUrl] = useState("");
   const [data, setData] = useState({
     services: [] as string[],
+    package: "" as string,
     budget: "" as string,
     timeline: "" as string,
     message: "",
@@ -34,7 +38,7 @@ export function EnquiryForm() {
     email: "",
     phone: "",
     company: "",
-    contactPref: "Email" as string,
+    contactPref: "WhatsApp" as string,
     consent: false,
     website: "",
   });
@@ -42,9 +46,15 @@ export function EnquiryForm() {
   // Preselect a service when arriving from a service page (?service=slug).
   useEffect(() => {
     startedAt.current = Date.now();
-    const s = new URLSearchParams(window.location.search).get("service");
+    const q = new URLSearchParams(window.location.search);
+    const s = q.get("service");
+    const pk = q.get("package");
+    const pick = {
+      ...(s && services.some((x) => x.slug === s) ? { services: [s] } : {}),
+      ...(pk && PACKAGE_OPTIONS.some((x) => x.id === pk) ? { package: pk } : {}),
+    };
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of the URL
-    if (s && services.some((x) => x.slug === s)) setData((d) => ({ ...d, services: [s] }));
+    if (Object.keys(pick).length) setData((d) => ({ ...d, ...pick }));
   }, []);
 
   useEffect(() => {
@@ -61,6 +71,7 @@ export function EnquiryForm() {
   const payload = () => ({
     ...data,
     attribution: getAttribution(),
+    package: data.package || undefined,
     budget: data.budget || undefined,
     timeline: data.timeline || undefined,
     startedAt: startedAt.current || Date.now(),
@@ -110,41 +121,54 @@ export function EnquiryForm() {
       if (firstStep !== step) animateTo(firstStep);
       return;
     }
+    const sent = payload();
+    const url = whatsappHref(enquiryWhatsAppText(sent));
+    if (!url) {
+      setServerError("WhatsApp isn't available right now. Please call or email us using the details on this page.");
+      setStatus("error");
+      return;
+    }
     setStatus("sending");
     setServerError("");
+    track("form_submit", { form: "enquiry", services: data.services.join(",") });
     try {
-      // Submit attempt, tracked separately from the success conversion below (generate_lead).
-      track("form_submit", { form: "enquiry", services: data.services.join(",") });
-      const res = await fetch("/api/enquiry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
-      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; fieldErrors?: Errors };
-      if (res.ok && json.ok) {
-        const sent = payload();
-        // Conversion event (consent-gated inside track). No personal data, services and channel only.
-        track("generate_lead", { services: sent.services.join(","), contact_pref: sent.contactPref, budget_given: Boolean(sent.budget), source: sent.attribution?.source || sent.attribution?.referrer || "direct" });
-        setStatus("done");
+      // The server checks the enquiry (and emails it too, once email is set up). Only a field problem
+      // stops the visitor: any other hiccup must not keep them from reaching us on WhatsApp.
+      const res = await fetch("/api/enquiry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sent), signal: AbortSignal.timeout(6000) });
+      if (res.status === 422) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string; fieldErrors?: Errors };
+        if (json.fieldErrors) {
+          setErrors(json.fieldErrors);
+          const firstStep = STEP_FIELDS.findIndex((f) => f.some((k) => json.fieldErrors![k]));
+          if (firstStep !== -1 && firstStep !== step) animateTo(firstStep);
+        }
+        setServerError(json.error || "Some details need another look.");
+        setStatus("error");
         return;
       }
-      if (json.fieldErrors) {
-        setErrors(json.fieldErrors);
-        // the server can flag a field on an earlier step: take the visitor to it
-        const firstStep = STEP_FIELDS.findIndex((f) => f.some((k) => json.fieldErrors![k]));
-        if (firstStep !== -1 && firstStep !== step) animateTo(firstStep);
-      }
-      setServerError(json.error || "Something went wrong. Please try again.");
-      setStatus("error");
     } catch {
-      setServerError("You seem to be offline. Check your connection and try again.");
-      setStatus("error");
+      // offline or slow: WhatsApp still carries the enquiry
     }
+    // Conversion event (consent-gated inside track). No personal data: services and channel only.
+    track("generate_lead", { services: sent.services.join(","), package: sent.package || "none", contact_pref: sent.contactPref, budget_given: Boolean(sent.budget), source: sent.attribution?.source || sent.attribution?.referrer || "direct" });
+    setWaUrl(url);
+    setStatus("done");
+    // Same tab, so no pop up blocker gets in the way; on phones this opens the WhatsApp app.
+    window.setTimeout(() => window.location.assign(url), 900);
   };
 
   if (status === "done") {
     return (
       <div ref={doneRef} role="status" tabIndex={-1} className="py-10 outline-none">
-        <p className="t-2 grad">Thank you, {data.name.split(" ")[0]}.</p>
+        <span className="grid h-14 w-14 place-items-center rounded-full bg-[radial-gradient(120%_120%_at_30%_20%,#3ee07b_0%,#25d366_45%,#128c4a_100%)] text-white shadow-[0_12px_28px_-10px_rgb(37_211_102/.8)]"><WhatsAppIcon className="h-7 w-7" /></span>
+        <p className="t-2 grad mt-8">Almost there, {data.name.split(" ")[0]}.</p>
         <p className="lead mt-6 text-muted">
-          Your enquiry is with us. We read every one personally and will reply by {data.contactPref.toLowerCase()} soon.
+          WhatsApp is opening with your enquiry written out. Press <strong className="text-ink">send</strong> in WhatsApp so it reaches us, and we will reply there.
         </p>
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <a href={waUrl} className="btn btn-orange"><WhatsAppIcon className="h-5 w-5" /><span>Open WhatsApp</span></a>
+          <span className="text-sm text-muted">Not opening? Tap the button.</span>
+        </div>
       </div>
     );
   }
@@ -212,8 +236,21 @@ export function EnquiryForm() {
           <div className="grid gap-10">
             <div className="field">
               <label htmlFor={`${uid}-message`}>What&apos;s the idea? Goals, audience, anything you already have.</label>
-              <textarea {...fieldProps("message")} rows={5} value={data.message} onChange={(e) => set("message", e.target.value)} />
+              <textarea {...fieldProps("message")} rows={5} maxLength={MESSAGE_MAX} value={data.message} onChange={(e) => set("message", e.target.value)} />
+              <p className="mt-2 text-right text-xs text-muted" aria-live="polite">{data.message.length > MESSAGE_MAX - 200 ? `${MESSAGE_MAX - data.message.length} characters left` : ""}</p>
               {err("message")}
+            </div>
+            <div className="field">
+              <label htmlFor={`${uid}-package`}>Interested in one of our packages? <span className="text-muted">(optional)</span></label>
+              <select {...fieldProps("package")} value={data.package} onChange={(e) => set("package", e.target.value)}>
+                <option value="">No package, a custom project</option>
+                {[...new Set(PACKAGE_OPTIONS.map((p) => p.group))].map((g) => (
+                  <optgroup key={g} label={g}>
+                    {PACKAGE_OPTIONS.filter((p) => p.group === g).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+              {err("package")}
             </div>
             <fieldset>
               <legend className="mb-4 text-[0.95rem] font-medium">Budget range <span className="text-muted">(optional)</span></legend>
@@ -287,10 +324,13 @@ export function EnquiryForm() {
         {step < STEPS.length - 1 ? (
           <Button type="button" onClick={next} arrow>Continue</Button>
         ) : (
-          <Button type="submit" variant="orange" arrow disabled={status === "sending"}>{status === "sending" ? "Sending…" : "Send enquiry"}</Button>
+          <button type="submit" disabled={status === "sending"} className="btn btn-orange disabled:cursor-wait disabled:opacity-60">
+            <WhatsAppIcon className="h-5 w-5" /><span>{status === "sending" ? "Opening WhatsApp…" : "Continue on WhatsApp"}</span>
+          </button>
         )}
       </div>
-      <p className="sr-only" aria-live="polite">{status === "sending" ? "Sending your enquiry" : ""}</p>
+      {step === STEPS.length - 1 ? <p className="mt-4 text-sm text-muted">WhatsApp opens with your enquiry ready. Press send there and it reaches us straight away.</p> : null}
+      <p className="sr-only" aria-live="polite">{status === "sending" ? "Opening WhatsApp with your enquiry" : ""}</p>
     </form>
   );
 }

@@ -26,7 +26,7 @@ export default function PackagesPage() {
         intro="Pick a package and we handle the rest. Every price is upfront, and every package comes with complimentary extras."
       />
 
-      <div className="pt-[clamp(1.5rem,4vw,3rem)]">
+      <div className="pt-[clamp(1rem,2.5vw,1.75rem)]">
         <PackageTabs />
       </div>
 

@@ -33,14 +33,9 @@ function PackageCard({ p, group }: { p: Package; group: PackageGroup }) {
           {p.unit ? <span className={`text-sm font-medium ${dark ? "text-mist" : "text-slate"}`}>{p.unit}</span> : null}
         </p>
         <p className={`mt-4 leading-snug lg:min-h-[2.6em] ${dark ? "text-white/75" : "text-slate"}`}>{p.pitch}</p>
-        {wa ? (
-          <a href={wa} target="_blank" rel="noopener noreferrer" className={`btn mt-6 w-full justify-center ${dark ? "btn-orange" : "btn-dark"}`}>
-            <span>Get this package</span>
-          </a>
-        ) : null}
       </div>
 
-      <div className={`relative mt-8 border-t pt-6 ${dark ? "border-white/10" : "border-line"}`}>
+      <div className={`pk-list relative mt-8 border-t pt-6 ${dark ? "border-white/10" : "border-line"}`}>
         <p className={`text-[.72rem] font-semibold uppercase tracking-[.18em] ${dark ? "text-mist" : "text-slate"}`}>What you get</p>
         <ul className="mt-4 grid gap-2.5">
           {p.features.map((f) => (
@@ -52,8 +47,9 @@ function PackageCard({ p, group }: { p: Package; group: PackageGroup }) {
         </ul>
       </div>
 
+      <div className="pk-foot">
       {p.complimentary.length ? (
-        <div className={`pk-gift relative mt-7 ${dark ? "is-dark" : ""}`}>
+        <div className={`pk-gift relative mb-6 ${dark ? "is-dark" : ""}`}>
           <p className="flex items-center gap-2 text-[.78rem] font-semibold uppercase tracking-[.18em]">
             <GiftIcon /> Complimentary
           </p>
@@ -70,6 +66,12 @@ function PackageCard({ p, group }: { p: Package; group: PackageGroup }) {
           </ul>
         </div>
       ) : null}
+        {wa ? (
+          <a href={wa} target="_blank" rel="noopener noreferrer" className={`btn w-full justify-center ${dark ? "btn-orange" : "btn-dark"}`}>
+            <span>Get this package</span>
+          </a>
+        ) : null}
+      </div>
     </article>
   );
 }
@@ -113,7 +115,7 @@ export function PackageTabs() {
             </div>
           </div>
 
-          <div className={`pk-grid wrap mt-10 md:mt-14 ${g.packages.length === 4 ? "is-4" : ""}`}>
+          <div className={`pk-grid wrap mt-6 md:mt-9 ${g.packages.length === 4 ? "is-4" : g.packages.length === 5 ? "is-5" : ""}`}>
             {g.packages.map((p) => <PackageCard key={p.id} p={p} group={g} />)}
           </div>
           <p className="wrap mt-3 text-center text-xs text-slate lg:hidden">Swipe to see every package</p>

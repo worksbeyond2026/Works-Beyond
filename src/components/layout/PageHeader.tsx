@@ -23,10 +23,10 @@ export function PageHeader({
 }) {
   return (
     <section className="pt-3 md:pt-4">
-      <div className="panel relative overflow-hidden pb-[clamp(2rem,6vw,5.5rem)] pt-[calc(var(--header-h)+clamp(1.75rem,6vw,5rem))]">
+      <div className="panel relative overflow-hidden pb-[clamp(1.75rem,3.6vw,3.25rem)] pt-[calc(var(--header-h)+clamp(1.5rem,3vw,2.5rem))]">
         <Aurora variant="side" />
         <div className="wrap relative">
-          <nav aria-label="Breadcrumb" className="mb-7 text-sm text-slate md:mb-10">
+          <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate md:mb-6">
             <ol className="flex flex-wrap items-center gap-2">
               <li><TLink href="/" className="link-u">Home</TLink></li>
               {crumbs.map((c, i) => (
@@ -37,7 +37,7 @@ export function PageHeader({
               ))}
             </ol>
           </nav>
-          {eyebrow ? <Tag className="mb-5 md:mb-6">{eyebrow}</Tag> : null}
+          {eyebrow ? <Tag className="mb-4 md:mb-5">{eyebrow}</Tag> : null}
           <div className="grid gap-5 md:gap-8 lg:grid-cols-12 lg:items-end lg:gap-10">
             <div className="lg:col-span-8">
               <SplitReveal as="h1" trigger="load" className={`${size === "xl" ? "t-1" : "t-2"} grad`} lines={lines} />

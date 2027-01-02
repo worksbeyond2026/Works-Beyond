@@ -1,4 +1,4 @@
-/** With no delivery channel configured, production must refuse (503) rather than drop an enquiry silently. */
+/** With no email or webhook configured, the enquiry is checked and the form hands it to WhatsApp. */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startApp, freshIp } from "./_server.mjs";
@@ -9,23 +9,32 @@ before(async () => {
 });
 after(async () => app?.stop());
 
-test("valid enquiry with nothing configured returns 503 and points to direct contact", async () => {
+test("valid enquiry with nothing configured is accepted but marked as not delivered", async () => {
   const res = await fetch(app.base + "/api/enquiry", {
     method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": freshIp() },
     body: JSON.stringify({
       services: ["branding"],
-      message: "Automated regression test. Nothing is configured, so this must not be accepted.",
+      message: "Automated regression test. Nothing is configured, so WhatsApp carries this one.",
       name: "Test Runner",
       email: "test@example.com",
       consent: true,
-      contactPref: "Email",
+      contactPref: "WhatsApp",
+      package: "website-business",
       website: "",
       startedAt: Date.now() - 60_000,
     }),
   });
-  assert.equal(res.status, 503);
-  const json = await res.json();
-  assert.equal(json.ok, false);
-  assert.match(json.error, /reach us directly/i);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, delivered: false });
+});
+
+test("an unknown package is refused", async () => {
+  const res = await fetch(app.base + "/api/enquiry", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-for": freshIp() },
+    body: JSON.stringify({ services: ["branding"], message: "Automated regression test with a made up package.", name: "Test Runner", email: "test@example.com", consent: true, package: "free-website", startedAt: Date.now() - 60_000 }),
+  });
+  assert.equal(res.status, 422);
+  assert.ok((await res.json()).fieldErrors?.package);
 });

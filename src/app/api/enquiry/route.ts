@@ -10,8 +10,9 @@ import { siteConfig } from "@/config/site";
  *   1. Email, SMTP_* (Brevo relay), BREVO_API_KEY or RESEND_API_KEY + SUPPORT_NOTIFICATION_EMAIL (+ MAIL_FROM).
  *      Sends a full-detail alert to the team AND a branded confirmation to the customer.
  *   2. ENQUIRY_WEBHOOK_URL → JSON POST (Make, Zapier, Slack workflow, CRM…)
- * With neither configured, development logs the enquiry; production
- * returns 503 so no enquiry is ever silently lost.
+ * With neither configured the enquiry is only checked here: the form then opens WhatsApp with the
+ * enquiry written out, and the visitor sends it to us from their own WhatsApp. The answer says
+ * `delivered: false` so nothing claims it reached us by email.
  */
 
 const WINDOW_MS = 10 * 60 * 1000;
@@ -139,9 +140,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await deliver(e, req.nextUrl.origin);
-    if (result === "unconfigured") {
-      return fail(503, "Online enquiries aren't connected yet. Please reach us directly using the details on this page.");
-    }
+    if (result === "unconfigured") return NextResponse.json({ ok: true, delivered: false });
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[enquiry] delivery failed", err instanceof Error ? err.message : err);

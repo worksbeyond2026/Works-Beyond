@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         <p>This policy explains what information Works Beyond (&ldquo;we&rdquo;, &ldquo;us&rdquo;) collects through this website, why we collect it and how you can control it. We aim to follow India&apos;s Digital Personal Data Protection Act, 2023 and to collect no more than we need.</p>
         <h2>What we collect</h2>
         <ul>
-          <li><strong>Enquiry details</strong> you choose to send through the project form: your name, email, and optionally your phone number, business name, budget, timeline and message.</li>
+          <li><strong>Enquiry details</strong> you choose to send through the project form: your name, email, and optionally your phone number, business name, package, budget, timeline and message.</li>
           <li><strong>Basic technical data</strong> such as your IP address, which is used briefly to protect the form from spam and abuse.</li>
         </ul>
         <h2>Cookies and storage</h2>
@@ -38,7 +38,7 @@ export default function PrivacyPage() {
         </ul>
         <p>We do not sell your personal data or share it with anyone for their own marketing.</p>
         <h2>Service providers</h2>
-        <p>Enquiries are delivered to us by email through Brevo, a transactional email provider that processes the data on our behalf and only for that purpose. The website is hosted on Vercel.{ANALYTICS_CONFIGURED ? " If you allow analytics, Google processes anonymous usage data as described above." : ""}</p>
+        <p>When you send the project form, WhatsApp opens with your enquiry written out, and it reaches us only when you press send in your own WhatsApp. WhatsApp is run by Meta under its own privacy policy. Where email delivery is switched on, the enquiry is also emailed to us through Brevo, a transactional email provider that processes the data on our behalf and only for that purpose. The website is hosted on Vercel.{ANALYTICS_CONFIGURED ? " If you allow analytics, Google processes anonymous usage data as described above." : ""}</p>
         <h2>How long we keep it</h2>
         <p>We keep enquiry details for as long as needed to respond and, where a project follows, for the period required by our contractual and legal obligations. You can ask us to delete them at any time.</p>
         <h2>Your rights</h2>

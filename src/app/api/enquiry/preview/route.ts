@@ -5,7 +5,7 @@ import type { Enquiry } from "@/lib/enquiry";
 /** Development-only preview of the enquiry emails: /api/enquiry/preview?type=team|customer */
 const sample: Enquiry = {
   services: ["websites", "branding"],
-  budget: "₹2 to 5 lakh",
+  budget: "₹25,000 to ₹1 lakh",
   timeline: "Within 1 to 3 months",
   message: "Sample enquiry for previewing the email design.\nWe run a bakery in Kondapur and want a new identity and a website that takes orders.",
   name: "Sample Customer",
